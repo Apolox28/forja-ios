@@ -14,6 +14,7 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
 struct PendingStart {
     let name: String?
     let template: [WorkoutExercise]
+    var routineID: UUID? = nil
 }
 
 final class RestState: ObservableObject {
@@ -379,17 +380,18 @@ final class Store: ObservableObject {
 
     // MARK: - Entrenamiento activo
 
-    func requestStart(name: String?, template: [WorkoutExercise]) {
+    func requestStart(name: String?, template: [WorkoutExercise], routineID: UUID? = nil) {
         if data.activeWorkout != nil {
-            pendingStart = PendingStart(name: name, template: template)
+            pendingStart = PendingStart(name: name, template: template, routineID: routineID)
         } else {
-            startWorkout(name: name, template: template)
+            startWorkout(name: name, template: template, routineID: routineID)
         }
     }
 
-    func startWorkout(name: String?, template: [WorkoutExercise]) {
+    func startWorkout(name: String?, template: [WorkoutExercise], routineID: UUID? = nil) {
         NumberField.flush(toStore: true)
         var w = Workout(name: (name?.isEmpty == false ? name! : Workout.defaultName()))
+        w.routineID = routineID
         w.exercises = template.map { ex in
             var copy = ex
             copy.id = UUID()
@@ -420,10 +422,33 @@ final class Store: ObservableObject {
         skipRest()
     }
 
+    /// Ejercicios de la rutina en el orden del entreno: los que ya estaban conservan sus series;
+    /// los nuevos llevan lo que se hizo (o lo que proponía el entreno).
+    static func updatedRoutine(_ old: [WorkoutExercise], with kept: [WorkoutExercise]) -> [WorkoutExercise] {
+        var pool = old
+        return kept.map { e in
+            if let i = pool.firstIndex(where: { $0.exerciseID == e.exerciseID }) { return pool.remove(at: i) }
+            var n = e
+            n.id = UUID()
+            n.sets = e.sets.map { s in
+                var c = s
+                c.id = UUID()
+                c.done = false
+                if c.weight == 0, c.reps == 0, c.seconds == 0, c.distance == 0, let t = s.target {
+                    c.weight = t.weight; c.reps = t.reps; c.seconds = t.seconds; c.distance = t.distance
+                }
+                c.target = nil
+                return c
+            }
+            return n
+        }
+    }
+
     /// Guarda el entrenamiento en el historial. Devuelve false si no hay series completadas.
     func finishWorkout() -> Bool {
         NumberField.flush(toStore: true)
         guard var w = data.activeWorkout else { return false }
+        let kept = w.exercises
         w.exercises = w.exercises.compactMap { ex in
             var e = ex
             e.sets = ex.sets.filter { $0.done }
@@ -436,6 +461,11 @@ final class Store: ObservableObject {
         newData.workouts.insert(w, at: 0)
         newData.workouts.sort { $0.start > $1.start }
         newData.activeWorkout = nil
+        // Si se quitaron, añadieron o reordenaron ejercicios, la rutina queda así para la próxima vez.
+        if let rid = w.routineID, let ri = newData.routines.firstIndex(where: { $0.id == rid }),
+           newData.routines[ri].exercises.map(\.exerciseID) != kept.map(\.exerciseID) {
+            newData.routines[ri].exercises = Store.updatedRoutine(newData.routines[ri].exercises, with: kept)
+        }
         data = newData
 
         showActiveWorkout = false

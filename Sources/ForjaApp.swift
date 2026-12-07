@@ -107,7 +107,7 @@ struct RootView: View {
             Button("Descartar y empezar nuevo", role: .destructive) {
                 if let p = store.pendingStart {
                     store.pendingStart = nil
-                    store.startWorkout(name: p.name, template: p.template)
+                    store.startWorkout(name: p.name, template: p.template, routineID: p.routineID)
                 }
             }
             Button("Cancelar", role: .cancel) {

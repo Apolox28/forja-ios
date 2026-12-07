@@ -62,7 +62,7 @@ struct TrainView: View {
                         if !collapsed.contains(folder) {
                             ForEach(routines(in: folder)) { r in
                                 RoutineRow(routine: r,
-                                           onStart: { store.requestStart(name: r.name, template: r.exercises) },
+                                           onStart: { store.requestStart(name: r.name, template: r.exercises, routineID: r.id) },
                                            onEdit: { editorItem = RoutineEditorItem(routine: r, isNew: false) })
                             }
                             .onDelete { offsets in
