@@ -24,6 +24,8 @@ struct TrainView: View {
         }
     }
 
+    @State var showGPS = false
+
     func routines(in folder: String) -> [Routine] {
         store.data.routines.filter { $0.folder == folder }
     }
@@ -37,6 +39,11 @@ struct TrainView: View {
                     } label: {
                         Label("Empezar entrenamiento vacío", systemImage: "plus.circle.fill")
                             .font(.headline)
+                    }
+                    Button {
+                        showGPS = true
+                    } label: {
+                        Label("Correr, caminar o bici (GPS)", systemImage: "location.fill")
                     }
                     Button {
                         editorItem = RoutineEditorItem(routine: Routine(name: ""), isNew: true)
@@ -97,6 +104,11 @@ struct TrainView: View {
             .sheet(isPresented: $showTemplates) {
                 ProgramTemplatesView()
                     .environmentObject(store)
+            }
+            .fullScreenCover(isPresented: $showGPS) {
+                GPSActivityView()
+                    .environmentObject(store)
+                    .tint(.brand)
             }
             .activeWorkoutBanner()
         }

@@ -321,6 +321,19 @@ struct WorkoutDetailView: View {
     @ViewBuilder
     func content(_ w: Workout) -> some View {
         List {
+            if let route = w.route, route.count > 1 {
+                Section {
+                    RouteMap(coords: route.map(\.coordinate), follow: false)
+                        .frame(height: 220)
+                        .listRowInsets(EdgeInsets())
+                    if let s = w.exercises.first?.sets.first, s.distance > 0 {
+                        HStack {
+                            StatTile(title: "Distancia", value: "\(Fmt.num(s.distance)) km")
+                            StatTile(title: "Ritmo medio", value: "\(RouteTracker.paceText(RouteTracker.pace(seconds: TimeInterval(s.seconds), meters: s.distance * 1000)))/km")
+                        }
+                    }
+                }
+            }
             Section {
                 Text(Fmt.longDate(w.start)).font(.subheadline).foregroundColor(.secondary)
                 HStack {

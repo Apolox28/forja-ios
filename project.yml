@@ -25,12 +25,15 @@ targets:
           - fr
           - it
           - de
-        CFBundleShortVersionString: "1.5.8"
-        CFBundleVersion: "46"
+        CFBundleShortVersionString: "1.5.9"
+        CFBundleVersion: "47"
         UILaunchStoryboardName: LaunchScreen
         NSCameraUsageDescription: Forja usa la cámara para grabar tu técnica y que el Coach la revise.
         NSMicrophoneUsageDescription: Al grabar vídeo, iOS también usa el micrófono; Forja no envía el audio.
         NSPhotoLibraryUsageDescription: Forja accede a tus vídeos solo cuando eliges uno para revisar la técnica.
+        NSLocationWhenInUseUsageDescription: Forja usa tu ubicación para medir distancia, ritmo y el recorrido cuando corres, caminas o vas en bici.
+        UIBackgroundModes:
+          - location
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false

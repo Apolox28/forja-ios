@@ -213,6 +213,8 @@ struct Workout: Identifiable, Codable, Hashable {
     var ratings: [String: Double]? = nil
     /// Rutina de la que salió, para actualizarla al terminar si cambian los ejercicios.
     var routineID: UUID? = nil
+    /// Recorrido GPS (correr, caminar, bici).
+    var route: [RoutePoint]? = nil
 
     var doneSets: [WorkoutSet] { exercises.flatMap { $0.sets.filter { $0.done } } }
     var volume: Double { doneSets.reduce(0) { $0 + $1.volume } }
