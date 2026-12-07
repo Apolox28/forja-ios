@@ -94,6 +94,7 @@ struct ExerciseInfoSheet: View {
 struct ExerciseHowToSections: View {
     let exercise: Exercise
     @State private var view = 1
+    @State private var reporting = false
 
     var guide: ExerciseGuide { ExerciseSeed.guide(for: exercise) }
 
@@ -111,6 +112,11 @@ struct ExerciseHowToSections: View {
                 .frame(maxWidth: .infinity)
                 .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
                 .listRowBackground(Color.clear)
+            Button { reporting = true } label: {
+                Label("Reportar animación", systemImage: "exclamationmark.bubble")
+                    .font(.subheadline)
+            }
+            .sheet(isPresented: $reporting) { ReportAnimationSheet(exercise: exercise, view: view) }
             HStack {
                 Label(exercise.muscle.rawValue, systemImage: "figure.walk")
                 Spacer()

@@ -132,6 +132,9 @@ struct ProfileView: View {
                     NavigationLink(destination: DataSettingsView()) {
                         ProfileRow(icon: "externaldrive.fill", color: .green, title: "Datos y copias de seguridad")
                     }
+                    NavigationLink(destination: AnimationReportsView()) {
+                        ProfileRow(icon: "exclamationmark.bubble.fill", color: .red, title: "Reportes de animación")
+                    }
                 }
 
                 Section {
