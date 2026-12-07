@@ -22,13 +22,35 @@ struct ActiveWorkoutView: View {
         }
     }
 
+    @StateObject var draft = WorkoutDraft()
+
+    /// Se edita el borrador y se pasa al Store al dejar de tocar (o cuando alguien lo necesita ya).
     var workout: Binding<Workout> {
         Binding(
-            get: { store.data.activeWorkout ?? Workout(name: "") },
+            get: {
+                if let d = draft.workout, d.id == store.data.activeWorkout?.id { return d }
+                return store.data.activeWorkout ?? Workout(name: "")
+            },
             set: { newValue in
-                if store.data.activeWorkout != nil { store.data.activeWorkout = newValue }
+                guard store.data.activeWorkout?.id == newValue.id else { return }
+                draft.workout = newValue
+                if NumberField.isFlushing { store.data.activeWorkout = newValue } else { scheduleSync() }
             }
         )
+    }
+
+    func scheduleSync() {
+        draft.pendingSync?.cancel()
+        let item = DispatchWorkItem { [draft, store] in
+            if let d = draft.workout, store.data.activeWorkout?.id == d.id { store.data.activeWorkout = d }
+        }
+        draft.pendingSync = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: item)
+    }
+
+    func syncNow() {
+        draft.pendingSync?.cancel()
+        if let d = draft.workout, store.data.activeWorkout?.id == d.id, store.data.activeWorkout != d { store.data.activeWorkout = d }
     }
 
     var body: some View {
@@ -69,7 +91,7 @@ struct ActiveWorkoutView: View {
                                     siblings: workout.wrappedValue.exercises,
                                     onAction: { action in
                                         if case .reorder = action { reordering = true; return }
-                                        store.data.activeWorkout?.exercises.apply(action, to: entry.id)
+                                        workout.wrappedValue.exercises.apply(action, to: entry.id)
                                     },
                                     onSetCompleted: { seconds in store.startRest(seconds) },
                                     onRecord: { name in celebrate(name) })
@@ -109,7 +131,7 @@ struct ActiveWorkoutView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                RestTimerBar()
+                RestTimerBar(rest: store.rest)
             }
             .navigationTitle("Entrenamiento")
             .navigationBarTitleDisplayMode(.inline)
@@ -153,14 +175,14 @@ struct ActiveWorkoutView: View {
             }
             .sheet(isPresented: $showPicker) {
                 ExercisePickerView { ids in
-                    for id in ids {
-                        store.data.activeWorkout?.exercises.append(store.makeEntry(for: id))
-                    }
+                    workout.wrappedValue.exercises.append(contentsOf: ids.map { store.makeEntry(for: $0) })
                 }
                 .environmentObject(store)
             }
         }
         .navigationViewStyle(.stack)
+        .onReceive(NotificationCenter.default.publisher(for: NumberField.commitAll)) { _ in if NumberField.isFlushing { syncNow() } }
+        .onDisappear { syncNow() }
         .alert("No hay series completadas", isPresented: $nothingDoneAlert) {
             Button("Entendido", role: .cancel) {}
         } message: {
@@ -475,18 +497,18 @@ struct SetEditorRow: View {
 // MARK: - Temporizador de descanso
 
 struct RestTimerBar: View {
-    @EnvironmentObject var store: Store
+    @ObservedObject var rest: RestState
 
     var body: some View {
         ZStack {
-            if let end = store.restEnd {
+            if let end = rest.end {
                 TimelineView(.animation) { ctx in
                     RestTimerContent(end: end, now: ctx.date)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: store.restEnd != nil)
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: rest.end != nil)
     }
 }
 

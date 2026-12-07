@@ -30,7 +30,13 @@ struct NumberField: View {
 
     /// Pide a los campos diferidos que guarden ya lo escrito (antes de marcar una serie o terminar).
     static let commitAll = Notification.Name("ForjaCommitNumberFields")
-    static func flush() { NotificationCenter.default.post(name: commitAll, object: nil) }
+    /// `toStore`: además el entreno pasa su borrador al Store (al terminar, descartar o salir de la app).
+    static func flush(toStore: Bool = false) {
+        isFlushing = toStore
+        NotificationCenter.default.post(name: commitAll, object: nil)
+        isFlushing = false
+    }
+    static var isFlushing = false
 
     init(_ placeholder: String, value: Binding<Double>, allowsDecimal: Bool = true, deferred: Bool = false) {
         self.placeholder = placeholder

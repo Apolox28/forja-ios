@@ -16,6 +16,17 @@ struct PendingStart {
     let template: [WorkoutExercise]
 }
 
+final class RestState: ObservableObject {
+    @Published var end: Date? = nil
+    @Published var total = 0
+}
+
+/// Borrador del entrenamiento en curso: escribir o marcar series solo redibuja la pantalla del entreno.
+final class WorkoutDraft: ObservableObject {
+    @Published var workout: Workout? = nil
+    var pendingSync: DispatchWorkItem?
+}
+
 final class Store: ObservableObject {
     @Published var data: AppData {
         didSet {
@@ -27,9 +38,11 @@ final class Store: ObservableObject {
     private var prCache: [UUID: Set<UUID>]? = nil
     private var bestScoreCache: [UUID: RecordBests] = [:]
     @Published var showActiveWorkout = false
-    @Published var restEnd: Date? = nil
+    /// El descanso va aparte: su cambio solo redibuja la barra del temporizador, no toda la app.
+    let rest = RestState()
+    var restEnd: Date? { get { rest.end } set { rest.end = newValue } }
     private var restBuzz: DispatchWorkItem?
-    @Published var restTotal = 0
+    var restTotal: Int { get { rest.total } set { rest.total = newValue } }
     @Published var lastFinished: Workout? = nil
     @Published var pendingStart: PendingStart? = nil
 
@@ -375,7 +388,7 @@ final class Store: ObservableObject {
     }
 
     func startWorkout(name: String?, template: [WorkoutExercise]) {
-        NumberField.flush()
+        NumberField.flush(toStore: true)
         var w = Workout(name: (name?.isEmpty == false ? name! : Workout.defaultName()))
         w.exercises = template.map { ex in
             var copy = ex
@@ -401,7 +414,7 @@ final class Store: ObservableObject {
     }
 
     func discardWorkout() {
-        NumberField.flush() // guarda lo escrito mientras el entrenamiento aún existe
+        NumberField.flush(toStore: true) // guarda lo escrito mientras el entrenamiento aún existe
         data.activeWorkout = nil
         showActiveWorkout = false
         skipRest()
@@ -409,7 +422,7 @@ final class Store: ObservableObject {
 
     /// Guarda el entrenamiento en el historial. Devuelve false si no hay series completadas.
     func finishWorkout() -> Bool {
-        NumberField.flush()
+        NumberField.flush(toStore: true)
         guard var w = data.activeWorkout else { return false }
         w.exercises = w.exercises.compactMap { ex in
             var e = ex
