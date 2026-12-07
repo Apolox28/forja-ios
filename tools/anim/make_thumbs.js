@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path');
 const sp = process.argv[2];
 const combos = fs.readFileSync(path.join(sp, 'combos.json'), 'utf8');
-const base = 'file:///C:/Users/sinbr/Desktop/2026/4.-%20Manual%20Dise%C3%B1o%20Operaciones%20+%20IA/Claude/Primer%20Proyecto/Forja-iOS/Resources/';
+const base = require('url').pathToFileURL(require('path').resolve(__dirname, '../../Resources')).href + '/';
 const html = `<!doctype html><html><head><meta charset="utf-8"><title>t3d</title></head><body>
 <script src="${base}three.min.js"></script>
 <script src="${base}GLTFLoader.js"></script>

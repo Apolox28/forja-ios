@@ -2,7 +2,14 @@
 // - cojines/soportes fijos: se desplazan lo justo para que el cuerpo apoye sin hundirse (5 mm de compresión)
 // - pesas sostenidas: desvío de la mano por fase para que la pesa roce el cuerpo sin atravesarlo
 const fs = require('fs');
-const F = 'C:/Users/sinbr/Desktop/2026/4.- Manual Diseño Operaciones + IA/Claude/Primer Proyecto/Forja-iOS/Resources/forja3d.js';
+const F = require('path').resolve(__dirname, '../../Resources/forja3d.js');
+// Puerta: no se hornea si alguna animación rompe rangos humanos, física o coherencia (FORZAR=1 para saltarla).
+if (!process.env.FORZAR) {
+  const run = a => { try { return require('child_process').execFileSync('node', a, { cwd: __dirname, encoding: 'utf8' }); } catch (e) { return (e.stdout || '') + (e.stderr || '') + ' FALLA'; } };
+  const fails = [['romtest.js', /RANGOS HUMANOS OK/], ['coherence.js', /^COHERENTE/m], ['physics_test2.js', /SIN PROBLEMAS/, '../..']]
+    .filter(([s, ok, ...a]) => !ok.test(run([s, ...a])));
+  if (fails.length) { console.error('NO SE HORNEA: fallan ' + fails.map(f => f[0]).join(', ') + '. Corrígelo (o FORZAR=1).'); process.exit(1); }
+}
 globalThis.FORJA3D_NO_BAKE = 1;
 const load = require('./nodemodel.js');
 const only = process.argv[2] ? process.argv[2].split(',') : null;

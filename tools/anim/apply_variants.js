@@ -1,6 +1,6 @@
 // Aplica las variantes: inserta variants.js en forja3d.js, genera ExerciseAnimations.swift y combos.json
 const fs = require('fs'), path = require('path');
-const ROOT = 'C:/Users/sinbr/Desktop/2026/4.- Manual Diseño Operaciones + IA/Claude/Primer Proyecto/Forja-iOS/';
+const ROOT = require('path').resolve(__dirname, '../..') + '/';
 const SP = __dirname;
 // 1) motor
 const F = ROOT + 'Resources/forja3d.js';

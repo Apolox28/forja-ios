@@ -1,6 +1,6 @@
 // Carga three + GLTFLoader + SkeletonUtils + forja3d y el modelo en Node
 const path = require('path'), fs = require('fs');
-const R = 'C:/Users/sinbr/Desktop/2026/4.- Manual Diseño Operaciones + IA/Claude/Primer Proyecto/Forja-iOS/Resources/';
+const R = require('path').resolve(__dirname, '../../Resources') + '/';
 global.THREE = require(R + 'three.min.js'); globalThis.window = globalThis; global.self = globalThis; global.requestAnimationFrame = () => {};
 const vm = require('vm');
 function inc(f) { vm.runInThisContext(fs.readFileSync(R + f, 'utf8'), { filename: f }); }
