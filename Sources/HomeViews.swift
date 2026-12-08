@@ -28,6 +28,7 @@ struct HomeView: View {
                         ToolsStrip()
                     }
                 }
+                ExerciseSearchSection(query: search)
                 if filtered.isEmpty {
                     Section(header: Text("Historial")) {
                         Text(store.data.workouts.isEmpty

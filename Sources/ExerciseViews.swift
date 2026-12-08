@@ -31,6 +31,35 @@ struct ExercisesView: View {
     }
 }
 
+/// Resultados de «Buscar ejercicio» (Entrenar e Inicio): abre la ficha con técnica, historial y progreso.
+struct ExerciseSearchSection: View {
+    @EnvironmentObject var store: Store
+    let query: String
+
+    var body: some View {
+        let q = KnowledgeBase.normalize(query.trimmingCharacters(in: .whitespaces))
+        if !q.isEmpty {
+            let hits = store.data.exercises
+                .filter { KnowledgeBase.normalize($0.name + " " + $0.muscle.rawValue + " " + $0.equipment.rawValue).contains(q) }
+                .sorted(by: ExerciseSeed.popularFirst)
+            Section(header: Text("Ejercicios (\(hits.count))")) {
+                if hits.isEmpty { Text("No hay ejercicios con ese nombre.").foregroundColor(.secondary) }
+                ForEach(hits.prefix(40)) { ex in
+                    NavigationLink(destination: ExerciseDetailView(exerciseID: ex.id)) {
+                        HStack(spacing: 12) {
+                            ExerciseThumbnail(exercise: ex, size: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(ex.name).lineLimit(1)
+                                Text("\(ex.muscle.rawValue) · \(ex.equipment.rawValue)").font(.caption).foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 enum ChartMetric: String, CaseIterable, Identifiable {
     case oneRM = "1RM est."
     case weight = "Peso máx."
