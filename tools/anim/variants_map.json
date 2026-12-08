@@ -413,5 +413,7 @@
   "peso muerto con déficit": "deadliftDeficit",
   "remo kroc": "krocRow",
   "elevación lateral inclinada": "lateralLeanAway",
-  "elevación de talones sentado con mancuerna": "seatedCalfDb"
+  "elevación de talones sentado con mancuerna": "seatedCalfDb",
+  "zancada atrás con déficit": "reverseLungeDeficit",
+  "subida lateral al cajón": "lateralStepUp"
 }

@@ -7,7 +7,7 @@
     // Flexiones con agarre ancho: manos bien por fuera de los hombros, más pectoral; cuerpo en línea talón-cadera-hombro
     variant('pushupWide', 'pushup', { s: ['deltsF', 'pecsU'], A: { hip: [-0.08, 0.455], torso: 74 }, B: { hip: [-0.03, 0.31], torso: 84 } }); eachArm('pushupWide', function (a) { a.gw = 0.36; return a; });
     // Remo Yates: tronco más erguido (unos 45º) y agarre supino; la barra sube al abdomen bajo
-    variant('rowYates', 'row', { p: ['lats', 'traps'], s: ['biceps', 'deltsR'],
+    variant('rowYates', 'row', { p: ['lats', 'trapsM'], s: ['biceps', 'deltsR'],
       A: { hip: [-0.13, 0.9], torso: 42, head: -14, arms: { ik: [0.2, 0.68], gw: 0.25, pole: [-1, 0.4, 0.4], palm: 'sup' } },
       B: { hip: [-0.13, 0.9], torso: 42, head: -14, arms: { ik: [0.02, 0.88], gw: 0.25, pole: [-1, 0.4, 0.4], palm: 'sup' } } });
     // Peso muerto con agarre de arrancada: manos muy abiertas
