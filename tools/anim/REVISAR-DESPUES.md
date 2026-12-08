@@ -80,3 +80,13 @@ Pendiente:
 - woodchop:cable: el cable cruza el torso en 0.375-0.5 → anclaje como woodchopBand.
 - meadowsRow: mano libre flotando → antebrazo apoyado en el muslo.
 - pullupRings: quitar la barra fija.
+## Supervisor, biblioteca antigua (grupos 3 y 4)
+- Cámara vista 2 (torre tapa): torsoRotationMachine (además no se ve la rotación), preacherCurl:machine, calfDbSingle:machine. Vista 1 corta pies: dragonFlag, toeTouch.
+- bulgarian:dumbbell, bulgarianBar: pie trasero flota sobre el cajón.
+- hipThrustSmith: barra sobre las costillas en 0.5 → en el pliegue de la cadera.
+- plank, plankWeighted: tumbado → cadera y muslos arriba (como plankLegLift).
+- concentrationCurl:dumbbell, concentrationCurlRev: el codo se despega del muslo en 0.25-0.5.
+- wristCurl, wristCurlRev: mancuernas se cruzan en vista 2.
+- lSit: manos flotan al lado de los apoyos → encima.
+- pushupClose, pushupOneArm: cadera hundida (como pushup).
+- walkingLungeBag: balón flota entre las manos.
