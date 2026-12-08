@@ -93,7 +93,8 @@
     variant('calfSingleBW', 'calfDbSingle', { load: 'none', A: { armsR: { rel: [0.02, HANG, 0.05], palm: 'neu' } }, B: { armsR: { rel: [0.02, HANG, 0.05], palm: 'neu' } } });
     variant('calfSingleBar', 'calfDbSingle', { load: 'back', boxes: null, A: { armsR: BACK, armsL: BACK }, B: { armsR: BACK, armsL: BACK } });
     // ---- Glúteos ----
-    variant('hipThrustBW', 'hipThrust', { load: 'none', A: { arms: P.hipThrustMachine.A.arms }, B: { arms: P.hipThrustMachine.B.arms } });
+    // sin carga: las manos apoyadas sobre la cadera (no sujetan nada en el aire)
+    variant('hipThrustBW', 'hipThrust', { load: 'none', A: { arms: { ik: [-0.06, 0.42], gw: 0.2, palm: [0, -1, 0], pole: [-1, 0.2, 1] } }, B: { arms: { ik: [0.02, 0.71], gw: 0.2, palm: [0, -1, 0], pole: [-1, 0.2, 1] } } });
     variant('gluteBridgeSingle', 'gluteBridge', { side: 'L', both: ['abs'],
       A: { legs: null, legsL: P.gluteBridge.A.legs, legsR: { th: 118, sh: 118, fw: 0.15 } }, B: { legs: null, legsL: P.gluteBridge.B.legs, legsR: { th: 142, sh: 142, fw: 0.15 } } });
     variant('gluteBridgeBarPartial', 'gluteBridgeBar', { A: Object.assign({}, P.gluteBridgeBar.A, mid(P.gluteBridgeBar.A, P.gluteBridgeBar.B)) });

@@ -63,3 +63,5 @@ Pendiente:
   - manos en el suelo en el pino y el HSPU;
   - toes to bar.
 - Saltos con fase de vuelo, revisados aparte: remo alto, devil press, man maker.
+
+- **Escaladores (mountainClimber:none)**: la rodilla de la pierna que avanza roza el suelo (−1 cm, fases 0.15/0.85) y en el cambio las rodillas apuntan arriba-atrás; la cadera va en pica (0,44). Rediseñar trayectorias (polo de rodilla adelante, pies en el aire en el cambio). Después, añadir "escaladores cruzados" (variante con giro de tronco ±8º y z explícita en TODAS las claves: si una clave no tiene z, al interpolar el pie se va al centro).
