@@ -30,9 +30,12 @@ struct TrainView: View {
         store.data.routines.filter { $0.folder == folder }
     }
 
+    @State var exerciseSearch = ""
+
     var body: some View {
         NavigationView {
             List {
+                ExerciseSearchSection(query: exerciseSearch)
                 Section {
                     Button {
                         store.requestStart(name: nil, template: [])
@@ -82,6 +85,7 @@ struct TrainView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Entrenar")
+            .searchable(text: $exerciseSearch, prompt: "Buscar ejercicio")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
