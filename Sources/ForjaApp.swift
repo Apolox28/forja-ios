@@ -38,7 +38,7 @@ struct ForjaApp: App {
             .alert("Recorrido recuperado", isPresented: Binding(get: { recovered != nil }, set: { if !$0 { recovered = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("La app se cerró durante tu (recovered?.name.lowercased() ?? "salida"). Se guardó en el historial hasta donde llegaste.")
+                Text("La app se cerró durante tu \(recovered?.name.lowercased() ?? "salida"). Se guardó en el historial hasta donde llegaste.")
             }
             .onChange(of: scenePhase) { phase in
                 // Al salir de la app se guarda al momento (el guardado normal va con un pequeño retraso).
