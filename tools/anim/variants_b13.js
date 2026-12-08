@@ -28,8 +28,8 @@
     variant('woodchopBand', 'woodchop', { load: 'none', stack: false, towerPos: null, anchor: null, bands: [['handL', [0.75, 2.0, 0.9]], ['handR', [0.75, 2.0, 0.9]]] });
     P.woodchopBand.keys = P.woodchopBand.keys.map(function (kv) { var p = cloneP(kv[1]); if (p.torso > 30) { p.torso = 28; p.hip = [p.hip[0] + 0.03, p.hip[1] + 0.03]; } return [kv[0], p]; });
     // Con kettlebell: la pesa colgando del asa en la mano (remo y peso muerto a una pierna) o con las dos manos juntas en el asa (rumano)
-    variant('dbRowKb', 'dbRow', { load: 'kb', kbHand: ['R', 'hang'] }); eachArm('dbRowKb', function (a, f, n) { if (n === 'armsR' && a.ik) a.ik = [a.ik[0], a.ik[1], 0.33]; return a; }); // la bola, más ancha que la mancuerna, pasa por fuera del muslo
-    variant('singleLegRdlKb', 'singleLegRdl', { load: 'kb', kbHand: ['R', 'hang'] }); eachArm('singleLegRdlKb', function (a, f, n) { if (n === 'armsR' && a.rel) a.rel = [a.rel[0] + 0.04, a.rel[1], 0.1]; return a; });
+    variant('dbRowKb', 'dbRow', { load: 'kb', kbHand: ['R', 'hang', 'down'] }); eachArm('dbRowKb', function (a, f, n) { if (n === 'armsR' && a.ik) a.ik = [a.ik[0], a.ik[1], 0.33]; return a; }); // la bola, más ancha que la mancuerna, pasa por fuera del muslo
+    variant('singleLegRdlKb', 'singleLegRdl', { load: 'kb', kbHand: ['R', 'hang', 'down'] }); eachArm('singleLegRdlKb', function (a, f, n) { if (n === 'armsR' && a.rel) a.rel = [a.rel[0] + 0.04, a.rel[1], 0.1]; return a; });
     variant('rdlKb', 'rdl', { load: 'kb' }); kmap('rdlKb', function (a) { a.gw = 0.075; a.ik = [0.15, a.ik[1] + 0.035]; return a; }); // la pesa cuelga por delante de los muslos
     // Sentadilla frontal en Smith: la barra guiada por la Smith sobre los hombros
     variant('frontSquatSmith', 'frontSquatBar', { smith: true, stack: false });

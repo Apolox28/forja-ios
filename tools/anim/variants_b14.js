@@ -26,10 +26,10 @@
     })();
     // Puente de glúteos con banda: mini banda por encima de las rodillas, se empujan hacia fuera
     variant('gluteBridgeBand', 'gluteBridge', { bands: [['kneeL', 'kneeR']], p: ['glutes', 'gluteMed'], s: ['hams'] });
-    // Plancha con elevación de pierna: en plancha de antebrazos, sube una pierna estirada y luego la otra
+    // Plancha con elevación de pierna: en plancha alta, sube una pierna estirada y luego la otra
     (function () {
-      // cuerpo en línea recta talón-cadera-hombro (la cadera no cae) y la pierna sube estirada desde la cadera
-      var base = Object.assign({}, P.plank.A, { hip: [-0.3, 0.25], torso: 88, head: -2 }), dn = { ik: [-1.18, 0.205], fw: 0.1, foot: 65, pole: [0, -1, 0] }, up = { ik: [-1.168, 0.45], fw: 0.1, foot: 65, pole: [0, -1, 0] };
+      // plancha alta (sobre las manos, brazos verticales): cuerpo en línea talón-cadera-hombro bien separado del suelo; la pierna sube estirada desde la cadera
+      var base = Object.assign({}, P.pushup.A, { hip: [-0.08, 0.455], torso: 74, head: -8 }), dn = { ik: [-0.935, 0.207], fw: 0.1, foot: 65, pole: [0, -1, 0] }, up = { ik: [-0.972, 0.54], fw: 0.1, foot: 65, pole: [0, -1, 0] };
       function pl(l, r) { return Object.assign({}, base, { legs: null, legsL: l, legsR: r }); }
       variant('plankLegLift', 'plank', { p: ['abs', 'glutes'], s: ['lowback', 'deltsF'], A: null, B: null, period: 3600, cam: { az: 30, y: 0.35 },
         keys: [[0, pl(dn, dn)], [0.2, pl(dn, up)], [0.4, pl(dn, dn)], [0.5, pl(dn, dn)], [0.7, pl(up, dn)], [0.9, pl(dn, dn)], [1, pl(dn, dn)]] });
@@ -45,8 +45,8 @@
     (function () {
       var lg = { ik: [0.0, ANK], fw: 0.22 };
       function th(tw, rc) { return { hip: [-0.05, 0.9], torso: 8, twist: tw, legs: lg, arms: { relC: rc, gw: 0.12, palm: 'neu', pole: [0, -1, 0.4] } }; }
-      var W = th(40, [0.26, -0.3]), M = th(0, [0.4, -0.12]), Th = th(-38, [0.535, -0.02]);
-      variant('mbRotThrow', 'swing', { load: 'medball', p: ['obliques'], s: ['abs', 'deltsF', 'glutes'], A: null, B: null, period: 2200, cam: { az: 70 },
+      var W = th(40, [0.34, -0.2]), M = th(0, [0.4, -0.12]), Th = th(-38, [0.525, -0.02]);
+      variant('mbRotThrow', 'swing', { load: 'medball', ballAlongArms: true, p: ['obliques'], s: ['abs', 'deltsF', 'glutes'], A: null, B: null, period: 2200, cam: { az: 70 },
         keys: [[0, W], [0.18, W], [0.36, M], [0.48, Th], [0.6, Th], [0.82, M], [1, W]] });
     })();
   })();
