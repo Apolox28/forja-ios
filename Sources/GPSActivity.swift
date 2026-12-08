@@ -667,7 +667,7 @@ struct RouteSummaryView: View {
         let stopped = max(0, (workout.end ?? workout.start).timeIntervalSince(workout.start) - secs)
         Section(header: Text("Más datos"),
                 footer: Text(store.lastBodyWeightKg > 0 ? "Calorías estimadas con tu último peso (\(Int(kg)) kg)."
-                             : "Calorías estimadas para 70 kg: registra tu peso en Progreso → Medidas para afinarlas.")) {
+                             : "Calorías estimadas para 70 kg: registra tu peso en Medidas corporales para afinarlas.")) {
             HStack {
                 StatTile(title: "Calorías", value: "\(Int(kcal.rounded())) kcal")
                 if gpsMode == .bike {
