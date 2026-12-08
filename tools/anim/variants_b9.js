@@ -19,7 +19,7 @@
     variant('curlKb', 'curl', { load: 'kb', A: st({ arms: hp(0.12, -0.5, 0.05, 'sup') }), B: st({ arms: hp(0.3, -0.06, 0.05, 'sup') }) });
     // Concentrado con agarre inverso (prono): braquiorradial
     variant('concentrationCurlRev', 'concentrationCurl', { p: ['brachiorad'], s: ['biceps', 'forearmExt'] });
-    eachArm('concentrationCurlRev', function (a, f, n) { if (n === 'armsR') a.palm = 'pro'; return a; });
+    P.concentrationCurlRev.keys = concKeys('pro', -0.18); // prono: la mancuerna va atravesada, necesita más hueco entre las piernas
     // Curl cruzado (martillo): cada mancuerna sube cruzando hacia el hombro contrario, alternando
     (function () {
       var hang = { ik: [0.04, 0.89, 0.23], palm: 'neu', pole: [0, -1, 0.3] }, x = { ik: [0.24, 1.2, -0.02], palm: 'neu', pole: [0.3, -1, 0.3] };

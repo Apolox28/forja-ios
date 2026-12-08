@@ -124,7 +124,7 @@ load(() => {
               if (p > 0) { best = Math.max(best, p); cen.x += x; cen.y += y; cen.z += z; cn++; }
             }
             if (best > 0.003) {
-              cen.multiplyScalar(1 / cn);
+              cen.multiplyScalar(1 / cn); if (process.env.SECO && pass === 0) console.log("   ", it, "fase", ph.toFixed(2), "pesa", (best * 100).toFixed(1) + " cm, choque en", cen.toArray().map(v => v.toFixed(2)).join(","), "pesa en", hc.toArray().map(v => v.toFixed(2)).join(","));
               const dir = hc.clone().sub(cen); if (dir.lengthSq() < 1e-8) dir.set(0, 0, 1);
               // mancuernas colgando a los costados: se apartan hacia fuera (brazos verticales), nunca hacia atrás
               if (d.load === 'hands' && items.length === 2 && (/^curl/.test(key) || key === 'chestSupportedRow' || key === 'walk' || key === 'curl' || key === 'calf' || key === 'lunge' || key === 'shrug' || key === 'deadlift' || key === 'rdl')) dir.set(0, 0, hc.z >= 0 ? 1 : -1);
@@ -197,7 +197,7 @@ load(() => {
   });
   let s = fs.readFileSync(F, 'utf8');
   s = s.replace(/var BAKED = [^\n]*; \/\/ se rellena/, 'var BAKED = ' + JSON.stringify(BAKED) + '; // se rellena');
-  fs.writeFileSync(F, s);
+  if (!process.env.SECO) fs.writeFileSync(F, s); // SECO=1 node bake.js "k:eq": solo informa, no escribe
   console.log(log.join('\n'));
   console.log('combinaciones con ajustes:', Object.keys(BAKED).length, '| tamaño', (JSON.stringify(BAKED).length / 1024).toFixed(1), 'KB');
 });
