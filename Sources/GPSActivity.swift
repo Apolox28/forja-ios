@@ -450,6 +450,11 @@ struct GPSActivityView: View {
     @State var mode = GPSMode.run
     @State var confirmEnd = false
     @State var finishedID: UUID? = nil
+    /// Recorrido anterior que se muestra en gris para volver a hacerlo.
+    @State var guide: Workout? = nil
+    @State var showRoutes = false
+
+    var savedRoutes: [Workout] { store.data.workouts.filter { ($0.route?.count ?? 0) > 1 } }
 
     var body: some View {
         NavigationView {
@@ -467,10 +472,26 @@ struct GPSActivityView: View {
 
     var recorder: some View {
         VStack(spacing: 0) {
-            RouteMap(segments: tracker.points.count > 1 ? [(tracker.points.map(\.coordinate), UIColor(Color.brand))] : [],
-                     follow: true, center: tracker.here)
+            RouteMap(segments: (guide?.route.map { [($0.map(\.coordinate), UIColor.systemGray.withAlphaComponent(0.7))] } ?? [])
+                        + (tracker.points.count > 1 ? [(tracker.points.map(\.coordinate), UIColor(Color.brand))] : []),
+                     follow: true, center: tracker.here, marker: tracker.here, dog: true,
+                     east: tracker.points.count < 2 || tracker.points[tracker.points.count - 1].coordinate.longitude >= tracker.points[tracker.points.count - 2].coordinate.longitude)
                 .frame(maxHeight: .infinity)
                 .overlay(alignment: .top) {
+                    if let g = guide, tracker.status != .denied {
+                        HStack {
+                            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
+                            Text("Siguiendo: (g.name) · (Fmt.shortDate(g.start)) · (String(format: "%.2f", (RouteDigest.of(g)?.meters ?? 0) / 1000)) km")
+                                .lineLimit(1)
+                            if tracker.state == .idle {
+                                Button { guide = nil } label: { Image(systemName: "xmark.circle.fill") }
+                            }
+                        }
+                        .font(.footnote.bold())
+                        .padding(10)
+                        .background(.regularMaterial, in: Capsule())
+                        .padding()
+                    }
                     if tracker.status == .denied || tracker.status == .restricted {
                         Text("Activa la ubicación para Forja en Ajustes → Privacidad → Localización.")
                             .font(.footnote).padding(10)
@@ -488,6 +509,7 @@ struct GPSActivityView: View {
             }
         }
         .onAppear { tracker.prepare() }
+        .sheet(isPresented: $showRoutes) { routesSheet.environmentObject(store) }
         .confirmationDialog("¿Terminar la actividad?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("Terminar y guardar") { save() }
             Button("Descartar", role: .destructive) { tracker.stop(); dismiss() }
@@ -502,6 +524,20 @@ struct GPSActivityView: View {
                     ForEach(GPSMode.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                if !savedRoutes.isEmpty {
+                    HStack(spacing: 10) {
+                        Button {
+                            if let w = savedRoutes.first(where: { $0.name == mode.workoutName }) ?? savedRoutes.first { follow(w) }
+                        } label: {
+                            Label("Repetir el último", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity)
+                        }
+                        Button { showRoutes = true } label: {
+                            Label("Recorridos guardados", systemImage: "map").frame(maxWidth: .infinity)
+                        }
+                    }
+                    .font(.subheadline.bold())
+                    .buttonStyle(.bordered)
+                }
             }
             TimelineView(.periodic(from: Date(), by: 1)) { ctx in
                 let t = tracker.elapsed(at: ctx.date)
@@ -550,6 +586,23 @@ struct GPSActivityView: View {
         .background(.bar)
     }
 
+    func follow(_ w: Workout) {
+        guide = w
+        if let m = GPSMode.allCases.first(where: { $0.workoutName == w.name }) { mode = m }
+    }
+
+    var routesSheet: some View {
+        NavigationView {
+            List(savedRoutes) { w in
+                Button { follow(w); showRoutes = false } label: { RouteWorkoutCard(workout: w) }
+                    .buttonStyle(.plain)
+            }
+            .navigationTitle("Recorridos guardados")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { showRoutes = false } } }
+        }
+    }
+
     func bigButton(_ title: String, _ icon: String, _ color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
@@ -588,6 +641,52 @@ struct RouteSummaryView: View {
         guard let id = workout.exercises.first?.exerciseID, let ex = store.exercise(id) else { return false }
         return ExerciseSeed.pattern(for: ex) == .bike
     }
+    var gpsMode: GPSMode { isBike ? .bike : (GPSMode.allCases.first { $0.workoutName == workout.name } ?? .walk) }
+
+    /// MET según velocidad (Compendio de actividades físicas) × peso × horas.
+    static func kcal(mode: GPSMode, meters: Double, seconds: Double, gain: Double, kg: Double) -> Double {
+        guard seconds > 0 else { return 0 }
+        let kmh = meters / seconds * 3.6
+        let met: Double
+        switch mode {
+        case .walk: met = kmh < 3.2 ? 2.0 : kmh < 4.8 ? 3.0 : kmh < 5.6 ? 3.8 : kmh < 6.4 ? 4.8 : 6.0
+        case .run: met = max(6.0, kmh * 1.0)
+        case .bike: met = kmh < 16 ? 4.0 : kmh < 19 ? 6.8 : kmh < 22 ? 8.0 : kmh < 25 ? 10.0 : 12.0
+        }
+        // Subir cuesta cuesta: ~1 kcal extra por kg y por 100 m de desnivel positivo (aprox.).
+        return met * kg * seconds / 3600 + kg * gain / 100
+    }
+
+    @ViewBuilder
+    func moreData(_ st: RouteStats) -> some View {
+        let meters = st.meters > 0 ? st.meters : (set?.distance ?? 0) * 1000
+        let secs = st.duration > 0 ? st.duration : Double(set?.seconds ?? 0)
+        let kg = store.lastBodyWeightKg > 0 ? store.lastBodyWeightKg : 70
+        let gain = st.hasAlt ? st.elevation.gain : 0
+        let kcal = RouteSummaryView.kcal(mode: gpsMode, meters: meters, seconds: secs, gain: gain, kg: kg)
+        let stopped = max(0, (workout.end ?? workout.start).timeIntervalSince(workout.start) - secs)
+        Section(header: Text("Más datos"),
+                footer: Text(store.lastBodyWeightKg > 0 ? "Calorías estimadas con tu último peso (\(Int(kg)) kg)."
+                             : "Calorías estimadas para 70 kg: registra tu peso en Progreso → Medidas para afinarlas.")) {
+            HStack {
+                StatTile(title: "Calorías", value: "\(Int(kcal.rounded())) kcal")
+                if gpsMode == .bike {
+                    StatTile(title: "Pedaladas aprox.", value: Fmt.int(secs / 60 * 75))
+                } else {
+                    StatTile(title: "Pasos aprox.", value: Fmt.int(meters / (gpsMode == .run ? 1.1 : 0.75)))
+                }
+            }
+            HStack {
+                StatTile(title: "Tiempo detenido", value: Fmt.clock(stopped))
+                StatTile(title: "Pisos subidos", value: "\(Int((gain / 3).rounded()))")
+            }
+            if kcal >= 60 {
+                Text("Equivale a \(Fmt.num((kcal / 250 * 10).rounded() / 10)) donas 🍩 o \(Fmt.num((kcal / 90 * 10).rounded() / 10)) plátanos 🍌")
+                    .font(.subheadline).foregroundColor(.secondary)
+            }
+        }
+    }
+
     /// Duración de la repetición a velocidad normal (x2 y x3 la acortan).
     let replaySeconds = 30.0
 
@@ -597,12 +696,14 @@ struct RouteSummaryView: View {
         List {
             Section {
                 RouteMap(segments: st.segments(base: UIColor(Color.brand)), follow: false,
-                         marker: st.points.isEmpty ? nil : st.points[i].coordinate)
+                         marker: st.points.isEmpty ? nil : st.points[i].coordinate, dog: true,
+                         east: i == 0 || st.points[i].lon >= st.points[i - 1].lon)
                     .frame(height: 300)
                     .listRowInsets(EdgeInsets())
                 if st.points.count > 1 { replayControls(st, i) }
                 legend
             }
+            RouteSceneSection(workout: workout, mode: gpsMode)
             let recs = RouteDigest.records(for: workout, in: store.data.workouts)
             if !recs.isEmpty {
                 Section(header: Text("Récords 🏅")) {
@@ -639,6 +740,7 @@ struct RouteSummaryView: View {
                     }
                 }
             }
+            moreData(st)
             let splits = st.splits
             if !splits.isEmpty {
                 Section(header: Text("Parciales por km")) {
@@ -753,13 +855,16 @@ struct RouteMap: UIViewRepresentable {
     var follow: Bool
     var center: CLLocationCoordinate2D? = nil
     var marker: CLLocationCoordinate2D? = nil
+    /// El marcador es el perrito caminando (como el autito de los mapas); east = va hacia la derecha.
+    var dog = false
+    var east = true
 
     final class ColoredLine: MKPolyline { var color = UIColor.systemRed }
 
     func makeUIView(context: Context) -> FitMap {
         let m = FitMap()
         m.delegate = context.coordinator
-        m.showsUserLocation = follow
+        m.showsUserLocation = follow && !dog
         return m
     }
 
@@ -781,7 +886,7 @@ struct RouteMap: UIViewRepresentable {
         if follow, !c.centered, let here = center {
             c.centered = true
             m.setRegion(MKCoordinateRegion(center: here, latitudinalMeters: 450, longitudinalMeters: 450), animated: false)
-            m.setUserTrackingMode(.follow, animated: false)
+            if !dog { m.setUserTrackingMode(.follow, animated: false) } // follow activa el punto azul
         }
         let key = segments.reduce(0) { $0 + $1.coords.count } * 31 + segments.count
         if key != c.drawn {
@@ -804,7 +909,10 @@ struct RouteMap: UIViewRepresentable {
         if let mk = marker {
             if c.pin == nil { let p = MKPointAnnotation(); c.pin = p; m.addAnnotation(p) }
             c.pin?.coordinate = mk
+            if follow, dog { m.setCenter(mk, animated: true) }
         }
+        c.dog = dog
+        if let p = c.pin { (m.view(for: p) as? DogMarkerView)?.face(east: east) }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -813,6 +921,7 @@ struct RouteMap: UIViewRepresentable {
         var drawn = -1
         var centered = false
         var pin: MKPointAnnotation? = nil
+        var dog = false
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             let r = MKPolylineRenderer(overlay: overlay)
@@ -824,6 +933,9 @@ struct RouteMap: UIViewRepresentable {
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
             guard annotation is MKPointAnnotation else { return nil }
+            if dog {
+                return mapView.dequeueReusableAnnotationView(withIdentifier: "dog") ?? DogMarkerView(annotation: annotation, reuseIdentifier: "dog")
+            }
             let v = mapView.dequeueReusableAnnotationView(withIdentifier: "pin") ?? MKAnnotationView(annotation: annotation, reuseIdentifier: "pin")
             v.annotation = annotation
             let size: CGFloat = 16
@@ -843,6 +955,7 @@ struct CardioProgressSection: View {
     @EnvironmentObject var store: Store
     @State var mode: GPSMode? = nil
     @State var selected: Int? = nil
+    @State var byDay = true
 
     func kind(_ e: WorkoutExercise) -> GPSMode? {
         guard let ex = store.exercise(e.exerciseID), ex.kind == .distanceTime else { return nil }
@@ -865,6 +978,22 @@ struct CardioProgressSection: View {
         }
     }
 
+    func km(_ ws: [Workout]) -> Double {
+        ws.reduce(0) { sum, w in
+            sum + w.exercises.filter { k in kind(k).map { mode == nil || $0 == mode } ?? false }
+                .flatMap(\.sets).filter(\.done).reduce(0) { $0 + $1.distance }
+        }
+    }
+
+    /// Km de cada uno de los últimos 14 días (el último es hoy).
+    var days: [(Date, Double)] {
+        let cal = store.calendar, today = cal.startOfDay(for: Date())
+        return (0..<14).reversed().map { back in
+            let d = cal.date(byAdding: .day, value: -back, to: today) ?? today
+            return (d, km(store.data.workouts.filter { cal.isDate($0.start, inSameDayAs: d) }))
+        }
+    }
+
     var body: some View {
         let w = weeks
         if w.contains(where: { $0 > 0 }) || mode != nil {
@@ -878,9 +1007,24 @@ struct CardioProgressSection: View {
                     StatTile(title: "Esta semana", value: String(format: "%.1f km", w.last ?? 0))
                     StatTile(title: "8 semanas", value: String(format: "%.1f km", w.reduce(0, +)))
                 }
-                InteractiveBarChart(values: w, labels: (0..<8).map { $0 == 7 ? "Hoy" : "-\(7 - $0)" },
-                                    valueText: { String(format: "%.1f km", $0) }, selected: $selected, height: 130)
-                    .frame(height: 150)
+                Picker("Periodo", selection: $byDay) {
+                    Text("Últimos 14 días").tag(true)
+                    Text("8 semanas").tag(false)
+                }
+                .pickerStyle(.segmented)
+                if byDay {
+                    let d = days
+                    InteractiveBarChart(values: d.map(\.1),
+                                        labels: d.indices.map { $0 == d.count - 1 ? "Hoy" : Fmt.dayMonth(d[$0].0) },
+                                        valueText: { String(format: "%.1f km", $0) }, selected: $selected, height: 130)
+                        .frame(height: 150)
+                } else {
+                    // Cada barra lleva la fecha del lunes de esa semana.
+                    InteractiveBarChart(values: w, labels: (0..<8).map { i in
+                        i == 7 ? "Esta" : Fmt.dayMonth(store.weekStart(store.calendar.date(byAdding: .weekOfYear, value: i - 7, to: Date()) ?? Date()))
+                    }, valueText: { String(format: "%.1f km", $0) }, selected: $selected, height: 130)
+                        .frame(height: 150)
+                }
             }
         }
     }
@@ -936,5 +1080,97 @@ extension Store {
         let w = saveRoute(mode: mode, start: c.start, end: c.end, seconds: c.seconds, meters: c.meters, route: c.route)
         saveNow()
         return w
+    }
+}
+
+/// Perrito que camina sobre el mapa: da saltitos y mira hacia donde va.
+final class DogMarkerView: MKAnnotationView {
+    private let hop = UIView()
+    private let label = UILabel()
+
+    override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
+        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+        frame = CGRect(x: 0, y: 0, width: 44, height: 44)
+        centerOffset = CGPoint(x: 0, y: -14) // las patas sobre la línea
+        hop.frame = bounds
+        label.frame = bounds
+        label.text = "🐕"
+        label.font = .systemFont(ofSize: 34)
+        label.textAlignment = .center
+        label.layer.shadowColor = UIColor.black.cgColor
+        label.layer.shadowOpacity = 0.35
+        label.layer.shadowRadius = 2
+        label.layer.shadowOffset = CGSize(width: 0, height: 2)
+        hop.addSubview(label)
+        addSubview(hop)
+        startHop()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func prepareForReuse() { super.prepareForReuse(); startHop() }
+
+    private func startHop() {
+        let a = CABasicAnimation(keyPath: "transform.translation.y")
+        a.fromValue = 0
+        a.toValue = -5
+        a.duration = 0.2
+        a.autoreverses = true
+        a.repeatCount = .infinity
+        a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        hop.layer.add(a, forKey: "hop")
+    }
+
+    /// El emoji mira a la izquierda: se voltea cuando va hacia el este.
+    func face(east: Bool) {
+        label.transform = east ? CGAffineTransform(scaleX: -1, y: 1) : .identity
+    }
+}
+
+/// Escena del paseo: la persona y el perrito con el paisaje que pasa detrás.
+/// El escenario se adivina por el lugar (costa, parque, desnivel) y se puede cambiar.
+struct RouteSceneSection: View {
+    @EnvironmentObject var store: Store
+    let workout: Workout
+    let mode: GPSMode
+    @State var scene = ""
+    static let scenes = [("ciudad", "Ciudad"), ("sendero", "Bosque"), ("playa", "Playa"), ("montana", "Montaña")]
+
+    var key: String { "routeScene." + workout.id.uuidString }
+
+    var body: some View {
+        Section(header: Text("Tu paseo")) {
+            if !scene.isEmpty, let ex = workout.exercises.first.flatMap({ store.exercise($0.exerciseID) }) {
+                GPSSceneView(exercise: ex, scene: scene, speed: mode == .walk ? 1 : mode == .run ? 2 : 3)
+                    .frame(height: 260)
+                    .listRowInsets(EdgeInsets())
+            }
+            Picker("Escenario", selection: Binding(get: { scene }, set: { scene = $0; UserDefaults.standard.set($0, forKey: key) })) {
+                ForEach(RouteSceneSection.scenes, id: \.0) { Text($0.1).tag($0.0) }
+            }
+            .pickerStyle(.segmented)
+        }
+        .onAppear(perform: load)
+    }
+
+    func load() {
+        guard scene.isEmpty else { return }
+        if let s = UserDefaults.standard.string(forKey: key) { scene = s; return }
+        let gain = RouteDigest.of(workout)?.gain ?? 0
+        scene = gain > 150 ? "montana" : "ciudad"
+        guard let p = workout.route?.first else { return }
+        // Necesita internet; sin conexión se queda con la suposición por desnivel.
+        CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: p.lat, longitude: p.lon)) { marks, _ in
+            guard let m = marks?.first else { return }
+            let nature = ["parque", "park", "bosque", "reserva", "cerro", "sendero", "forest"]
+            let guess: String
+            if m.ocean != nil { guess = "playa" }
+            else if gain > 150 { guess = "montana" }
+            else if m.locality == nil || (m.areasOfInterest ?? []).contains(where: { a in nature.contains { a.lowercased().contains($0) } }) { guess = "sendero" }
+            else { guess = "ciudad" }
+            DispatchQueue.main.async {
+                if UserDefaults.standard.string(forKey: key) == nil { scene = guess; UserDefaults.standard.set(guess, forKey: key) }
+            }
+        }
     }
 }

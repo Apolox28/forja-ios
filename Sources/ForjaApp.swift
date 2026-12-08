@@ -43,6 +43,7 @@ struct ForjaApp: App {
             .onChange(of: scenePhase) { phase in
                 // Al salir de la app se guarda al momento (el guardado normal va con un pequeño retraso).
                 if phase == .background { NumberField.flush(toStore: true); store.saveNow() }
+                if phase == .active { store.retryPendingBackup() }
             }
             .onAppear {
                 // Quien ya usaba Forja no ve la bienvenida.

@@ -26,7 +26,9 @@ enum DogLook {
     static let themeKey = "stageTheme"
     static let themes: [(String, String)] = [("grafito", "Grafito"), ("claro", "Estudio claro"), ("noche", "Azul noche"),
                                              ("gimnasio", "Gimnasio"), ("madera", "Madera"), ("atardecer", "Atardecer"),
-                                             ("bosque", "Bosque"), ("neon", "Neón")]
+                                             ("bosque", "Bosque"), ("neon", "Neón"),
+                                             ("cielo", "Cielo"), ("menta", "Menta"), ("arena", "Arena"), ("lavanda", "Lavanda"),
+                                             ("ciudad", "Ciudad"), ("sendero", "Sendero"), ("playa", "Playa"), ("montana", "Montaña")]
     static let themeSwatch: [String: [Color]] = [
         "grafito": [Color(red: 0.21, green: 0.23, blue: 0.27), Color(red: 0.09, green: 0.09, blue: 0.11)],
         "claro": [Color.white, Color(red: 0.84, green: 0.85, blue: 0.87)],
@@ -36,6 +38,14 @@ enum DogLook {
         "atardecer": [Color(red: 0.96, green: 0.62, blue: 0.4), Color(red: 0.4, green: 0.2, blue: 0.4)],
         "bosque": [Color(red: 0.25, green: 0.48, blue: 0.36), Color(red: 0.05, green: 0.12, blue: 0.09)],
         "neon": [Color(red: 0.7, green: 0.2, blue: 0.75), Color(red: 0.03, green: 0.02, blue: 0.1)],
+        "cielo": [Color(red: 0.93, green: 0.97, blue: 1), Color(red: 0.56, green: 0.79, blue: 0.96)],
+        "menta": [Color(red: 0.96, green: 1, blue: 0.98), Color(red: 0.75, green: 0.9, blue: 0.84)],
+        "arena": [Color(red: 1, green: 0.98, blue: 0.94), Color(red: 0.91, green: 0.83, blue: 0.68)],
+        "lavanda": [Color(red: 0.98, green: 0.97, blue: 1), Color(red: 0.83, green: 0.78, blue: 0.94)],
+        "ciudad": [Color(red: 0.85, green: 0.93, blue: 0.98), Color(red: 0.48, green: 0.55, blue: 0.64)],
+        "sendero": [Color(red: 0.89, green: 0.96, blue: 0.89), Color(red: 0.25, green: 0.49, blue: 0.32)],
+        "playa": [Color(red: 0.8, green: 0.92, blue: 0.98), Color(red: 0.93, green: 0.84, blue: 0.65)],
+        "montana": [Color(red: 0.84, green: 0.92, blue: 0.97), Color(red: 0.49, green: 0.58, blue: 0.68)],
     ]
     static let extras: [(String, String)] = [
         ("ninguno", "Nada"), ("panuelo", "Pañuelo"), ("pajarita", "Pajarita"), ("collar", "Collar"), ("gafas", "Gafas"),

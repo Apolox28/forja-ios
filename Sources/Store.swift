@@ -224,13 +224,24 @@ final class Store: ObservableObject {
         return "Datos restaurados: \(decoded.workouts.count) entrenamientos y \(decoded.routines.count) rutinas."
     }
 
+    /// Copia en Drive tras cada entreno. Si falla (sin internet), queda pendiente y se reintenta al volver a la app.
     func autoBackupToGoogle() {
         guard let payload = encodedData() else { return }
+        UserDefaults.standard.set(true, forKey: "googleBackupPending")
         Task { @MainActor in
             let sync = GoogleSync.shared
             guard sync.autoBackup, sync.isSignedIn else { return }
-            try? await sync.backup(payload)
+            // Si cierras la app justo al terminar, iOS deja unos segundos para acabar de subir.
+            let bg = UIApplication.shared.beginBackgroundTask(expirationHandler: nil)
+            defer { UIApplication.shared.endBackgroundTask(bg) }
+            if (try? await sync.backup(payload)) != nil {
+                UserDefaults.standard.set(false, forKey: "googleBackupPending")
+            }
         }
+    }
+
+    func retryPendingBackup() {
+        if UserDefaults.standard.bool(forKey: "googleBackupPending") { autoBackupToGoogle() }
     }
 
     /// Importa un CSV (Hevy/Forja) o una copia JSON. Devuelve el mensaje para el usuario.
