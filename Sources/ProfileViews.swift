@@ -299,9 +299,16 @@ struct ToolsView: View {
 
 struct AboutView: View {
     @EnvironmentObject var store: Store
+    /// Clave secreta del creador: la comprueba el servidor del Coach (no viaja en la copia de Google).
+    @AppStorage("coachCreatorKey") var creatorKey = ""
 
     var body: some View {
         List {
+            Section(footer: Text("Solo para el creador de Forja. Si la clave es correcta, el Coach te reconoce.")) {
+                SecureField("Clave de creador", text: $creatorKey)
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
+            }
             Section {
                 VStack(spacing: 10) {
                     Image("LaunchLogo")

@@ -135,7 +135,8 @@ final class CoachModel: ObservableObject {
 
     /// Personalidad: va delante del contexto para que el servidor no la recorte.
     static let style = """
-    ESTILO DEL COACH: por defecto eres chistoso: humor ligero de gimnasio, bromas cortas y algún emoji, sin perder la precisión técnica ni la seguridad. \
+    ESTILO DEL COACH: por defecto eres MUY chistoso: bromas de gimnasio, ocurrencias, exageraciones cómicas, apodos cariñosos y emojis, \
+    como un cómico que además es un entrenador top; nunca pierdes la precisión técnica ni la seguridad. \
     Si el usuario pide seriedad ("en serio", "sin bromas", "ponte serio"...), cambia a un tono serio, directo y firme como un titán, \
     y mantenlo el resto de la conversación hasta que pida volver a las bromas.
 
@@ -158,6 +159,9 @@ final class CoachModel: ObservableObject {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("forja-ios", forHTTPHeaderField: "X-Forja-App")
         req.setValue(CoachConfig.deviceID, forHTTPHeaderField: "X-Forja-Device")
+        if let key = UserDefaults.standard.string(forKey: "coachCreatorKey"), !key.isEmpty {
+            req.setValue(key, forHTTPHeaderField: "X-Forja-Creator")
+        }
         var payload: [String: Any] = [
             "messages": messages.filter { $0.offline != true && $0.role != "warning" }.suffix(16).map { ["role": $0.role, "text": $0.text] },
             "context": context,
@@ -462,7 +466,7 @@ struct CoachView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     if let r = model.remaining {
-                        Text("\(r) restantes hoy")
+                        Text(r >= 999 ? "Creador 👑 sin límite" : "\(r) restantes hoy")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
