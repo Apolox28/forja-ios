@@ -400,6 +400,193 @@ enum KnowledgeBase {
             • Para sentadilla y peso muerto, el perfil es lo más útil; para ver rodillas o simetría, grábate también de frente.
             • En el **Coach**, toca la cámara para grabar o elegir un vídeo y pregúntale si la técnica está bien (necesita internet).
             """),
+        // MARK: Ampliación 1.6
+        KnowledgeArticle(
+            title: "Ejercicios compuestos o de aislamiento",
+            category: .training,
+            keywords: ["compuesto", "multiarticular", "aislamiento", "monoarticular", "basicos", "orden"],
+            summary: "Los compuestos dan más por serie; el aislamiento completa lo que falta.",
+            body: """
+            • **Compuestos** (sentadilla, press, remo, dominadas, peso muerto): mueven varias articulaciones y mucho peso. Son la base de la fuerza.
+            • **Aislamiento** (curl, extensiones, elevaciones laterales): permiten llevar un músculo concreto cerca del fallo con poca fatiga general.
+            • Con el mismo volumen, ambos hacen crecer el músculo trabajado; lo ideal es combinarlos.
+            • Orden práctico: primero los compuestos (con energía), después el aislamiento.
+            """),
+        KnowledgeArticle(
+            title: "Estirado bajo carga: la posición larga",
+            category: .training,
+            keywords: ["estiramiento", "longitud", "posicion larga", "parciales", "lengthened", "rango"],
+            summary: "Trabajar el músculo en su posición más estirada parece dar algo más de crecimiento.",
+            body: """
+            • Varios estudios recientes encuentran **más hipertrofia** cuando el músculo trabaja estirado (p. ej. la parte baja del curl o de la sentadilla profunda).
+            • Por eso el recorrido completo, o los parciales en la parte estirada, suelen funcionar mejor que los parciales en la parte corta.
+            • Ejemplos: curl inclinado, extensión de tríceps sobre la cabeza, peso muerto rumano, elevación de talones con pausa abajo.
+            • No hace falta forzar: controla la bajada y llega a la posición estirada sin dolor.
+            """),
+        KnowledgeArticle(
+            title: "Superseries, dropsets y técnicas para ahorrar tiempo",
+            category: .training,
+            keywords: ["superserie", "dropset", "rest pause", "biserie", "tiempo", "intensidad"],
+            summary: "Ahorran tiempo con resultados parecidos si el volumen se mantiene.",
+            body: """
+            • **Superserie:** dos ejercicios seguidos sin descanso. Con músculos opuestos (pecho/espalda) apenas se pierde rendimiento.
+            • **Dropset:** al llegar al fallo bajas el peso un 20–30 % y sigues. Útil en aislamiento, al final de la sesión.
+            • **Rest-pause:** fallo, 15–20 s de pausa y unas reps más.
+            • Los estudios muestran ganancias similares al entrenamiento normal en menos tiempo, pero cansan más: úsalas con moderación.
+            """),
+        KnowledgeArticle(
+            title: "Periodización: ¿hace falta?",
+            category: .training,
+            keywords: ["periodizacion", "ondulante", "lineal", "bloques", "mesociclo", "planificar"],
+            summary: "Planificar ayuda sobre todo a avanzados; al principio basta con progresar.",
+            body: """
+            • **Lineal:** subir peso poco a poco semana a semana. Ideal los primeros meses.
+            • **Ondulante:** variar reps y cargas dentro de la semana (día pesado, día medio, día ligero).
+            • **Por bloques:** fases de varias semanas centradas en volumen, fuerza o pico.
+            • Para ganar músculo los métodos rinden parecido; para fuerza máxima, la periodización da una pequeña ventaja.
+            • Usa la herramienta **Plan de progresión** para armar tus semanas.
+            """),
+        KnowledgeArticle(
+            title: "Entrenar en casa con poco material",
+            category: .training,
+            keywords: ["casa", "sin gimnasio", "peso corporal", "bandas", "mancuernas", "calistenia"],
+            summary: "Con cargas ligeras también se gana músculo si llegas cerca del fallo.",
+            body: """
+            • El músculo crece con cargas ligeras (incluso 30 % del 1RM) si las series terminan **cerca del fallo**.
+            • Con peso corporal, progresa haciendo el ejercicio más difícil: más recorrido, tempo lento, pausas, a una pierna o con mochila.
+            • Unas **bandas elásticas** y un par de mancuernas ajustables cubren casi todos los músculos.
+            • Dominadas o remo con toalla en una puerta son clave para la espalda.
+            """),
+        KnowledgeArticle(
+            title: "Creatina: lo que dice la ciencia",
+            category: .nutrition,
+            keywords: ["creatina", "monohidrato", "suplemento", "carga", "riñon", "fuerza"],
+            summary: "El suplemento con más respaldo: 3–5 g al día de monohidrato.",
+            body: """
+            • Aumenta la fuerza y la masa muscular de forma pequeña pero constante, sobre todo junto al entrenamiento.
+            • Dosis: **3–5 g al día** de monohidrato, cualquier hora. La fase de carga no es necesaria.
+            • Puede subir 1–2 kg de peso por agua dentro del músculo (no es grasa).
+            • En personas sanas no daña el riñón ni provoca caída de pelo según los estudios disponibles. Si tienes enfermedad renal, consulta antes.
+            """),
+        KnowledgeArticle(
+            title: "Cafeína antes de entrenar",
+            category: .nutrition,
+            keywords: ["cafeina", "cafe", "pre entreno", "preworkout", "energia", "rendimiento"],
+            summary: "3–6 mg por kg, 30–60 min antes, mejora fuerza y resistencia.",
+            body: """
+            • Mejora un poco la fuerza, la potencia y la resistencia, y reduce la sensación de esfuerzo.
+            • Dosis eficaz: **3–6 mg/kg** de peso unos 30–60 min antes (un café tiene ~80–100 mg).
+            • Evítala 6–8 h antes de dormir: dormir peor anula sus beneficios.
+            • Con el uso diario el efecto se reduce algo; no hace falta más dosis, basta con no abusar.
+            """),
+        KnowledgeArticle(
+            title: "¿Cuándo comer proteína?",
+            category: .nutrition,
+            keywords: ["ventana anabolica", "post entreno", "despues de entrenar", "reparto", "comidas", "timing"],
+            summary: "Importa más el total del día que la hora exacta.",
+            body: """
+            • La famosa «ventana anabólica» de 30 min es mucho más amplia: tienes horas.
+            • Lo que más importa es el **total diario** (1,6–2,2 g/kg).
+            • Repartirla en **3–5 tomas** de 0,3–0,4 g/kg parece algo mejor que concentrarla en una.
+            • Una toma antes de dormir (p. ej. lácteos) puede ayudar a la recuperación nocturna.
+            """),
+        KnowledgeArticle(
+            title: "Alcohol y entrenamiento",
+            category: .recovery,
+            keywords: ["alcohol", "cerveza", "fiesta", "recuperacion", "testosterona"],
+            summary: "Beber mucho tras entrenar frena la recuperación y el sueño.",
+            body: """
+            • Cantidades altas reducen la síntesis de proteína muscular tras el entreno y empeoran el sueño.
+            • Una copa ocasional apenas tiene efecto medible; los atracones sí.
+            • Si bebes, hazlo lejos del entreno, come proteína y bebe agua.
+            • El alcohol aporta 7 kcal/g: cuenta si buscas perder grasa.
+            """),
+        KnowledgeArticle(
+            title: "Estrés y recuperación",
+            category: .recovery,
+            keywords: ["estres", "cansancio", "fatiga", "sobreentrenamiento", "ansiedad", "trabajo"],
+            summary: "El estrés de la vida también consume recuperación.",
+            body: """
+            • El cuerpo no distingue bien entre estrés del gimnasio y estrés del trabajo o los estudios: ambos suman.
+            • En épocas duras, baja el volumen o la intensidad en lugar de dejarlo del todo.
+            • Señales de que necesitas aflojar: rendimiento que cae varias sesiones, mal sueño, irritabilidad, ganas cero.
+            • Caminar, dormir más y comer suficiente aceleran la vuelta.
+            """),
+        KnowledgeArticle(
+            title: "Pasos diarios y NEAT",
+            category: .cardio,
+            keywords: ["pasos", "caminar", "neat", "actividad", "sedentario", "quemar"],
+            summary: "Moverte fuera del gimnasio puede quemar más que el propio entreno.",
+            body: """
+            • El **NEAT** es la energía que gastas al moverte sin hacer ejercicio: caminar, subir escaleras, estar de pie.
+            • Puede variar cientos de kcal al día entre personas y baja sin que te des cuenta cuando haces dieta.
+            • Los beneficios para la salud aumentan claramente hasta unos **7.000–10.000 pasos** diarios.
+            • Usa el **GPS de caminata** de Forja para registrar tus paseos y sumar racha.
+            """),
+        KnowledgeArticle(
+            title: "VO2 máx y longevidad",
+            category: .cardio,
+            keywords: ["vo2", "vo2max", "capacidad aerobica", "longevidad", "salud", "corazon"],
+            summary: "Tu forma aeróbica es de los mejores predictores de salud a largo plazo.",
+            body: """
+            • El **VO2 máx** mide cuánto oxígeno puede usar tu cuerpo. Cuanto más alto, menor riesgo de mortalidad en grandes estudios.
+            • Se mejora con una base de cardio suave (zona 2) y 1–2 sesiones intensas por semana.
+            • La fuerza muscular también se asocia a vivir más: lo ideal es combinar ambas.
+            """),
+        KnowledgeArticle(
+            title: "Correr: cómo empezar sin lesionarte",
+            category: .cardio,
+            keywords: ["correr", "running", "empezar", "lesion", "km", "carrera", "rodilla"],
+            summary: "Alterna caminar y correr, y sube la distancia poco a poco.",
+            body: """
+            • Empieza alternando: 1 min corriendo + 2 caminando, 20–30 min, 3 días por semana.
+            • Sube el volumen semanal de forma gradual; los saltos bruscos son la causa más común de lesión.
+            • La mayor parte a ritmo **cómodo** (puedes hablar). La velocidad llega sola.
+            • El entrenamiento de fuerza de piernas reduce lesiones de corredor.
+            • Registra cada salida con el **GPS** para ver ritmo, desnivel y progreso.
+            """),
+        KnowledgeArticle(
+            title: "Recomposición: perder grasa y ganar músculo a la vez",
+            category: .body,
+            keywords: ["recomposicion", "recomp", "definir", "volumen", "a la vez", "grasa", "musculo"],
+            summary: "Es posible, sobre todo si empiezas o vuelves tras un parón.",
+            body: """
+            • Más probable en **principiantes**, personas con más grasa o quien vuelve a entrenar.
+            • Claves: proteína alta (1,6–2,2 g/kg), déficit pequeño o calorías de mantenimiento y entrenamiento de fuerza progresivo.
+            • La báscula puede quedarse quieta mientras cambias: mide cintura, fotos y fuerza.
+            """),
+        KnowledgeArticle(
+            title: "¿Cuánto músculo puedo ganar?",
+            category: .body,
+            keywords: ["ganar musculo", "cuanto", "ritmo", "natural", "kilos", "por mes"],
+            summary: "Rápido el primer año, cada vez más lento después.",
+            body: """
+            • Estimaciones orientativas en hombres: **~0,5–1 kg/mes** el primer año, la mitad el segundo y menos después. En mujeres, aproximadamente la mitad.
+            • Ganar peso mucho más rápido suele ser sobre todo grasa.
+            • Revisa tu progreso cada 4–8 semanas, no a diario.
+            """),
+        KnowledgeArticle(
+            title: "Tendinopatías: dolor en tendones",
+            category: .safety,
+            keywords: ["tendon", "tendinitis", "tendinopatia", "codo", "rotuliano", "aquiles", "hombro"],
+            summary: "El reposo total rara vez ayuda; la carga dosificada sí.",
+            body: """
+            • El dolor de tendón suele venir de subir la carga demasiado rápido.
+            • Lo que mejor funciona en los estudios es **cargar el tendón de forma progresiva** (isométricos y ejercicios lentos), no el reposo absoluto.
+            • Regla práctica: un dolor de hasta 3–4 sobre 10 durante el ejercicio que no empeora al día siguiente es aceptable.
+            • Si hay hinchazón fuerte, pérdida de fuerza o el dolor empeora, consulta a un profesional.
+            """),
+        KnowledgeArticle(
+            title: "Cinturón, rodilleras y agarres",
+            category: .safety,
+            keywords: ["cinturon", "rodilleras", "straps", "magnesio", "accesorios", "munequeras"],
+            summary: "Ayudan a levantar más, pero no sustituyen la técnica.",
+            body: """
+            • **Cinturón:** aumenta la presión abdominal y puede subir unos kilos en sentadilla y peso muerto. Úsalo en series pesadas, no siempre.
+            • **Straps (correas):** útiles cuando el agarre falla antes que la espalda en remos o peso muerto.
+            • **Magnesio:** mejora el agarre con manos sudadas.
+            • **Rodilleras de neopreno:** dan calor y confianza; no previenen lesiones por sí solas.
+            """),
     ]
 
     static func normalize(_ s: String) -> String {

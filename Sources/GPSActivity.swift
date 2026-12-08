@@ -45,6 +45,7 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     private var activeBefore: TimeInterval = 0
     private var resumedAt: Date? = nil
     private var last: CLLocation? = nil
+    private var anchor: CLLocation? = nil // último punto donde se detectó movimiento
     private var lastSplitAt: TimeInterval = 0
 
     override init() {
@@ -134,11 +135,12 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             guard loc.horizontalAccuracy >= 0, abs(loc.timestamp.timeIntervalSinceNow) < 10 else { continue }
             here = loc.coordinate
             // Lecturas imprecisas hacen saltos falsos: no cuentan para la distancia.
-            guard loc.horizontalAccuracy <= 25 else { continue }
+            guard loc.horizontalAccuracy <= 40 else { continue }
             speed = max(0, loc.speed)
             guard state == .running else { continue }
             // Se mueve si va a más de ~2 km/h o si se desplazó 4 m desde el último punto.
-            if loc.speed >= 0.6 || (last.map { loc.distance(from: $0) >= 4 } ?? false) { moved(at: loc.timestamp) }
+            // Se compara con el último punto de movimiento: entre lecturas seguidas caminando hay <4 m.
+            if loc.speed >= 0.6 || (anchor.map { loc.distance(from: $0) >= 4 } ?? true) { anchor = loc; moved(at: loc.timestamp) }
             if autoPaused { continue }
             let t = elapsed(at: loc.timestamp)
             if let prev = last {
@@ -358,8 +360,9 @@ struct RouteWorkoutCard: View {
                 Text(workout.name).font(.headline).lineLimit(1)
                 Text(Fmt.shortDate(workout.start)).font(.caption).foregroundColor(.secondary)
             }
-            if let route = workout.route, route.count > 1 {
-                RouteMap(segments: RouteStats(route).segments(base: UIColor(Color.brand)), follow: false)
+            if let route = workout.route, !route.isEmpty {
+                RouteMap(segments: RouteStats(route).segments(base: UIColor(Color.brand)), follow: false,
+                         marker: route.count == 1 ? route[0].coordinate : nil)
                     .frame(height: 160)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .allowsHitTesting(false)
@@ -732,13 +735,25 @@ struct RouteMap: UIViewRepresentable {
     final class ColoredLine: MKPolyline { var color = UIColor.systemRed }
 
     func makeUIView(context: Context) -> MKMapView {
-        let m = MKMapView()
+        let m = FitMap()
         m.delegate = context.coordinator
         m.showsUserLocation = follow
         return m
     }
 
-    func updateUIView(_ m: MKMapView, context: Context) {
+    /// Encuadrar con tamaño cero (recién creado dentro de una lista) deja el mapa en blanco:
+    /// se guarda el encuadre y se aplica cuando ya tiene tamaño.
+    final class FitMap: MKMapView {
+        var pendingFit: MKMapRect? { didSet { setNeedsLayout() } }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let r = pendingFit, bounds.width > 0, bounds.height > 0 else { return }
+            pendingFit = nil
+            setVisibleMapRect(r, edgePadding: .init(top: 30, left: 30, bottom: 30, right: 30), animated: false)
+        }
+    }
+
+    func updateUIView(_ m: FitMap, context: Context) {
         let c = context.coordinator
         // Se acerca la primera vez que hay posición (antes salía el mapa del país entero).
         if follow, !c.centered, let here = center {
@@ -757,9 +772,12 @@ struct RouteMap: UIViewRepresentable {
                 m.addOverlay(line)
                 rect = rect.union(line.boundingMapRect)
             }
-            if !follow, !rect.isNull {
-                m.setVisibleMapRect(rect, edgePadding: .init(top: 30, left: 30, bottom: 30, right: 30), animated: false)
+            // Con un solo punto no hay línea: se encuadra ~300 m alrededor de él.
+            if rect.isNull, let p = marker ?? segments.first?.coords.first {
+                let pt = MKMapPoint(p), d = 300 * MKMapPointsPerMeterAtLatitude(p.latitude)
+                rect = MKMapRect(x: pt.x - d / 2, y: pt.y - d / 2, width: d, height: d)
             }
+            if !follow, !rect.isNull { m.pendingFit = rect }
         }
         if let mk = marker {
             if c.pin == nil { let p = MKPointAnnotation(); c.pin = p; m.addAnnotation(p) }

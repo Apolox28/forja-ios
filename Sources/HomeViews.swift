@@ -8,6 +8,9 @@ struct HomeView: View {
     @AppStorage("themeCardStrength") private var cardStrength = 0.18
     @EnvironmentObject var store: Store
     @State var search = ""
+    @State var shareText: ShareItem? = nil
+    @State var savedRoutine = false
+    @State var toDelete: Workout? = nil
 
     var filtered: [Workout] {
         guard !search.isEmpty else { return store.data.workouts }
@@ -22,7 +25,7 @@ struct HomeView: View {
             List {
                 if search.isEmpty {
                     Section {
-                        WeekSummaryCard()
+                        NavigationLink(destination: ActivityOverviewView()) { WeekSummaryCard() }
                     }
                     Section {
                         ToolsStrip()
@@ -45,6 +48,23 @@ struct HomeView: View {
                             WorkoutCard(workout: w)
                         }
                         .listRowBackground(AppTheme.cardBackground)
+                        .contextMenu {
+                            Button { store.requestStart(name: w.name, template: w.exercises) } label: {
+                                Label("Repetir", systemImage: "arrow.clockwise")
+                            }
+                            Button { store.saveAsRoutine(w); savedRoutine = true } label: {
+                                Label("Guardar como rutina", systemImage: "square.and.arrow.down")
+                            }
+                            Button { UIPasteboard.general.string = store.shareSummary(w) } label: {
+                                Label("Copiar", systemImage: "doc.on.doc")
+                            }
+                            Button { shareText = ShareItem(items: [store.shareSummary(w)]) } label: {
+                                Label("Compartir", systemImage: "square.and.arrow.up")
+                            }
+                            Button(role: .destructive) { toDelete = w } label: {
+                                Label("Eliminar", systemImage: "trash")
+                            }
+                        }
                         .swipeActions {
                             Button(role: .destructive) {
                                 store.data.workouts.removeAll { $0.id == w.id }
@@ -66,6 +86,20 @@ struct HomeView: View {
                 }
             }
             .activeWorkoutBanner()
+            .sheet(item: $shareText) { item in ShareSheet(items: item.items) }
+            .alert("Rutina guardada", isPresented: $savedRoutine) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("La encontrarás en la pestaña «Entrenar».")
+            }
+            .confirmationDialog("¿Eliminar este entrenamiento?", isPresented: Binding(
+                get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), titleVisibility: .visible) {
+                Button("Eliminar", role: .destructive) {
+                    if let w = toDelete { store.data.workouts.removeAll { $0.id == w.id } }
+                    toDelete = nil
+                }
+                Button("Cancelar", role: .cancel) { toDelete = nil }
+            }
         }
         .navigationViewStyle(.stack)
     }
@@ -337,9 +371,10 @@ struct WorkoutDetailView: View {
     @ViewBuilder
     func content(_ w: Workout) -> some View {
         List {
-            if let route = w.route, route.count > 1 {
+            if let route = w.route, !route.isEmpty {
                 Section {
-                    RouteMap(segments: RouteStats(route).segments(base: UIColor(Color.brand)), follow: false)
+                    RouteMap(segments: RouteStats(route).segments(base: UIColor(Color.brand)), follow: false,
+                         marker: route.count == 1 ? route[0].coordinate : nil)
                         .frame(height: 220)
                         .listRowInsets(EdgeInsets())
                         .allowsHitTesting(false)
@@ -416,7 +451,7 @@ struct WorkoutDetailView: View {
                                 .font(.subheadline.bold())
                                 .foregroundColor(item.element.type.color)
                                 .frame(width: 26)
-                            Text(describe(item.element, kind: store.exercise(e.exerciseID)?.kind ?? .weightReps))
+                            Text(store.describe(item.element, kind: store.exercise(e.exerciseID)?.kind ?? .weightReps))
                             if item.element.rpe > 0 {
                                 Text("@\(Fmt.num(item.element.rpe))").font(.caption).foregroundColor(.secondary)
                             }
@@ -448,7 +483,7 @@ struct WorkoutDetailView: View {
                     Label("Guardar como rutina", systemImage: "square.and.arrow.down")
                 }
                 Button {
-                    shareText = ShareItem(items: [shareSummary(w)])
+                    shareText = ShareItem(items: [store.shareSummary(w)])
                 } label: {
                     Label("Compartir resumen", systemImage: "square.and.arrow.up")
                 }
@@ -496,11 +531,14 @@ struct WorkoutDetailView: View {
         }
         .textCase(nil)
     }
+}
 
+// Texto del entreno para compartir o copiar (detalle y menú del historial).
+extension Store {
     func describe(_ s: WorkoutSet, kind: ExerciseKind) -> String {
         switch kind {
         // El tiempo de la serie se ve siempre que exista (p. ej. importado de Hevy en un ejercicio de peso).
-        case .weightReps: return "\(Fmt.num(s.weight)) \(store.unit) × \(s.reps)" + (s.seconds > 0 ? " · \(Fmt.clock(TimeInterval(s.seconds)))" : "")
+        case .weightReps: return "\(Fmt.num(s.weight)) \(unit) × \(s.reps)" + (s.seconds > 0 ? " · \(Fmt.clock(TimeInterval(s.seconds)))" : "")
         case .repsOnly: return "\(s.reps) reps" + (s.seconds > 0 ? " · \(Fmt.clock(TimeInterval(s.seconds)))" : "")
         case .duration: return Fmt.clock(TimeInterval(s.seconds))
         case .distanceTime: return "\(Fmt.num(s.distance)) km · \(Fmt.clock(TimeInterval(s.seconds)))"
@@ -509,10 +547,10 @@ struct WorkoutDetailView: View {
 
     func shareSummary(_ w: Workout) -> String {
         var lines = ["🏋️ \(w.name) — \(Fmt.shortDate(w.start))",
-                     "⏱ \(Fmt.duration(w.duration)) · \(Fmt.int(w.volume)) \(store.unit) · \(w.setCount) series", ""]
+                     "⏱ \(Fmt.duration(w.duration)) · \(Fmt.int(w.volume)) \(unit) · \(w.setCount) series", ""]
         for e in w.exercises {
-            let kind = store.exercise(e.exerciseID)?.kind ?? .weightReps
-            lines.append(store.exerciseName(e.exerciseID) + (store.isPR(e, in: w) ? " 🏆" : ""))
+            let kind = exercise(e.exerciseID)?.kind ?? .weightReps
+            lines.append(exerciseName(e.exerciseID) + (isPR(e, in: w) ? " 🏆" : ""))
             for s in e.sets { lines.append("  • " + describe(s, kind: kind)) }
         }
         lines.append("")

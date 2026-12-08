@@ -263,6 +263,15 @@ struct ToolsView: View {
             NavigationLink(destination: RPECalculatorView()) {
                 ProfileRow(icon: "gauge", color: .red, title: "Calculadora de RPE")
             }
+            NavigationLink(destination: StrengthLevelToolView()) {
+                ProfileRow(icon: "trophy.fill", color: .yellow, title: "Nivel de fuerza (DOTS)")
+            }
+            NavigationLink(destination: ProgressionToolView()) {
+                ProfileRow(icon: "chart.line.uptrend.xyaxis", color: .indigo, title: "Plan de progresión")
+            }
+            NavigationLink(destination: TempoToolView()) {
+                ProfileRow(icon: "metronome", color: .mint, title: "Tempo y tiempo bajo tensión")
+            }
             Section(header: Text("Cuerpo y nutrición")) {
                 NavigationLink(destination: CaloriesToolView()) {
                     ProfileRow(icon: "leaf.fill", color: .green, title: "Calorías y macros")

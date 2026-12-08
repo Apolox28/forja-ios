@@ -430,12 +430,10 @@ final class Store: ObservableObject {
         skipRest()
     }
 
-    /// Ejercicios de la rutina en el orden del entreno: los que ya estaban conservan sus series;
-    /// los nuevos llevan lo que se hizo (o lo que proponía el entreno).
-    static func updatedRoutine(_ old: [WorkoutExercise], with kept: [WorkoutExercise]) -> [WorkoutExercise] {
-        var pool = old
-        return kept.map { e in
-            if let i = pool.firstIndex(where: { $0.exerciseID == e.exerciseID }) { return pool.remove(at: i) }
+    /// La rutina pasa a ser exactamente lo del entreno: ejercicios, orden, series, peso, reps, notas y descanso.
+    /// Una serie sin valores escritos lleva lo que proponía la rutina.
+    static func updatedRoutine(with kept: [WorkoutExercise]) -> [WorkoutExercise] {
+        kept.map { e in
             var n = e
             n.id = UUID()
             n.sets = e.sets.map { s in
@@ -450,6 +448,19 @@ final class Store: ObservableObject {
             }
             return n
         }
+    }
+
+    /// Igual salvo los ids (cada copia los regenera).
+    static func sameRoutine(_ a: [WorkoutExercise], _ b: [WorkoutExercise]) -> Bool {
+        let zero = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+        func strip(_ x: [WorkoutExercise]) -> [WorkoutExercise] {
+            x.map { e in
+                var n = e; n.id = zero
+                n.sets = e.sets.map { s in var c = s; c.id = zero; c.done = false; c.target = nil; return c }
+                return n
+            }
+        }
+        return strip(a) == strip(b)
     }
 
     /// Guarda el entrenamiento en el historial. Devuelve false si no hay series completadas.
@@ -469,10 +480,15 @@ final class Store: ObservableObject {
         newData.workouts.insert(w, at: 0)
         newData.workouts.sort { $0.start > $1.start }
         newData.activeWorkout = nil
-        // Si se quitaron, añadieron o reordenaron ejercicios, la rutina queda así para la próxima vez.
-        if let rid = w.routineID, let ri = newData.routines.firstIndex(where: { $0.id == rid }),
-           newData.routines[ri].exercises.map(\.exerciseID) != kept.map(\.exerciseID) {
-            newData.routines[ri].exercises = Store.updatedRoutine(newData.routines[ri].exercises, with: kept)
+        // Si cambió algo (ejercicios, series, pesos, reps, notas, descanso), la rutina queda así para la próxima vez.
+        // Sin routineID (entrenos viejos o "Repetir") se busca la rutina por nombre.
+        let ri = w.routineID.flatMap { rid in newData.routines.firstIndex(where: { $0.id == rid }) }
+            ?? newData.routines.firstIndex(where: { $0.name == w.name })
+        if let ri = ri {
+            let updated = Store.updatedRoutine(with: kept)
+            if !Store.sameRoutine(newData.routines[ri].exercises, updated) {
+                newData.routines[ri].exercises = updated
+            }
         }
         data = newData
 
