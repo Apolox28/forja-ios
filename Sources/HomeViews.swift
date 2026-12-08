@@ -156,6 +156,14 @@ struct WorkoutCard: View {
     var records: Int { workout.exercises.filter { store.isPR($0, in: workout) }.count }
 
     var body: some View {
+        if workout.route != nil {
+            RouteWorkoutCard(workout: workout)
+        } else {
+            strengthCard
+        }
+    }
+
+    var strengthCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(workout.name)
@@ -341,10 +349,22 @@ struct WorkoutDetailView: View {
             }
             Section {
                 Text(Fmt.longDate(w.start)).font(.subheadline).foregroundColor(.secondary)
-                HStack {
-                    StatTile(title: "Duración", value: Fmt.duration(w.duration))
-                    StatTile(title: "Volumen", value: "\(Fmt.int(w.volume)) \(store.unit)")
-                    StatTile(title: "Series", value: "\(w.setCount)")
+                if let d = RouteDigest.of(w) {
+                    HStack {
+                        StatTile(title: "Distancia", value: String(format: "%.2f km", d.meters / 1000))
+                        StatTile(title: "Tiempo", value: Fmt.clock(d.seconds))
+                        StatTile(title: "Ritmo", value: "\(RouteTracker.paceText(d.pace))/km")
+                    }
+                    let recs = RouteDigest.records(for: w, in: store.data.workouts)
+                    if !recs.isEmpty {
+                        Text(recs.joined(separator: "  ·  ")).font(.subheadline.bold()).foregroundColor(.orange)
+                    }
+                } else {
+                    HStack {
+                        StatTile(title: "Duración", value: Fmt.duration(w.duration))
+                        StatTile(title: "Volumen", value: "\(Fmt.int(w.volume)) \(store.unit)")
+                        StatTile(title: "Series", value: "\(w.setCount)")
+                    }
                 }
                 if !w.notes.isEmpty {
                     Text(w.notes).font(.subheadline)

@@ -34,6 +34,10 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     @Published var status: CLAuthorizationStatus
     @Published var speed: Double = 0             // m/s actual
     @Published var here: CLLocationCoordinate2D? = nil
+    /// Pausa automática: 10 s sin moverse paran el cronómetro; al moverse sigue solo.
+    @Published var autoPaused = false
+    private var lastMoveAt = Date()
+    private var idleTimer: Timer? = nil
     enum Phase { case idle, running, paused }
 
     private let manager = CLLocationManager()
@@ -64,7 +68,10 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     func start() {
         startDate = Date()
         resumedAt = Date()
+        lastMoveAt = Date()
         state = .running
+        idleTimer?.invalidate()
+        idleTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.checkIdle() }
         // Sigue grabando con la pantalla bloqueada (iOS muestra la píldora azul).
         manager.allowsBackgroundLocationUpdates = true
         manager.pausesLocationUpdatesAutomatically = false
@@ -77,14 +84,41 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         resumedAt = nil
         last = nil // al reanudar no se cuenta el tramo hecho en pausa
         state = .paused
+        autoPaused = false
     }
 
     func resume() {
         resumedAt = Date()
+        lastMoveAt = Date()
         state = .running
+        autoPaused = false
+    }
+
+    /// Sin moverse 10 s: el tiempo se congela en el último movimiento (los 10 s de espera no cuentan).
+    private func checkIdle() {
+        guard state == .running, !autoPaused, Date().timeIntervalSince(lastMoveAt) >= 10 else { return }
+        activeBefore = elapsed(at: lastMoveAt)
+        resumedAt = nil
+        autoPaused = true
+    }
+
+    private func moved(at date: Date) {
+        // Con la pantalla bloqueada el temporizador puede dormir: se descuenta igual la parada.
+        if !autoPaused, date.timeIntervalSince(lastMoveAt) >= 10 {
+            activeBefore = elapsed(at: lastMoveAt)
+            resumedAt = date
+        }
+        lastMoveAt = date
+        if autoPaused {
+            autoPaused = false
+            resumedAt = date
+        }
     }
 
     func stop() {
+        idleTimer?.invalidate()
+        idleTimer = nil
+        checkIdle()
         if state == .running { pause() }
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
@@ -103,6 +137,9 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             guard loc.horizontalAccuracy <= 25 else { continue }
             speed = max(0, loc.speed)
             guard state == .running else { continue }
+            // Se mueve si va a más de ~2 km/h o si se desplazó 4 m desde el último punto.
+            if loc.speed >= 0.6 || (last.map { loc.distance(from: $0) >= 4 } ?? false) { moved(at: loc.timestamp) }
+            if autoPaused { continue }
             let t = elapsed(at: loc.timestamp)
             if let prev = last {
                 meters += loc.distance(from: prev)
@@ -257,6 +294,105 @@ struct RouteStats {
     }
 }
 
+// MARK: - Resumen corto y récords (para el historial)
+
+/// Lo esencial de una salida con GPS, calculado una sola vez por entrenamiento.
+struct RouteDigest {
+    let meters: Double
+    let seconds: Double
+    let gain: Double
+    let maxAlt: Double?
+    let maxGrade: Double
+    var pace: Double? { RouteTracker.pace(seconds: seconds, meters: meters) }
+
+    private static var cache: [UUID: RouteDigest] = [:]
+
+    static func of(_ w: Workout) -> RouteDigest? {
+        guard let route = w.route else { return nil }
+        if let hit = cache[w.id] { return hit }
+        let st = RouteStats(route)
+        let set = w.exercises.first?.sets.first
+        let d = RouteDigest(meters: st.meters > 0 ? st.meters : (set?.distance ?? 0) * 1000,
+                            seconds: st.duration > 0 ? st.duration : Double(set?.seconds ?? 0),
+                            gain: st.elevation.gain,
+                            maxAlt: st.altRange?.max,
+                            maxGrade: st.hasAlt ? st.maxGrade : 0)
+        cache[w.id] = d
+        return d
+    }
+
+    /// Récords que bate esta salida frente a las anteriores del mismo tipo (la primera no cuenta).
+    static func records(for w: Workout, in all: [Workout]) -> [String] {
+        guard let d = of(w) else { return [] }
+        let kind = w.exercises.first?.exerciseID
+        let prior = all.filter { $0.id != w.id && $0.start < w.start && $0.route != nil && $0.exercises.first?.exerciseID == kind }
+            .compactMap(of)
+        guard !prior.isEmpty else { return [] }
+        var out: [String] = []
+        if d.meters > 0, d.meters > prior.map(\.meters).max() ?? 0 { out.append("📏 Mayor distancia") }
+        if d.seconds > prior.map(\.seconds).max() ?? 0 { out.append("⏱ Más tiempo") }
+        if let a = d.maxAlt, a > prior.compactMap(\.maxAlt).max() ?? -.infinity { out.append("🏔 Mayor altitud") }
+        if d.maxGrade > (prior.map(\.maxGrade).max() ?? 0) + 0.5 { out.append("📐 Mayor inclinación") }
+        if d.gain > 0, d.gain > prior.map(\.gain).max() ?? 0 { out.append("⛰ Más desnivel") }
+        let paces = prior.filter { $0.meters >= 1000 }.compactMap(\.pace)
+        if d.meters >= 1000, let p = d.pace, let best = paces.min(), p < best { out.append("⚡ Mejor ritmo") }
+        return out
+    }
+}
+
+/// Tarjeta del historial para correr, caminar o bici: mapa con colores, datos y récords.
+struct RouteWorkoutCard: View {
+    @EnvironmentObject var store: Store
+    let workout: Workout
+
+    var isBike: Bool {
+        guard let id = workout.exercises.first?.exerciseID, let ex = store.exercise(id) else { return false }
+        return ExerciseSeed.pattern(for: ex) == .bike
+    }
+
+    var body: some View {
+        let d = RouteDigest.of(workout)
+        let recs = RouteDigest.records(for: workout, in: store.data.workouts)
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(workout.name).font(.headline).lineLimit(1)
+                Text(Fmt.shortDate(workout.start)).font(.caption).foregroundColor(.secondary)
+            }
+            if let route = workout.route, route.count > 1 {
+                RouteMap(segments: RouteStats(route).segments(base: UIColor(Color.brand)), follow: false)
+                    .frame(height: 160)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .allowsHitTesting(false)
+            }
+            HStack(alignment: .top, spacing: 0) {
+                stat("Distancia", String(format: "%.2f km", (d?.meters ?? 0) / 1000))
+                stat("Tiempo", Fmt.clock(d?.seconds ?? 0))
+                if isBike {
+                    let s = d.map { $0.seconds > 0 ? $0.meters / $0.seconds * 3.6 : 0 } ?? 0
+                    stat("Velocidad", String(format: "%.1f km/h", s))
+                } else {
+                    stat("Ritmo", "\(RouteTracker.paceText(d?.pace))/km")
+                }
+                if let g = d?.gain, g > 0 { stat("Desnivel", "+\(Int(g.rounded())) m") }
+            }
+            if !recs.isEmpty {
+                Text(recs.joined(separator: "  ·  "))
+                    .font(.caption.bold())
+                    .foregroundColor(.orange)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    func stat(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundColor(.secondary)
+            Text(value).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 // MARK: - Pantalla de grabación
 
 struct GPSActivityView: View {
@@ -349,6 +485,12 @@ struct GPSActivityView: View {
                     bigButton("Empezar", "play.fill", .brand) { tracker.start() }
                         .disabled(tracker.status == .denied || tracker.status == .restricted)
                 case .running:
+                    if tracker.autoPaused {
+                        Label("Pausa automática: muévete para seguir", systemImage: "pause.circle")
+                            .font(.subheadline.bold())
+                            .foregroundColor(.orange)
+                            .frame(maxWidth: .infinity)
+                    }
                     bigButton("Pausar", "pause.fill", .orange) { tracker.pause() }
                 case .paused:
                     bigButton("Seguir", "play.fill", .brand) { tracker.resume() }
@@ -435,6 +577,12 @@ struct RouteSummaryView: View {
                     .listRowInsets(EdgeInsets())
                 if st.points.count > 1 { replayControls(st, i) }
                 legend
+            }
+            let recs = RouteDigest.records(for: workout, in: store.data.workouts)
+            if !recs.isEmpty {
+                Section(header: Text("Récords 🏅")) {
+                    ForEach(recs, id: \.self) { Text($0).font(.headline) }
+                }
             }
             Section(header: Text("Resumen")) {
                 let meters = st.meters > 0 ? st.meters : (set?.distance ?? 0) * 1000
