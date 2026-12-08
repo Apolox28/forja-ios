@@ -90,3 +90,15 @@ Pendiente:
 - lSit: manos flotan al lado de los apoyos → encima.
 - pushupClose, pushupOneArm: cadera hundida (como pushup).
 - walkingLungeBag: balón flota entre las manos.
+
+## Supervisor 8-12: poleas, kettlebell y peso corporal (MAL)
+- woodchopLowHigh:cable: el cable se dobla en V; polea abajo y cable recto.
+- facePull, pushdownRope, straightArmPulldownRope: falta la cuerda.
+- pushdown:cable: falta la barra. shrug:cable, uprightRow:cable: el cable no llega, sin barra.
+- gluteKickback:cable: las manos no agarran el apoyo. cablePress: recorrido corto.
+- turkishGetUp:kettlebell (leve): la pesa sale del cuadro arriba.
+- svendPress: no se mueve. heelTouch: no llega a los talones. fireHydrant: rodilla debe subir a la cadera.
+- burpee 0.25-0.5: rodillas apoyadas. wallBall 0.5: el balón desaparece.
+- captainKneeRaise/captainLegRaise vista 2: el respaldo tapa. calfSingleBW: mano sin poste.
+- neckFlexionWeighted: disco no apoya en la frente. pikePushup (dudoso) v1 0: malla oscura en el hombro.
+- Pendientes de re-revisar: plank, plankWeighted, mountainClimber, dragonFlag, encuadre benchDip y lSit.

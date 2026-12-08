@@ -409,5 +409,9 @@
   "sentadilla con barra de seguridad": "squatSafetyBar",
   "curl concentrado en polea": "concentrationCurl",
   "press tras nuca": "pressBehindNeck",
-  "press bradford": "pressBradford"
+  "press bradford": "pressBradford",
+  "peso muerto con déficit": "deadliftDeficit",
+  "remo kroc": "krocRow",
+  "elevación lateral inclinada": "lateralLeanAway",
+  "elevación de talones sentado con mancuerna": "seatedCalfDb"
 }
