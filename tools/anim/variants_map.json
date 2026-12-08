@@ -407,5 +407,7 @@
   "hip thrust con banda": "hipThrustBand",
   "peso muerto con pausa": "deadliftPause",
   "sentadilla con barra de seguridad": "squatSafetyBar",
-  "curl concentrado en polea": "concentrationCurl"
+  "curl concentrado en polea": "concentrationCurl",
+  "press tras nuca": "pressBehindNeck",
+  "press bradford": "pressBradford"
 }
