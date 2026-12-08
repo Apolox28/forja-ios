@@ -13,6 +13,7 @@ struct ForjaApp: App {
     @State var showSplash = true
     @Environment(\.scenePhase) var scenePhase
     @AppStorage("welcomeDone") var welcomeDone = false
+    @State var recovered: Workout? = nil
 
     var body: some Scene {
         WindowGroup {
@@ -34,6 +35,11 @@ struct ForjaApp: App {
                         .zIndex(1)
                 }
             }
+            .alert("Recorrido recuperado", isPresented: Binding(get: { recovered != nil }, set: { if !$0 { recovered = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("La app se cerró durante tu (recovered?.name.lowercased() ?? "salida"). Se guardó en el historial hasta donde llegaste.")
+            }
             .onChange(of: scenePhase) { phase in
                 // Al salir de la app se guarda al momento (el guardado normal va con un pequeño retraso).
                 if phase == .background { NumberField.flush(toStore: true); store.saveNow() }
@@ -41,6 +47,7 @@ struct ForjaApp: App {
             .onAppear {
                 // Quien ya usaba Forja no ve la bienvenida.
                 if !store.data.workouts.isEmpty || !store.data.routines.isEmpty { welcomeDone = true }
+                recovered = store.recoverGPSRun()
                 // El logo sigue al de la pantalla de arranque y se desvanece al terminar de cargar.
                 // Prepara el visor 3D en segundo plano para que las animaciones abran al instante.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Viewer3DHost.warmUp() }

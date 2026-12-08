@@ -47,12 +47,18 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     private var last: CLLocation? = nil
     private var anchor: CLLocation? = nil // último punto donde se detectó movimiento
     private var lastSplitAt: TimeInterval = 0
+    var mode = GPSMode.walk
+    private var savedAt = Date.distantPast
+    /// Detenido más de 1 min: GPS en modo grueso para gastar menos batería hasta que vuelvas a moverte.
+    private var lowPower = false
+    /// Hay una grabación viva en este proceso (no se "recupera" la copia mientras tanto).
+    static var recording = false
 
     override init() {
         status = manager.authorizationStatus
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters // 10 m basta para caminar o correr y gasta menos que Best
         manager.distanceFilter = 5
         manager.activityType = .fitness
     }
@@ -71,6 +77,7 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         resumedAt = Date()
         lastMoveAt = Date()
         state = .running
+        RouteTracker.recording = true
         idleTimer?.invalidate()
         idleTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.checkIdle() }
         // Sigue grabando con la pantalla bloqueada (iOS muestra la píldora azul).
@@ -86,6 +93,7 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         last = nil // al reanudar no se cuenta el tramo hecho en pausa
         state = .paused
         autoPaused = false
+        checkpoint(force: true)
     }
 
     func resume() {
@@ -97,10 +105,38 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     /// Sin moverse 10 s: el tiempo se congela en el último movimiento (los 10 s de espera no cuentan).
     private func checkIdle() {
+        if state == .running, autoPaused, Date().timeIntervalSince(lastMoveAt) >= 60 { setLowPower(true) }
         guard state == .running, !autoPaused, Date().timeIntervalSince(lastMoveAt) >= 10 else { return }
         activeBefore = elapsed(at: lastMoveAt)
         resumedAt = nil
         autoPaused = true
+        checkpoint(force: true)
+    }
+
+    private func setLowPower(_ on: Bool) {
+        guard on != lowPower else { return }
+        lowPower = on
+        manager.desiredAccuracy = on ? kCLLocationAccuracyHundredMeters : kCLLocationAccuracyNearestTenMeters
+        manager.distanceFilter = on ? 25 : 5
+    }
+
+    /// Recorrido con un punto cada ~10 m (para guardar y para la copia de seguridad).
+    func thinnedRoute() -> [RoutePoint] {
+        var route: [RoutePoint] = []
+        var lastKept: CLLocation? = nil
+        for (i, p) in points.enumerated() where lastKept.map({ p.distance(from: $0) >= 10 }) ?? true || i == points.count - 1 {
+            lastKept = p
+            route.append(RoutePoint(lat: p.coordinate.latitude, lon: p.coordinate.longitude,
+                                    alt: p.verticalAccuracy >= 0 ? p.altitude : nil, t: times[i]))
+        }
+        return route
+    }
+
+    /// Copia en disco cada 15 s: si el móvil se apaga, al abrir Forja se guarda hasta donde llegaste.
+    func checkpoint(force: Bool = false) {
+        guard let s = startDate, force || Date().timeIntervalSince(savedAt) >= 15 else { return }
+        savedAt = Date()
+        GPSCheckpoint(mode: mode.rawValue, start: s, end: Date(), seconds: elapsed(), meters: meters, route: thinnedRoute()).write()
     }
 
     private func moved(at date: Date) {
@@ -123,6 +159,9 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
         if state == .running { pause() }
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
+        setLowPower(false)
+        RouteTracker.recording = false
+        GPSCheckpoint.clear()
     }
 
     func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
@@ -133,6 +172,11 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
     func locationManager(_ m: CLLocationManager, didUpdateLocations locs: [CLLocation]) {
         for loc in locs {
             guard loc.horizontalAccuracy >= 0, abs(loc.timestamp.timeIntervalSinceNow) < 10 else { continue }
+            if lowPower {
+                // En ahorro basta una lectura gruesa que muestre movimiento para volver a precisión normal.
+                if loc.speed >= 0.6 || (anchor.map { loc.distance(from: $0) > max(30, loc.horizontalAccuracy) } ?? true) { setLowPower(false) }
+                continue
+            }
             here = loc.coordinate
             // Lecturas imprecisas hacen saltos falsos: no cuentan para la distancia.
             guard loc.horizontalAccuracy <= 40 else { continue }
@@ -154,6 +198,7 @@ final class RouteTracker: NSObject, ObservableObject, CLLocationManagerDelegate 
             points.append(loc)
             times.append(t)
         }
+        checkpoint()
     }
 
     /// Ritmo (s/km) a partir de metros y segundos; nil si aún no hay distancia.
@@ -485,7 +530,7 @@ struct GPSActivityView: View {
             HStack(spacing: 12) {
                 switch tracker.state {
                 case .idle:
-                    bigButton("Empezar", "play.fill", .brand) { tracker.start() }
+                    bigButton("Empezar", "play.fill", .brand) { tracker.mode = mode; tracker.start() }
                         .disabled(tracker.status == .denied || tracker.status == .restricted)
                 case .running:
                     if tracker.autoPaused {
@@ -521,31 +566,8 @@ struct GPSActivityView: View {
         tracker.stop()
         let seconds = tracker.elapsed()
         guard seconds >= 5, let start = tracker.startDate else { dismiss(); return }
-        let ex = store.data.exercises.first(where: { $0.name == mode.exerciseName && !$0.isCustom })
-            ?? store.data.exercises.first(where: { $0.name == mode.exerciseName })
-            ?? ExerciseSeed.make().first(where: { $0.name == mode.exerciseName })
-        guard let ex = ex else { dismiss(); return }
-        if store.exercise(ex.id) == nil { store.data.exercises.append(ex) }
-        var entry = store.makeEntry(for: ex.id, setCount: 1)
-        entry.sets[0].distance = (tracker.meters / 10).rounded() / 100 // km con 2 decimales
-        entry.sets[0].seconds = Int(seconds.rounded())
-        entry.sets[0].done = true
-        var w = Workout(name: mode.workoutName)
-        w.start = start
-        w.end = Date()
-        w.exercises = [entry]
-        // shortcut: un punto cada ~10 m basta para el mapa y la repetición; guardar todos inflaría la copia.
-        var route: [RoutePoint] = []
-        var lastKept: CLLocation? = nil
-        for (i, p) in tracker.points.enumerated() where lastKept.map({ p.distance(from: $0) >= 10 }) ?? true || i == tracker.points.count - 1 {
-            lastKept = p
-            route.append(RoutePoint(lat: p.coordinate.latitude, lon: p.coordinate.longitude,
-                                    alt: p.verticalAccuracy >= 0 ? p.altitude : nil, t: tracker.times[i]))
-        }
-        w.route = route
-        store.data.workouts.insert(w, at: 0)
-        store.data.workouts.sort { $0.start > $1.start }
-        store.autoBackupToGoogle()
+        guard let w = store.saveRoute(mode: mode, start: start, end: Date(), seconds: seconds,
+                                      meters: tracker.meters, route: tracker.thinnedRoute()) else { dismiss(); return }
         finishedID = w.id
     }
 }
@@ -861,5 +883,58 @@ struct CardioProgressSection: View {
                     .frame(height: 150)
             }
         }
+    }
+}
+
+/// Copia del recorrido en curso (Documents/gps-en-curso.json).
+struct GPSCheckpoint: Codable {
+    var mode: String
+    var start: Date
+    var end: Date
+    var seconds: Double
+    var meters: Double
+    var route: [RoutePoint]
+
+    static var url: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("gps-en-curso.json")
+    }
+    func write() { try? JSONEncoder().encode(self).write(to: GPSCheckpoint.url, options: .atomic) }
+    static func clear() { try? FileManager.default.removeItem(at: url) }
+    static func load() -> GPSCheckpoint? {
+        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(GPSCheckpoint.self, from: $0) }
+    }
+}
+
+extension Store {
+    /// Guarda un recorrido como entrenamiento normal: aparece en el historial y cuenta para la racha.
+    func saveRoute(mode: GPSMode, start: Date, end: Date, seconds: Double, meters: Double, route: [RoutePoint]) -> Workout? {
+        let ex = data.exercises.first(where: { $0.name == mode.exerciseName && !$0.isCustom })
+            ?? data.exercises.first(where: { $0.name == mode.exerciseName })
+            ?? ExerciseSeed.make().first(where: { $0.name == mode.exerciseName })
+        guard let ex = ex else { return nil }
+        if exercise(ex.id) == nil { data.exercises.append(ex) }
+        var entry = makeEntry(for: ex.id, setCount: 1)
+        entry.sets[0].distance = (meters / 10).rounded() / 100 // km con 2 decimales
+        entry.sets[0].seconds = Int(seconds.rounded())
+        entry.sets[0].done = true
+        var w = Workout(name: mode.workoutName)
+        w.start = start
+        w.end = end
+        w.exercises = [entry]
+        w.route = route
+        data.workouts.insert(w, at: 0)
+        data.workouts.sort { $0.start > $1.start }
+        autoBackupToGoogle()
+        return w
+    }
+
+    /// Al abrir la app: si quedó un recorrido a medias (móvil apagado o app cerrada), se guarda hasta donde llegó.
+    func recoverGPSRun() -> Workout? {
+        guard !RouteTracker.recording, let c = GPSCheckpoint.load() else { return nil }
+        GPSCheckpoint.clear()
+        guard c.seconds >= 5, let mode = GPSMode(rawValue: c.mode) else { return nil }
+        let w = saveRoute(mode: mode, start: c.start, end: c.end, seconds: c.seconds, meters: c.meters, route: c.route)
+        saveNow()
+        return w
     }
 }
