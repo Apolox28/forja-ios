@@ -481,7 +481,7 @@ struct GPSActivityView: View {
                     if let g = guide, tracker.status != .denied {
                         HStack {
                             Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                            Text("Siguiendo: (g.name) · (Fmt.shortDate(g.start)) · (String(format: "%.2f", (RouteDigest.of(g)?.meters ?? 0) / 1000)) km")
+                            Text("Siguiendo: \(g.name) · \(Fmt.shortDate(g.start)) · \(String(format: "%.2f", (RouteDigest.of(g)?.meters ?? 0) / 1000)) km")
                                 .lineLimit(1)
                             if tracker.state == .idle {
                                 Button { guide = nil } label: { Image(systemName: "xmark.circle.fill") }
