@@ -63,3 +63,20 @@ Pendiente:
   - manos en el suelo en el pino y el HSPU;
   - toes to bar.
 - Saltos con fase de vuelo, revisados aparte: remo alto, devil press, man maker.
+
+- **Escaladores (mountainClimber:none)**: la rodilla de la pierna que avanza roza el suelo (−1 cm, fases 0.15/0.85) y en el cambio las rodillas apuntan arriba-atrás; la cadera va en pica (0,44). Rediseñar trayectorias (polo de rodilla adelante, pies en el aire en el cambio). Después, añadir "escaladores cruzados" (variante con giro de tronco ±8º y z explícita en TODAS las claves: si una clave no tiene z, al interpolar el pie se va al centro).
+
+## Supervisor, biblioteca antigua (grupos 1 y 2, 7-12)
+- Cámara vista 2 (la máquina tapa): chestPressDecline, chestPressConverge, pulloverMachine, backExtMachine, shrug:machine, hspu, handstand, highRowMachine. Vista 1: skiErg:machine y skiErg:none.
+- pallof:cable: codos a 90° y manos detrás del pecho → brazos al frente como pallofBand.
+- benchDip: recorrido mínimo → de brazos casi rectos a codo ~90°.
+- pushup, pushupDiamond (+ revisar pushupWeighted, pushupClap): cadera hundida → línea como pushupWide.
+- pushupIncline: cadera hundida en 0.25-0.5.
+- devilPress: rodillas apoyadas al ir/volver de plancha (arreglo de burpee).
+- rackPull: la barra baja a la espinilla → que salga a la altura de la rodilla.
+- powerClean, hangClean, squatClean: recepción con codos abiertos → RACK de frontSquatBar.
+- jumpShrug: sin salto ni encogimiento → cadera extendida, de puntillas, hombros arriba.
+- seatedRowBar, seatedRowWide: la barra del agarre sale vertical → horizontal en las manos.
+- woodchop:cable: el cable cruza el torso en 0.375-0.5 → anclaje como woodchopBand.
+- meadowsRow: mano libre flotando → antebrazo apoyado en el muslo.
+- pullupRings: quitar la barra fija.

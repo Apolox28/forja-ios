@@ -403,5 +403,11 @@
   "almeja": "clamshell",
   "elevación lateral de pierna": "sideLegRaise",
   "press de pecho en polea": "cablePress",
-  "press de hombro en máquina smith": "ohpSmith"
+  "press de hombro en máquina smith": "ohpSmith",
+  "hip thrust con banda": "hipThrustBand",
+  "peso muerto con pausa": "deadliftPause",
+  "sentadilla con barra de seguridad": "squatSafetyBar",
+  "curl concentrado en polea": "concentrationCurl",
+  "press tras nuca": "pressBehindNeck",
+  "press bradford": "pressBradford"
 }
