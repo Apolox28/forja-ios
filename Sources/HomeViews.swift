@@ -24,6 +24,9 @@ struct HomeView: View {
                     Section {
                         WeekSummaryCard()
                     }
+                    Section {
+                        ToolsStrip()
+                    }
                 }
                 if filtered.isEmpty {
                     Section(header: Text("Historial")) {

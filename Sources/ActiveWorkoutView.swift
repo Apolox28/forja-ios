@@ -202,6 +202,7 @@ struct ExerciseSection: View {
     var onSetCompleted: (Int) -> Void = { _ in }
     var onRecord: (String) -> Void = { _ in }
     @State var showInfo = false
+    @State var tool: ToolKind? = nil
 
     var exercise: Exercise? { store.exercise(entry.exerciseID) }
     var kind: ExerciseKind { exercise?.kind ?? .weightReps }
@@ -274,6 +275,15 @@ struct ExerciseSection: View {
                             .environmentObject(store)
                     }
                 }
+                .sheet(item: $tool) { t in
+                    // Herramienta con el peso de este ejercicio ya puesto (el de hoy o el de la última vez).
+                    let w = entry.sets.last(where: { $0.weight > 0 })?.weight ?? previous.first(where: { $0.weight > 0 })?.weight ?? 0
+                    NavigationView {
+                        t.view(weight: w)
+                            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Cerrar") { tool = nil } } }
+                    }
+                    .environmentObject(store)
+                }
                 if let g = entry.supersetID {
                     Text("Superserie")
                         .font(.caption2.bold())
@@ -297,6 +307,13 @@ struct ExerciseSection: View {
                     Button("Quitar de la superserie") { onAction(.leaveSuperset) }
                 }
                 Button { onAction(.reorder) } label: { Label("Ordenar ejercicios", systemImage: "arrow.up.arrow.down") }
+                if kind == .weightReps {
+                    Section {
+                        ForEach([ToolKind.plates, .warmup, .rpe, .oneRM]) { t in
+                            Button { tool = t } label: { Label(t.title, systemImage: t.icon) }
+                        }
+                    }
+                }
                 Button(role: .destructive) { onAction(.remove) } label: {
                     Label("Quitar ejercicio", systemImage: "trash")
                 }
@@ -373,6 +390,8 @@ struct SetEditorRow: View {
     var recordToBeat = RecordBests()
     var onCompleted: () -> Void = {}
     var onRecord: () -> Void = {}
+    /// Temporizador de la serie isométrica (plancha…): se para con ■ y marca la serie.
+    @State private var timerStart: Date? = nil
 
     var isRecord: Bool { self.set.done && recordToBeat.isBeaten(by: self.set, kind: kind) }
 
@@ -442,8 +461,42 @@ struct SetEditorRow: View {
             NumberField(hint.map { "\($0.reps)" } ?? "0", value: $set.reps.asDouble, allowsDecimal: false, deferred: true)
                 .frame(width: 64)
         case .duration:
-            NumberField(hint.map { "\($0.seconds)" } ?? "0", value: $set.seconds.asDouble, allowsDecimal: false, deferred: true)
-                .frame(width: 64)
+            if let start = timerStart {
+                // Cuenta en vivo; vibra al llegar al tiempo de la vez anterior (o de la rutina).
+                TimelineView(.periodic(from: start, by: 1)) { ctx in
+                    let s = Int(ctx.date.timeIntervalSince(start))
+                    let goal = hint?.seconds ?? 0
+                    Text(Fmt.clock(TimeInterval(s)))
+                        .font(.body.monospacedDigit().bold())
+                        .foregroundColor(goal > 0 && s >= goal ? .green : .brand)
+                        .frame(width: 64)
+                        .onChange(of: goal > 0 && s >= goal) { reached in
+                            if reached { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
+                        }
+                }
+            } else {
+                NumberField(hint.map { "\($0.seconds)" } ?? "0", value: $set.seconds.asDouble, allowsDecimal: false, deferred: true)
+                    .frame(width: 64)
+            }
+            if showCheck && !set.done {
+                Button {
+                    if let start = timerStart {
+                        set.seconds = max(1, Int(Date().timeIntervalSince(start)))
+                        timerStart = nil
+                        toggle()
+                    } else {
+                        NumberField.flush()
+                        hideKeyboard()
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        timerStart = Date()
+                    }
+                } label: {
+                    Image(systemName: timerStart == nil ? "play.circle.fill" : "stop.circle.fill")
+                        .font(.title2)
+                        .foregroundColor(timerStart == nil ? .brand : .red)
+                }
+                .buttonStyle(.borderless)
+            }
         case .distanceTime:
             NumberField(hint.map { Fmt.num($0.distance) } ?? "0", value: $set.distance, deferred: true)
                 .frame(width: 56)

@@ -59,7 +59,7 @@ export default {
     const cors = {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Forja-Device, X-Forja-App, X-Forja-Creator',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Forja-Device, X-Forja-App, X-Forja-Creator, X-Forja-Free',
     };
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
 
@@ -82,6 +82,8 @@ export default {
 
     // El creador se verifica aquí con una clave secreta (nunca en la app): sin límite ni sanciones.
     const creator = !!env.CREATOR_KEY && request.headers.get('X-Forja-Creator') === env.CREATOR_KEY;
+    // Modo libre: el creador puede hablar de cualquier tema (lo activa y desactiva él desde la app).
+    const free = creator && request.headers.get('X-Forja-Free') === '1';
 
     // ¿Está silenciado por mal uso? (no se gasta nada de la IA)
     const strikeKey = `st:${device}`;
@@ -121,7 +123,9 @@ export default {
     const cost = images.length ? 2 : 1;
 
     const context = String(body.context || '').slice(0, 12000);
-    const system = SYSTEM_PROMPT + creatorNote(env, creator) + (context ? `\n\nContexto del usuario (de su app):\n${context}` : '');
+    const system = SYSTEM_PROMPT + creatorNote(env, creator) + (free ? `
+
+MODO LIBRE (activado por tu creador): puedes hablar de cualquier tema que te pida, no solo de entrenamiento. No uses nunca el marcador ${OFF_TOPIC}.` : '') + (context ? `\n\nContexto del usuario (de su app):\n${context}` : '');
 
     let reply = null, provider = null, lastError = null;
     try {

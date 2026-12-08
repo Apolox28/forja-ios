@@ -260,6 +260,9 @@ struct ToolsView: View {
             NavigationLink(destination: WarmupCalculatorView()) {
                 ProfileRow(icon: "thermometer.sun.fill", color: .orange, title: "Series de calentamiento")
             }
+            NavigationLink(destination: RPECalculatorView()) {
+                ProfileRow(icon: "gauge", color: .red, title: "Calculadora de RPE")
+            }
             Section(header: Text("Cuerpo y nutrición")) {
                 NavigationLink(destination: CaloriesToolView()) {
                     ProfileRow(icon: "leaf.fill", color: .green, title: "Calorías y macros")
