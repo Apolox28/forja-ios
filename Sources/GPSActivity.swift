@@ -734,7 +734,7 @@ struct RouteMap: UIViewRepresentable {
 
     final class ColoredLine: MKPolyline { var color = UIColor.systemRed }
 
-    func makeUIView(context: Context) -> MKMapView {
+    func makeUIView(context: Context) -> FitMap {
         let m = FitMap()
         m.delegate = context.coordinator
         m.showsUserLocation = follow
