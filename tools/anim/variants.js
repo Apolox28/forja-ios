@@ -1185,7 +1185,7 @@
     // ---- Remos ----
     var CS = P.chestSupportedRow;
     // Encogimiento Kelso: boca abajo en el banco inclinado, brazos estirados; solo se juntan las escápulas
-    variant('kelsoShrug', 'chestSupportedRow', { p: ['traps'], s: ['deltsR'], load: 'bar', A: { arms: { ik: CS.A.arms.ik.slice(0, 2), gw: 0.26, palm: 'pro', straight: 1 } }, B: { arms: { ik: [CS.A.arms.ik[0] - 0.03, CS.A.arms.ik[1] + 0.05], gw: 0.26, palm: 'pro', straight: 1 } } });
+    variant('kelsoShrug', 'chestSupportedRow', { p: ['trapsM'], s: ['deltsR'], load: 'bar', A: { arms: { ik: CS.A.arms.ik.slice(0, 2), gw: 0.26, palm: 'pro', straight: 1 } }, B: { arms: { ik: [CS.A.arms.ik[0] - 0.03, CS.A.arms.ik[1] + 0.05], gw: 0.26, palm: 'pro', straight: 1 } } });
     // Pájaros con pecho apoyado: brazos que se abren a los lados con los codos casi rectos
     variant('reverseFlyChest', 'chestSupportedRow', { p: ['deltsR'], s: ['traps', 'deltsS'], A: { arms: { ua: 6, fa: 12, plane: 'f', palm: 'neu' } }, B: { arms: { ua: 76, fa: 88, plane: 'f', palm: [0, -1, 0] } } });
     // Remo bajo en TRX: inclinado hacia atrás de cara al anclaje; el pecho sube hasta las manos con los codos atrás
@@ -1581,7 +1581,7 @@
     // Flexiones con agarre ancho: manos bien por fuera de los hombros, más pectoral; cuerpo en línea talón-cadera-hombro
     variant('pushupWide', 'pushup', { s: ['deltsF', 'pecsU'], A: { hip: [-0.08, 0.455], torso: 74 }, B: { hip: [-0.03, 0.31], torso: 84 } }); eachArm('pushupWide', function (a) { a.gw = 0.36; return a; });
     // Remo Yates: tronco más erguido (unos 45º) y agarre supino; la barra sube al abdomen bajo
-    variant('rowYates', 'row', { p: ['lats', 'traps'], s: ['biceps', 'deltsR'],
+    variant('rowYates', 'row', { p: ['lats', 'trapsM'], s: ['biceps', 'deltsR'],
       A: { hip: [-0.13, 0.9], torso: 42, head: -14, arms: { ik: [0.2, 0.68], gw: 0.25, pole: [-1, 0.4, 0.4], palm: 'sup' } },
       B: { hip: [-0.13, 0.9], torso: 42, head: -14, arms: { ik: [0.02, 0.88], gw: 0.25, pole: [-1, 0.4, 0.4], palm: 'sup' } } });
     // Peso muerto con agarre de arrancada: manos muy abiertas
@@ -1708,19 +1708,19 @@
     var DF = 0.035;
     var dk = hingeKeys([[-0.33, 0.65, 74, 0.225], [-0.35, 0.78, 77, 0.34], [-0.33, 0.88, 75, 0.5], [-0.3, 0.95, 63, 0.63], [-0.27, 1.03, 56, 0.75], [-0.11, 1.03, 27, 0.87], [-0.02, 1.02, 2, 0.88]], 0.082);
     dk.forEach(function (k) { k[1].legs = { ik: [-0.04, ANK + DF], fw: 0.11 }; });
-    variant('deadliftDeficit', 'deadlift', { boxes: [[-0.02, DF, 0, 0.42, 0.62]], keys: dk });
+    variant('deadliftDeficit', 'deadlift', { cam: Object.assign({}, P.deadlift.cam, { dist: 1.3, y: 0.5 }), boxes: [[-0.02, DF, 0, 0.42, 0.62]], keys: dk });
 
     // Remo Kroc: de pie, mano libre en un soporte, tronco algo más alto que el remo con mancuerna; recorrido largo con un leve giro del tronco arriba
     var kLegs = { legsL: { ik: [0.18, ANK, 0.16] }, legsR: { ik: [-0.34, ANK, 0.24] }, legs: null }, kSup = { ik: [0.5, 0.72, 0.22], hand: 'flat', flatDir: [1, 0, 0] };
-    variant('krocRow', 'dbRow', { scene: [], boxes: [[0.6, 0.7, -0.24, 0.3, 0.36]], s: ['deltsR', 'biceps', 'traps', 'forearms'],
+    variant('krocRow', 'dbRow', { scene: [], boxes: [[0.6, 0.7, -0.24, 0.3, 0.36]], s: ['deltsR', 'biceps', 'trapsM', 'forearms'],
       A: Object.assign({ hip: [-0.16, 0.86], torso: 70, head: -14, armsL: kSup, armsR: { ik: [0.28, 0.5, 0.24], pole: [-1, 0.6, 0.35], palm: 'neu' } }, kLegs),
       B: Object.assign({ hip: [-0.16, 0.86], torso: 64, twist: -8, head: -12, armsL: kSup, armsR: { ik: [0.04, 0.86, 0.31], pole: [-1, 0.6, 0.35], palm: 'neu' } }, kLegs) });
 
     // Elevación lateral inclinada: agarrado a un poste con la mano izquierda, el cuerpo recto se inclina hacia la derecha y el brazo derecho sube de lado
     var lnLegs = { legs: FEET }, post = { ik: [0.04, 1.18, 0.47], palm: 'neu', pole: [0, -1, -0.3] };
-    variant('lateralLeanAway', 'lateralRaise', { side: 'R', load: 'handR', both: [], boxes: [[0.04, 1.7, -0.58, 0.05, 0.05]], cam: { az: 20 },
+    variant('lateralLeanAway', 'lateralRaise', { side: 'R', load: 'handR', both: [], boxes: [[0.04, 1.7, -0.58, 0.05, 0.05]], cam: { az: 20, dist: 1.45 },
       A: Object.assign({ hip: [0, 0.96, 0.08], torso: 0, lean: 20, arms: null, armsL: post, armsR: { ua: 8, fa: 12, plane: 'f', palm: [0, 0, -1] } }, lnLegs),
-      B: Object.assign({ hip: [0, 0.96, 0.08], torso: 0, lean: 20, arms: null, armsL: post, armsR: { ua: 85, fa: 92, plane: 'f', palm: [0, -1, -0.15] } }, lnLegs) });
+      B: Object.assign({ hip: [0, 0.96, 0.08], torso: 0, lean: 20, arms: null, armsL: post, armsR: { ua: 78, fa: 92, plane: 'f', palm: [0, -1, -0.15] } }, lnLegs) });
 
     // Talones sentado con mancuerna: sentado en un banco, la punta de los pies sobre un disco y una mancuerna atravesada sobre las rodillas
     function sc(foot, ky) {
@@ -1729,4 +1729,21 @@
       return Object.assign(b, { arms: { ik: [k.x - 0.02, k.y + ky], gw: 0.11, palm: 'pro', pole: [0, -1, 0.5] } });
     }
     variant('seatedCalfDb', 'seatedCalf', { load: 'hip', scene: ['stool'], boxes: [[0.3, 0.05, 0, 0.16, 0.5]], A: sc(-18, 0.13), B: sc(30, 0.13) });
+  })();
+
+  // lote variants_b18.js
+  (function () {
+    // Zancada atrás con déficit: de pie sobre una plataforma; la izquierda baja al suelo detrás, así la rodilla delantera baja más
+    var DF = 0.1;
+    function st(lx, ly, lf, hip, tor) { return { hip: hip, torso: tor || 0, legsL: { ball: [lx, ly], foot: lf }, legsR: { ball: [0.13, DF], foot: 0 }, arms: { rel: [tor > 9 ? 0.12 : 0.02, HANG, tor > 9 ? 0.12 : 0.09], palm: 'neu' } }; }
+    var stand = st(0.13, DF, 0, [0, 0.97 + DF]), lift = st(-0.12, DF + 0.16, 10, [-0.05, 0.95 + DF]), plant = st(-0.62, 0.02, 38, [-0.2, 0.92], 10), bot = st(-0.62, 0.035, 60, [-0.2, 0.56], 16);
+    variant('reverseLungeDeficit', 'reverseLunge', { boxes: [[0.12, DF, 0, 0.42, 0.6]],
+      keys: [[0, stand], [0.08, stand], [0.18, lift], [0.3, plant], [0.46, bot], [0.54, bot], [0.7, plant], [0.82, lift], [0.94, stand], [1, stand]] });
+    // Subida lateral al cajón: el cajón está a la derecha; sube de lado con la derecha y la izquierda queda colgando junto al cajón
+    var H = 0.32, Z = 0.42;
+    function su(lp, rp, hip, tor, lean) { return { hip: hip, torso: tor || 0, lean: lean || 0, legsL: { ik: lp, fw: 0.11, foot: 0 }, legsR: { ik: rp, fw: 0.11, foot: 0 }, arms: HANGD }; }
+    var S = su([0, ANK, 0.11], [0, ANK, 0.11], [0, 0.97, 0]), R1 = su([0, ANK, 0.11], [0.02, H + ANK, Z], [-0.04, 0.9, 0.08], 10, -4),
+      M = su([0, ANK + 0.05, -0.02], [0.02, H + ANK, Z], [-0.03, 1.08, 0.26], 8, -6), U = su([0.04, H + ANK - 0.04, -0.2], [0.02, H + ANK, Z], [0, H + 0.96, 0.33], 2, -3), RU = su([0, ANK, 0.11], [0.02, H + ANK + 0.06, 0.18], [-0.03, 0.95, 0.02], 6, -2);
+    variant('lateralStepUp', 'stepUp', { load: 'none', boxes: [[0.02, H, Z + 0.04, 0.42, 0.36]], cam: { az: 80 }, p: ['quads', 'glutes'], s: ['adductors', 'soleus'],
+      keys: [[0, S], [0.05, RU], [0.12, R1], [0.28, M], [0.42, U], [0.52, U], [0.66, M], [0.8, R1], [0.88, RU], [0.95, S], [1, S]] });
   })();
