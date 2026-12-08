@@ -66,7 +66,7 @@
     variant('lungeBW', 'lunge', { load: 'none' });
     variant('lungeOverhead', 'lunge', { load: 'hands', s: ['glutes', 'deltsF', 'abs'] }); kmap('lungeOverhead', function () { return { rel: [-0.01, 0.56, 0.1], straight: 1, palm: 'neu' }; });
     variant('walkingLungeBW', 'lungeAlt', { load: 'none' });
-    variant('walkingLungeBag', 'lungeAlt', { load: 'medball' }); kmap('walkingLungeBag', function () { return { relC: [0.3, -0.06], gw: 0.3, palm: 'neu', pole: [0, -1, 0.3] }; });
+    variant('walkingLungeBag', 'lungeAlt', { load: 'medball' }); kmap('walkingLungeBag', function () { return { relC: [0.3, -0.06], gw: 0.165, palm: 'neu', pole: [0, -1, 0.3] }; });
     variant('lateralLungeBW', 'lateralLunge', { load: 'none' });
     variant('stepUpBW', 'stepUp', { load: 'none' });
     // Zancada cruzada (reverencia): la pierna de atrás cruza por detrás de la delantera
