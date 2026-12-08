@@ -15,6 +15,13 @@ struct CoachMessage: Identifiable, Codable, Equatable {
     var imageCount: Int? = nil
 }
 
+struct CoachConversation: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var date: Date
+    var title: String
+    var messages: [CoachMessage]
+}
+
 enum CoachSheet: Identifiable {
     case exercise(Exercise)
     case article(KnowledgeArticle)
@@ -88,11 +95,52 @@ final class CoachModel: ObservableObject {
         }
     }
 
+    /// Conversaciones anteriores (la más reciente primero).
+    @Published var archive: [CoachConversation] = {
+        guard let raw = UserDefaults.standard.data(forKey: "coachConversations") else { return [] }
+        return (try? JSONDecoder().decode([CoachConversation].self, from: raw)) ?? []
+    }()
+
+    private func saveArchive() {
+        archive = Array(archive.prefix(50))
+        if let raw = try? JSONEncoder().encode(archive) { UserDefaults.standard.set(raw, forKey: "coachConversations") }
+    }
+
+    /// Guarda la conversación actual en el historial y empieza una vacía.
     func reset() {
+        if messages.contains(where: { $0.role == "user" }) {
+            let first = messages.first { $0.role == "user" }?.text ?? "Conversación"
+            archive.insert(CoachConversation(date: messages.last?.date ?? Date(), title: String(first.prefix(60)), messages: messages), at: 0)
+            saveArchive()
+        }
         messages = []
         errorText = nil
         persist()
     }
+
+    /// Vuelve a una conversación guardada (la actual se guarda antes).
+    func open(_ c: CoachConversation) {
+        archive.removeAll { $0.id == c.id }
+        reset()
+        messages = c.messages
+        archive.removeAll { $0.id == c.id }
+        saveArchive()
+        persist()
+    }
+
+    func delete(_ c: CoachConversation) {
+        archive.removeAll { $0.id == c.id }
+        saveArchive()
+    }
+
+    /// Personalidad: va delante del contexto para que el servidor no la recorte.
+    static let style = """
+    ESTILO DEL COACH: por defecto eres chistoso: humor ligero de gimnasio, bromas cortas y algún emoji, sin perder la precisión técnica ni la seguridad. \
+    Si el usuario pide seriedad ("en serio", "sin bromas", "ponte serio"...), cambia a un tono serio, directo y firme como un titán, \
+    y mantenlo el resto de la conversación hasta que pida volver a las bromas.
+
+
+    """
 
     func send(_ text: String, context: String, library: [Exercise], images: [String] = []) async {
         let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -331,6 +379,7 @@ struct CoachView: View {
     @State var input = ""
     @State var savedMessage: String? = nil
     @State var confirmReset = false
+    @State var showHistory = false
     @State var sheet: CoachSheet? = nil
     @State var showVideoOptions = false
     @State var videoFrames: [String] = []
@@ -425,6 +474,12 @@ struct CoachView: View {
                         Image(systemName: "books.vertical")
                     }
                     Button {
+                        showHistory = true
+                    } label: {
+                        Image(systemName: "clock.arrow.circlepath")
+                    }
+                    .disabled(model.archive.isEmpty)
+                    Button {
                         confirmReset = true
                     } label: {
                         Image(systemName: "square.and.pencil")
@@ -433,8 +488,32 @@ struct CoachView: View {
                 }
             }
             .confirmationDialog("¿Empezar una conversación nueva?", isPresented: $confirmReset, titleVisibility: .visible) {
-                Button("Nueva conversación", role: .destructive) { model.reset() }
+                Button("Nueva conversación") { model.reset() }
                 Button("Cancelar", role: .cancel) {}
+            } message: {
+                Text("La actual queda guardada en el historial.")
+            }
+            .sheet(isPresented: $showHistory) {
+                NavigationView {
+                    List {
+                        ForEach(model.archive) { c in
+                            Button {
+                                model.open(c)
+                                showHistory = false
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(c.title).foregroundColor(.primary).lineLimit(2)
+                                    Text("\(Fmt.longDate(c.date)) · \(c.messages.count) mensajes")
+                                        .font(.caption).foregroundColor(.secondary)
+                                }
+                            }
+                        }
+                        .onDelete { idx in idx.map { model.archive[$0] }.forEach(model.delete) }
+                    }
+                    .navigationTitle("Conversaciones")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Cerrar") { showHistory = false } } }
+                }
             }
             .confirmationDialog("Revisar tu técnica", isPresented: $showVideoOptions, titleVisibility: .visible) {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -625,7 +704,7 @@ struct CoachView: View {
         videoFrames = []
         videoThumb = nil
         hideKeyboard()
-        let context = store.coachContext()
+        let context = CoachModel.style + store.coachContext()
         let library = store.data.exercises
         Task { await model.send(q, context: context, library: library, images: frames) }
     }

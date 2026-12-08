@@ -131,7 +131,11 @@ struct WorkoutRow: View {
             }
             HStack(spacing: 16) {
                 Label(Fmt.duration(workout.duration), systemImage: "clock")
-                Label("\(Fmt.int(workout.volume)) \(store.unit)", systemImage: "scalemass")
+                if workout.route != nil {
+                    Label(String(format: "%.2f km", workout.doneSets.reduce(0) { $0 + $1.distance }), systemImage: "location.fill")
+                } else {
+                    Label("\(Fmt.int(workout.volume)) \(store.unit)", systemImage: "scalemass")
+                }
             }
             .font(.subheadline)
             .foregroundColor(.secondary)
@@ -323,14 +327,12 @@ struct WorkoutDetailView: View {
         List {
             if let route = w.route, route.count > 1 {
                 Section {
-                    RouteMap(coords: route.map(\.coordinate), follow: false)
+                    RouteMap(segments: RouteStats(route).segments(base: UIColor(Color.brand)), follow: false)
                         .frame(height: 220)
                         .listRowInsets(EdgeInsets())
-                    if let s = w.exercises.first?.sets.first, s.distance > 0 {
-                        HStack {
-                            StatTile(title: "Distancia", value: "\(Fmt.num(s.distance)) km")
-                            StatTile(title: "Ritmo medio", value: "\(RouteTracker.paceText(RouteTracker.pace(seconds: TimeInterval(s.seconds), meters: s.distance * 1000)))/km")
-                        }
+                        .allowsHitTesting(false)
+                    NavigationLink(destination: RouteSummaryView(workout: w)) {
+                        Label("Ver resumen y repetición del recorrido", systemImage: "play.circle")
                     }
                 }
             }

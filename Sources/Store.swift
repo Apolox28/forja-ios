@@ -185,14 +185,18 @@ final class Store: ObservableObject {
 
     /// Ajustes guardados fuera de AppData (apariencia, perfil, descansos) que también viajan en la copia.
     static let backedUpPrefs = ["themeAccent", "themeBackground", "themeCardStrength", "themeCardTint", "themeIcon",
-                                "profileName", "bioAge", "bioHeight", "bioSex", "autoRest", "restByExercise"]
+                                "profileName", "bioAge", "bioHeight", "bioSex", "autoRest", "restByExercise",
+                                "stageTheme", "dogShown", "dogHat", "dogExtra", "dogCoat", "animationReports", "coachHistory", "coachConversations"]
 
     func encodedData() -> Data? {
         guard let raw = try? JSONEncoder().encode(data),
               var json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return nil }
         var prefs: [String: Any] = [:]
         for key in Store.backedUpPrefs {
-            if let v = UserDefaults.standard.object(forKey: key), JSONSerialization.isValidJSONObject([v]) { prefs[key] = v }
+            guard let v = UserDefaults.standard.object(forKey: key) else { continue }
+            // Los ajustes guardados como Data (dibujo del perrito, reportes, Coach) viajan en base64.
+            if let d = v as? Data { prefs[key] = ["__data": d.base64EncodedString()] }
+            else if JSONSerialization.isValidJSONObject([v]) { prefs[key] = v }
         }
         json["forjaPrefs"] = prefs
         return try? JSONSerialization.data(withJSONObject: json)
@@ -205,7 +209,11 @@ final class Store: ObservableObject {
         if let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
            let prefs = json["forjaPrefs"] as? [String: Any] {
             for (key, value) in prefs where Store.backedUpPrefs.contains(key) {
-                UserDefaults.standard.set(value, forKey: key)
+                if let b = (value as? [String: String])?["__data"] {
+                    if let d = Data(base64Encoded: b) { UserDefaults.standard.set(d, forKey: key) }
+                } else {
+                    UserDefaults.standard.set(value, forKey: key)
+                }
             }
         }
         let existing = Set(decoded.exercises.map { $0.name.lowercased() })

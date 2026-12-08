@@ -229,6 +229,7 @@ struct ProgressTabView: View {
                 } else {
                     totalSections
                 }
+                CardioProgressSection()
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Progreso")
