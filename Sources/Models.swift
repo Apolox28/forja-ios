@@ -160,6 +160,8 @@ struct Routine: Identifiable, Codable, Hashable {
 
 enum ExerciseAction {
     case remove
+    /// Cambia el ejercicio por otro, con el mismo número de series (en blanco).
+    case replace(UUID)
     /// Abre la hoja para ordenar los ejercicios arrastrándolos (la gestiona la vista que tiene la lista).
     case reorder
     case supersetWith(UUID)
@@ -172,6 +174,14 @@ extension Array where Element == WorkoutExercise {
         switch action {
         case .remove:
             remove(at: i)
+        case .replace(let other):
+            self[i].exerciseID = other
+            self[i].notes = ""
+            self[i].sets = self[i].sets.map { old in
+                var s = WorkoutSet()
+                s.type = old.type
+                return s
+            }
         case .reorder:
             break
         case .supersetWith(let other):

@@ -234,6 +234,12 @@ struct ExerciseBrowser: View {
                             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemBackground)))
                         }
 
+                        if mode == .picker {
+                            Label("Mantén presionado un ejercicio para ver su animación.", systemImage: "hand.tap")
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                        }
+
                         Text("Grupos musculares").font(.headline)
                         LazyVGrid(columns: columns, spacing: 12) {
                             ForEach(MuscleGroup.browseOrder) { m in
@@ -276,16 +282,35 @@ struct ExerciseBrowser: View {
     }
 
     func pickButton(_ ex: Exercise) -> some View {
-        Button {
-            toggle(ex.id)
-        } label: {
-            ExerciseRow(exercise: ex, selected: selected.contains(ex.id))
-        }
-        .buttonStyle(.plain)
+        PickableExerciseRow(exercise: ex, selected: selected.contains(ex.id)) { toggle(ex.id) }
     }
 
     func toggle(_ id: UUID) {
         if let i = selected.firstIndex(of: id) { selected.remove(at: i) } else { selected.append(id) }
+    }
+}
+
+/// Fila del selector: un toque la elige; manteniéndola presionada se ve su animación.
+struct PickableExerciseRow: View {
+    @EnvironmentObject var store: Store
+    let exercise: Exercise
+    let selected: Bool
+    let onTap: () -> Void
+    @State private var preview = false
+
+    var body: some View {
+        ExerciseRow(exercise: exercise, selected: selected)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onTap)
+            .onLongPressGesture(minimumDuration: 0.35) {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                preview = true
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: Text("Ver animación")) { preview = true }
+            .sheet(isPresented: $preview) {
+                ExerciseInfoSheet(exercise: exercise).environmentObject(store)
+            }
     }
 }
 
@@ -381,12 +406,9 @@ struct MuscleExerciseList: View {
                             ExerciseRow(exercise: ex, selected: false)
                         }
                     } else {
-                        Button {
+                        PickableExerciseRow(exercise: ex, selected: selected.contains(ex.id)) {
                             if let i = selected.firstIndex(of: ex.id) { selected.remove(at: i) } else { selected.append(ex.id) }
-                        } label: {
-                            ExerciseRow(exercise: ex, selected: selected.contains(ex.id))
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }

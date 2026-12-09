@@ -53,13 +53,19 @@ enum DogLook {
 
     /// Llamada JS que aplica el aspecto guardado; solo admite claves conocidas.
     static var js: String {
+        let saved = UserDefaults.standard.string(forKey: themeKey) ?? ""
+        return "forjaTheme('\(themes.contains { $0.0 == saved } ? saved : themes[0].0)');" + dogJS
+    }
+
+    /// Solo el perrito, sin tocar el fondo.
+    static var dogJS: String {
         let d = UserDefaults.standard
         func pick(_ key: String, _ list: [(String, String)]) -> String {
             let v = d.string(forKey: key) ?? list[0].0
             return list.contains { $0.0 == v } ? v : list[0].0
         }
         let shown = d.object(forKey: shownKey) as? Bool ?? true
-        return "forjaTheme('\(pick(themeKey, themes))');forjaDog({hidden:\(!shown),coat:'\(pick(coatKey, coats))',hat:'\(pick(hatKey, hats))',extra:'\(pick(extraKey, extras))'});"
+        return "forjaDog({hidden:\(!shown),coat:'\(pick(coatKey, coats))',hat:'\(pick(hatKey, hats))',extra:'\(pick(extraKey, extras))'});"
     }
 
     static func image(_ group: String, _ key: String) -> UIImage? {

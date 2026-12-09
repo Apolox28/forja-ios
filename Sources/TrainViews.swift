@@ -223,13 +223,15 @@ struct RoutineEditorView: View {
                 }
                 ForEach($routine.exercises) { $entry in
                     ExerciseSection(entry: $entry,
+                                    snapshot: entry,
                                     isActive: false,
                                     siblings: routine.exercises,
                                     onAction: { action in
                                         if case .reorder = action { reordering = true } else { routine.exercises.apply(action, to: entry.id) }
                                     })
+                        .equatable()
                 }
-                RedundancyNote(exerciseIDs: routine.exercises.map { $0.exerciseID })
+                RedundancyNote(exerciseIDs: routine.exercises.map { $0.exerciseID }).equatable()
                 Section {
                     Button {
                         showPicker = true
@@ -270,6 +272,7 @@ struct RoutineEditorView: View {
     }
 
     func save() {
+        NumberField.flush()
         routine.folder = routine.folder.trimmingCharacters(in: .whitespaces)
         if let i = store.data.routines.firstIndex(where: { $0.id == routine.id }) {
             store.data.routines[i] = routine
@@ -394,13 +397,16 @@ struct ProgramTemplatesView: View {
 struct ExercisePickerView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var dismiss
+    /// Cambiar un ejercicio por otro: al tocar uno se elige y se cierra.
+    let single: Bool
     let onPick: ([UUID]) -> Void
     @State var search = ""
     @State var equipment: Equipment? = nil
     @State var selected: [UUID] = []
     @State var showNew = false
 
-    init(onPick: @escaping ([UUID]) -> Void) {
+    init(single: Bool = false, onPick: @escaping ([UUID]) -> Void) {
+        self.single = single
         self.onPick = onPick
     }
 
@@ -408,8 +414,9 @@ struct ExercisePickerView: View {
         NavigationView {
             ExerciseBrowser(mode: .picker, selected: $selected, search: $search, equipment: $equipment, onDone: finish)
                 .searchable(text: $search, prompt: "Buscar ejercicio")
-                .navigationTitle("Añadir ejercicios")
+                .navigationTitle(single ? "Cambiar ejercicio" : "Añadir ejercicios")
                 .navigationBarTitleDisplayMode(.inline)
+                .onChange(of: selected) { ids in if single, !ids.isEmpty { finish() } }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancelar") { dismiss() }

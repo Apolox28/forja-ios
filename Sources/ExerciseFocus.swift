@@ -277,9 +277,11 @@ struct RecordBests {
 }
 
 /// Tarjeta de aviso para rutinas y entrenamientos.
-struct RedundancyNote: View {
+struct RedundancyNote: View, Equatable {
     @EnvironmentObject var store: Store
     let exerciseIDs: [UUID]
+
+    static func == (a: RedundancyNote, b: RedundancyNote) -> Bool { a.exerciseIDs == b.exerciseIDs }
 
     var body: some View {
         if let text = ExerciseFocus.redundancyWarning(exerciseIDs.compactMap { store.exercise($0) }) {

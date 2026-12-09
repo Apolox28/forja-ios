@@ -475,7 +475,7 @@ struct GPSActivityView: View {
             RouteMap(segments: (guide?.route.map { [($0.map(\.coordinate), UIColor.systemGray.withAlphaComponent(0.7))] } ?? [])
                         + (tracker.points.count > 1 ? [(tracker.points.map(\.coordinate), UIColor(Color.brand))] : []),
                      follow: true, center: tracker.here, marker: tracker.here, dog: true,
-                     east: tracker.points.count < 2 || tracker.points[tracker.points.count - 1].coordinate.longitude >= tracker.points[tracker.points.count - 2].coordinate.longitude)
+                     heading: liveHeading)
                 .frame(maxHeight: .infinity)
                 .overlay(alignment: .top) {
                     if let g = guide, tracker.status != .denied {
@@ -586,6 +586,13 @@ struct GPSActivityView: View {
         .background(.bar)
     }
 
+    /// Rumbo de los últimos metros (para que el perrito mire hacia donde vas).
+    var liveHeading: Double {
+        let p = tracker.points
+        guard p.count > 1 else { return 90 }
+        return RouteMap.heading(p[max(0, p.count - 4)].coordinate, p[p.count - 1].coordinate)
+    }
+
     func follow(_ w: Workout) {
         guide = w
         if let m = GPSMode.allCases.first(where: { $0.workoutName == w.name }) { mode = m }
@@ -635,7 +642,15 @@ struct RouteSummaryView: View {
     @State var speedX = 1
     let ticker = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
 
-    var stats: RouteStats { RouteStats(workout.route ?? []) }
+    /// Se calcula una vez por recorrido: la repetición redibuja 30 veces por segundo.
+    var stats: RouteStats {
+        let n = workout.route?.count ?? 0
+        if let c = RouteSummaryView.statsCache, c.id == workout.id, c.count == n { return c.stats }
+        let st = RouteStats(workout.route ?? [])
+        RouteSummaryView.statsCache = (workout.id, n, st)
+        return st
+    }
+    private static var statsCache: (id: UUID, count: Int, stats: RouteStats)? = nil
     var set: WorkoutSet? { workout.exercises.first?.sets.first }
     var isBike: Bool {
         guard let id = workout.exercises.first?.exerciseID, let ex = store.exercise(id) else { return false }
@@ -697,7 +712,7 @@ struct RouteSummaryView: View {
             Section {
                 RouteMap(segments: st.segments(base: UIColor(Color.brand)), follow: false,
                          marker: st.points.isEmpty ? nil : st.points[i].coordinate, dog: true,
-                         east: i == 0 || st.points[i].lon >= st.points[i - 1].lon)
+                         heading: st.points.count < 2 ? 90 : RouteMap.heading(st.points[max(0, i - 2)].coordinate, st.points[min(st.points.count - 1, i + 2)].coordinate))
                     .frame(height: 300)
                     .listRowInsets(EdgeInsets())
                 if st.points.count > 1 { replayControls(st, i) }
@@ -855,9 +870,16 @@ struct RouteMap: UIViewRepresentable {
     var follow: Bool
     var center: CLLocationCoordinate2D? = nil
     var marker: CLLocationCoordinate2D? = nil
-    /// El marcador es el perrito caminando (como el autito de los mapas); east = va hacia la derecha.
+    /// El marcador es el perrito 3D caminando junto a la línea; heading = rumbo en grados (0 norte, 90 este).
     var dog = false
-    var east = true
+    var heading = 90.0
+
+    static func heading(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+        let dx = (b.longitude - a.longitude) * cos(a.latitude * .pi / 180), dy = b.latitude - a.latitude
+        guard dx != 0 || dy != 0 else { return 90 }
+        let deg = atan2(dx, dy) * 180 / .pi
+        return deg < 0 ? deg + 360 : deg
+    }
 
     final class ColoredLine: MKPolyline { var color = UIColor.systemRed }
 
@@ -865,6 +887,7 @@ struct RouteMap: UIViewRepresentable {
         let m = FitMap()
         m.delegate = context.coordinator
         m.showsUserLocation = follow && !dog
+        m.isRotateEnabled = !dog // el perrito se dibuja con el norte arriba
         return m
     }
 
@@ -912,7 +935,8 @@ struct RouteMap: UIViewRepresentable {
             if follow, dog { m.setCenter(mk, animated: true) }
         }
         c.dog = dog
-        if let p = c.pin { (m.view(for: p) as? DogMarkerView)?.face(east: east) }
+        c.heading = heading
+        if let mk = marker, let p = c.pin { (m.view(for: p) as? DogMarkerView)?.walk(to: mk, heading: heading) }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -922,6 +946,7 @@ struct RouteMap: UIViewRepresentable {
         var centered = false
         var pin: MKPointAnnotation? = nil
         var dog = false
+        var heading = 90.0
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             let r = MKPolylineRenderer(overlay: overlay)
@@ -934,7 +959,9 @@ struct RouteMap: UIViewRepresentable {
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
             guard annotation is MKPointAnnotation else { return nil }
             if dog {
-                return mapView.dequeueReusableAnnotationView(withIdentifier: "dog") ?? DogMarkerView(annotation: annotation, reuseIdentifier: "dog")
+                let v = DogMarkerView(annotation: annotation, reuseIdentifier: "dog")
+                v.walk(to: annotation.coordinate, heading: heading)
+                return v
             }
             let v = mapView.dequeueReusableAnnotationView(withIdentifier: "pin") ?? MKAnnotationView(annotation: annotation, reuseIdentifier: "pin")
             v.annotation = annotation
@@ -1080,97 +1107,5 @@ extension Store {
         let w = saveRoute(mode: mode, start: c.start, end: c.end, seconds: c.seconds, meters: c.meters, route: c.route)
         saveNow()
         return w
-    }
-}
-
-/// Perrito que camina sobre el mapa: da saltitos y mira hacia donde va.
-final class DogMarkerView: MKAnnotationView {
-    private let hop = UIView()
-    private let label = UILabel()
-
-    override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
-        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
-        frame = CGRect(x: 0, y: 0, width: 44, height: 44)
-        centerOffset = CGPoint(x: 0, y: -14) // las patas sobre la línea
-        hop.frame = bounds
-        label.frame = bounds
-        label.text = "🐕"
-        label.font = .systemFont(ofSize: 34)
-        label.textAlignment = .center
-        label.layer.shadowColor = UIColor.black.cgColor
-        label.layer.shadowOpacity = 0.35
-        label.layer.shadowRadius = 2
-        label.layer.shadowOffset = CGSize(width: 0, height: 2)
-        hop.addSubview(label)
-        addSubview(hop)
-        startHop()
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func prepareForReuse() { super.prepareForReuse(); startHop() }
-
-    private func startHop() {
-        let a = CABasicAnimation(keyPath: "transform.translation.y")
-        a.fromValue = 0
-        a.toValue = -5
-        a.duration = 0.2
-        a.autoreverses = true
-        a.repeatCount = .infinity
-        a.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        hop.layer.add(a, forKey: "hop")
-    }
-
-    /// El emoji mira a la izquierda: se voltea cuando va hacia el este.
-    func face(east: Bool) {
-        label.transform = east ? CGAffineTransform(scaleX: -1, y: 1) : .identity
-    }
-}
-
-/// Escena del paseo: la persona y el perrito con el paisaje que pasa detrás.
-/// El escenario se adivina por el lugar (costa, parque, desnivel) y se puede cambiar.
-struct RouteSceneSection: View {
-    @EnvironmentObject var store: Store
-    let workout: Workout
-    let mode: GPSMode
-    @State var scene = ""
-    static let scenes = [("ciudad", "Ciudad"), ("sendero", "Bosque"), ("playa", "Playa"), ("montana", "Montaña")]
-
-    var key: String { "routeScene." + workout.id.uuidString }
-
-    var body: some View {
-        Section(header: Text("Tu paseo")) {
-            if !scene.isEmpty, let ex = workout.exercises.first.flatMap({ store.exercise($0.exerciseID) }) {
-                GPSSceneView(exercise: ex, scene: scene, speed: mode == .walk ? 1 : mode == .run ? 2 : 3)
-                    .frame(height: 260)
-                    .listRowInsets(EdgeInsets())
-            }
-            Picker("Escenario", selection: Binding(get: { scene }, set: { scene = $0; UserDefaults.standard.set($0, forKey: key) })) {
-                ForEach(RouteSceneSection.scenes, id: \.0) { Text($0.1).tag($0.0) }
-            }
-            .pickerStyle(.segmented)
-        }
-        .onAppear(perform: load)
-    }
-
-    func load() {
-        guard scene.isEmpty else { return }
-        if let s = UserDefaults.standard.string(forKey: key) { scene = s; return }
-        let gain = RouteDigest.of(workout)?.gain ?? 0
-        scene = gain > 150 ? "montana" : "ciudad"
-        guard let p = workout.route?.first else { return }
-        // Necesita internet; sin conexión se queda con la suposición por desnivel.
-        CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: p.lat, longitude: p.lon)) { marks, _ in
-            guard let m = marks?.first else { return }
-            let nature = ["parque", "park", "bosque", "reserva", "cerro", "sendero", "forest"]
-            let guess: String
-            if m.ocean != nil { guess = "playa" }
-            else if gain > 150 { guess = "montana" }
-            else if m.locality == nil || (m.areasOfInterest ?? []).contains(where: { a in nature.contains { a.lowercased().contains($0) } }) { guess = "sendero" }
-            else { guess = "ciudad" }
-            DispatchQueue.main.async {
-                if UserDefaults.standard.string(forKey: key) == nil { scene = guess; UserDefaults.standard.set(guess, forKey: key) }
-            }
-        }
     }
 }

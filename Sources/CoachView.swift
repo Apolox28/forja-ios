@@ -452,7 +452,14 @@ struct CoachView: View {
                     .onChange(of: model.sending) { _ in
                         withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("bottom", anchor: .bottom) }
                     }
-                    .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
+                    // La lista mide sus mensajes poco a poco: se repite hasta que llega de verdad al último.
+                    .onAppear {
+                        for delay in [0.0, 0.1, 0.35, 0.7] {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                                proxy.scrollTo("bottom", anchor: .bottom)
+                            }
+                        }
+                    }
                 }
                 if model.isMuted {
                     mutedBanner

@@ -20,6 +20,9 @@ struct PendingStart {
 final class RestState: ObservableObject {
     @Published var end: Date? = nil
     @Published var total = 0
+    /// Mensaje que se enseña unos segundos al acabar el descanso.
+    @Published var doneMessage: String? = nil
+    var nextMessage = RestMessages.random()
 }
 
 /// Borrador del entrenamiento en curso: escribir o marcar series solo redibuja la pantalla del entreno.
@@ -29,15 +32,28 @@ final class WorkoutDraft: ObservableObject {
 }
 
 final class Store: ObservableObject {
-    @Published var data: AppData {
+    /// Publica los cambios a mano: así el entreno en curso se guarda sin redibujar toda la app (syncActive).
+    var data: AppData {
+        willSet { if !silent { objectWillChange.send() } }
         didSet {
             // Comparar el historial es casi gratis si no cambió (mismo almacenamiento).
-            if oldValue.workouts != data.workouts { prCache = nil; bestScoreCache = [:] }
+            if oldValue.workouts != data.workouts { prCache = nil; bestScoreCache = [:]; previousCache = [:] }
+            if oldValue.exercises != data.exercises { exerciseIndex = nil }
             scheduleSave()
         }
     }
     private var prCache: [UUID: Set<UUID>]? = nil
     private var bestScoreCache: [UUID: RecordBests] = [:]
+    private var previousCache: [UUID: [WorkoutSet]] = [:]
+    private var exerciseIndex: [UUID: Exercise]? = nil
+    private var silent = false
+
+    /// Pasa el borrador del entrenamiento a los datos (y al disco) sin redibujar las pantallas de debajo.
+    func syncActive(_ w: Workout) {
+        silent = true
+        data.activeWorkout = w
+        silent = false
+    }
     @Published var showActiveWorkout = false
     /// El descanso va aparte: su cambio solo redibuja la barra del temporizador, no toda la app.
     let rest = RestState()
@@ -285,7 +301,10 @@ final class Store: ObservableObject {
     // MARK: - Ejercicios
 
     func exercise(_ id: UUID) -> Exercise? {
-        data.exercises.first { $0.id == id }
+        if let index = exerciseIndex { return index[id] }
+        let index = Dictionary(data.exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        exerciseIndex = index
+        return index[id]
     }
 
     func exerciseName(_ id: UUID) -> String {
@@ -328,12 +347,13 @@ final class Store: ObservableObject {
 
     /// Series de la última vez que se hizo este ejercicio.
     func previousSets(for exerciseID: UUID) -> [WorkoutSet] {
+        if let hit = previousCache[exerciseID] { return hit }
+        var found: [WorkoutSet] = []
         for w in data.workouts {
-            if let e = w.exercises.first(where: { $0.exerciseID == exerciseID }) {
-                return e.sets
-            }
+            if let e = w.exercises.first(where: { $0.exerciseID == exerciseID }) { found = e.sets; break }
         }
-        return []
+        previousCache[exerciseID] = found
+        return found
     }
 
     func history(for exerciseID: UUID) -> [ExerciseHistoryItem] {
@@ -536,6 +556,8 @@ final class Store: ObservableObject {
     func startRest(_ seconds: Int) {
         guard seconds > 0 else { return }
         restTotal = seconds
+        rest.doneMessage = nil
+        rest.nextMessage = RestMessages.random(after: rest.nextMessage)
         restEnd = Date().addingTimeInterval(TimeInterval(seconds))
         scheduleRestNotification()
     }
@@ -560,6 +582,13 @@ final class Store: ObservableObject {
 
     /// El descanso llegó a cero: se cierra la barra y la vibración programada sigue su curso.
     func endRest() {
+        if let end = restEnd, end.timeIntervalSinceNow < 0.5 {
+            let m = rest.nextMessage
+            withAnimation(.spring()) { rest.doneMessage = m }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [rest] in
+                if rest.doneMessage == m { withAnimation(.easeOut) { rest.doneMessage = nil } }
+            }
+        }
         restEnd = nil
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["forja.rest"])
     }
@@ -587,7 +616,7 @@ final class Store: ObservableObject {
         guard interval > 1 else { return }
         let content = UNMutableNotificationContent()
         content.title = "Descanso terminado"
-        content.body = "¡A por la siguiente serie!"
+        content.body = rest.nextMessage
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
         center.add(UNNotificationRequest(identifier: "forja.rest", content: content, trigger: trigger))

@@ -590,11 +590,13 @@ struct WorkoutEditorView: View {
                 }
                 ForEach($workout.exercises) { $entry in
                     ExerciseSection(entry: $entry,
+                                    snapshot: entry,
                                     isActive: false,
                                     siblings: workout.exercises,
                                     onAction: { action in
                                         if case .reorder = action { reordering = true } else { workout.exercises.apply(action, to: entry.id) }
                                     })
+                        .equatable()
                 }
                 Section {
                     Button {
@@ -634,6 +636,7 @@ struct WorkoutEditorView: View {
     }
 
     func save() {
+        NumberField.flush()
         var w = workout
         w.end = max(endDate, w.start)
         // En el historial todas las series cuentan como completadas.

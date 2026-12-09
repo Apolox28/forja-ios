@@ -94,6 +94,82 @@ struct NumberField: View {
     }
 }
 
+/// Texto que se guarda al dejar de escribir (no en cada tecla), para no redibujar toda la lista.
+struct DraftTextField: View {
+    let placeholder: String
+    @Binding var text: String
+    @State private var local = ""
+    @State private var pending: DispatchWorkItem?
+    @State private var dirty = false
+
+    init(_ placeholder: String, text: Binding<String>) {
+        self.placeholder = placeholder
+        self._text = text
+    }
+
+    func commit() {
+        pending?.cancel()
+        guard dirty else { return }
+        dirty = false
+        if local != text { text = local }
+    }
+
+    var body: some View {
+        TextField(placeholder, text: Binding(get: { local }, set: { new in
+            guard new != local else { return }
+            local = new
+            dirty = true
+            pending?.cancel()
+            let work = DispatchWorkItem { commit() }
+            pending = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+        }))
+        .onAppear { if !dirty { local = text } }
+        .onChange(of: text) { new in if !dirty { local = new } }
+        .onReceive(NotificationCenter.default.publisher(for: NumberField.commitAll)) { _ in commit() }
+    }
+}
+
+/// Mensajes al terminar el descanso (aviso del sistema y barra del entreno).
+enum RestMessages {
+    static let all = [
+        "¡A por la siguiente serie!",
+        "Se acabó el recreo. ¡Dale!",
+        "Los músculos no crecen mirando el móvil 👀",
+        "Vamos, que el perrito te está mirando 🐶",
+        "Una más y ya falta menos.",
+        "Respira hondo, aprieta el abdomen y a darle.",
+        "Esa barra no se va a levantar sola.",
+        "Descansaste como un campeón, ahora entrena como uno.",
+        "Si vas a hacerla, hazla bien: técnica primero.",
+        "El tú de mañana te lo va a agradecer 💪",
+        "¿Listo? Yo nací listo. Te toca.",
+        "Próxima serie: modo bestia activado 🔥",
+        "Suelta el chisme y agarra el hierro.",
+        "Hoy sí, mañana también. ¡Vamos!",
+        "Las excusas no queman calorías.",
+        "Una serie más cerca de la ducha 🚿",
+        "Agua, aire y a la carga.",
+        "No cuentes las reps: haz que las reps cuenten.",
+        "Con calma y con todo. ¡Te toca!",
+        "La comodidad no hace músculo. ¡Arriba!",
+        "Tu récord tiene miedo. Ve por él 🏆",
+        "Ya descansaste más que el domingo. ¡Vamos!",
+        "Controla la bajada, explota la subida.",
+        "Esta serie es la que cuenta.",
+        "Ni fácil ni imposible: siguiente serie.",
+        "Guau guau (traducción: ¡muévete!) 🐕",
+        "Cabeza fría, músculo caliente.",
+        "Nadie se arrepiente de la serie que sí hizo.",
+        "El sofá puede esperar. El hierro no.",
+        "¡Arriba ese ánimo y arriba ese peso!",
+    ]
+
+    static func random(after last: String? = nil) -> String {
+        all.filter { $0 != last }.randomElement() ?? all[0]
+    }
+}
+
 struct StatTile: View {
     let title: String
     let value: String

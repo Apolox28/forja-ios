@@ -73,6 +73,10 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             try engine.write(to: dir.appendingPathComponent("engine.js"), atomically: true, encoding: .utf8)
             let model = "window.FORJA_MODEL='" + (try Data(contentsOf: glbURL)).base64EncodedString() + "';"
             try model.write(to: dir.appendingPathComponent("model.js"), atomically: true, encoding: .utf8)
+            // Fondos (paisajes y salas) en su propio archivo.
+            if let bg = bundle.url(forResource: "forja3d_fondos", withExtension: "js") {
+                try fm.copyItem(at: bg, to: dir.appendingPathComponent("fondos.js"))
+            }
             // Mascota en archivos aparte: si faltan, el visor funciona igual sin perrito.
             if let dogJS = dogJS, let dogGLB = dogGLB {
                 try fm.copyItem(at: dogJS, to: dir.appendingPathComponent("dog.js"))
@@ -92,6 +96,7 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     let mode: Mode
     private var ready = false
     private var pendingJS: String?
+    private var lastReload = Date.distantPast
     /// Contenedores que muestran este visor (el más reciente en pantalla se queda con él).
     let containers = NSHashTable<Viewer3DContainer>.weakObjects()
 
@@ -121,13 +126,19 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     }
 
     /// iOS puede cerrar el proceso web en segundo plano: se recarga y se vuelve a mostrar lo último.
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { reload(force: true) }
+
+    /// Vuelve a cargar la página y a mostrar el último ejercicio (si se quedó sin gráfica o falló).
+    private func reload(force: Bool = false) {
+        guard force || Date().timeIntervalSince(lastReload) > 5 else { return }
+        lastReload = Date()
         ready = false
-        pendingJS = containers.allObjects.last(where: { $0.window != nil })?.lastJS ?? pendingJS
+        pendingJS = (webView.superview as? Viewer3DContainer)?.lastJS ?? pendingJS
         load()
     }
 
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.body as? String == "lost" { reload(); return }
         ready = true
         if let js = pendingJS {
             pendingJS = nil
@@ -143,19 +154,26 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
 
     func run(_ js: String) {
         if ready {
-            webView.evaluateJavaScript(js, completionHandler: nil)
+            // Si la página falla o perdió la gráfica, se recarga en vez de quedarse con el ejercicio anterior.
+            webView.evaluateJavaScript(js + ";(window.R && R.getContext().isContextLost()) ? 'lost' : 'ok'") { [weak self] result, error in
+                if error != nil || (result as? String) == "lost" { self?.reload() }
+            }
         } else {
             pendingJS = js
         }
     }
 
+    /// Fotogramas del perrito caminando (nil si el visor aún no está listo).
+    func dogFrames(_ done: @escaping ([String]?) -> Void) {
+        guard ready else { done(nil); return }
+        webView.evaluateJavaScript(DogLook.dogJS + "forjaDogFrames(144)") { result, _ in done(result as? [String]) }
+    }
+
     /// Cuando un contenedor deja la pantalla, el visor vuelve al último que siga visible.
     func reassign() {
         guard webView.superview == nil || webView.window == nil else { return }
-        for c in containers.allObjects.reversed() where c.window != nil {
-            c.take()
-            return
-        }
+        let visible = containers.allObjects.filter { $0.window != nil }
+        visible.max { $0.takenAt < $1.takenAt }?.take()
     }
 
     // MARK: Página
@@ -178,9 +196,29 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
               if (!s) return;
               s.traverse(function (o) {
                 if (o.geometry && o.geometry.dispose) o.geometry.dispose();
-                if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && m.dispose) m.dispose(); });
+                if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
+                  if (!m || !m.dispose) return;
+                  for (var k in m) if (m[k] && m[k].isTexture) m[k].dispose();
+                  m.dispose();
+                });
+                if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
+                if (o.isLight && o.dispose) o.dispose();
               });
             }
+            // El perrito comparte cuerpo y materiales entre escenas: de él solo se libera lo que es de cada copia.
+            function disposeOld(old) {
+              if (!old) return;
+              if (old.dog) {
+                old.scene.remove(old.dog.group);
+                old.dog.group.traverse(function (o) {
+                  if (o.isSkinnedMesh) { if (o.skeleton) o.skeleton.dispose(); }
+                  else if (o.geometry) o.geometry.dispose();
+                });
+              }
+              disposeScene(old.scene);
+            }
+            // iOS puede quitarle la gráfica a la página: la imagen se quedaba congelada en el último ejercicio.
+            canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); window.webkit.messageHandlers.forjaReady.postMessage('lost'); });
             function guessTarget() {
               var d = new THREE.Vector3(); ST.camera.getWorldDirection(d);
               var D = Math.abs(d.z) > 0.15 ? -ST.camera.position.z / d.z : 4;
@@ -197,106 +235,11 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
               size();
               // Dibuja ya la escena nueva para reutilizar los shaders antes de liberar la anterior.
               ST.update(0); R.render(ST.scene, ST.camera);
-              // El perrito comparte geometría y materiales entre escenas: se saca antes de liberar la anterior.
-              if (old) { if (old.dog) old.scene.remove(old.dog.group); disposeScene(old.scene); }
+              disposeOld(old);
             }
             window.forjaShow = show;
             // Aspecto del perrito (Apariencia): se aplica antes de crear la escena
             window.forjaDog = function (o) { dogOpts = o || {}; if (window.FORJA_DOG && FORJA_DOG.setLook) FORJA_DOG.setLook(dogOpts); };
-            // Fondo 3D (Apariencia): el fondo de la página y el suelo de estudio a juego, sin línea de horizonte
-            // Siluetas en SVG para los paisajes (se repiten en horizontal y pueden desplazarse)
-            function svgURL(w, h, body) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + body + '</svg>') + '")'; }
-            function rng(seed) { return function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
-            function city(c, win, seed) {
-              var r = rng(seed), b = '', x = 0;
-              while (x < 358) {
-                var bw = Math.min(20 + r() * 34, 360 - x), bh = 38 + r() * 76;
-                b += '<rect x="' + x + '" y="' + (120 - bh) + '" width="' + bw + '" height="' + bh + '" fill="' + c + '"/>';
-                if (win) for (var yy = 126 - bh; yy < 112; yy += 10) for (var xx = x + 4; xx < x + bw - 6; xx += 8) if (r() > 0.5) b += '<rect x="' + xx + '" y="' + yy + '" width="3" height="4" fill="' + win + '"/>';
-                x += bw + 2 + r() * 5;
-              }
-              return svgURL(360, 120, b);
-            }
-            function trees(c, seed) {
-              var r = rng(seed), b = '', x = 0;
-              while (x < 290) {
-                var t = 18 + r() * 22;
-                if (r() > 0.4) b += '<polygon points="' + x + ',140 ' + (x + t / 2) + ',' + (140 - t * 2.4) + ' ' + (x + t) + ',140" fill="' + c + '"/>';
-                else b += '<rect x="' + (x + t / 2 - 2) + '" y="' + (140 - t) + '" width="4" height="' + t + '" fill="' + c + '"/><circle cx="' + (x + t / 2) + '" cy="' + (140 - t * 1.4) + '" r="' + (t * 0.75) + '" fill="' + c + '"/>';
-                x += t * 0.8 + r() * 10;
-              }
-              return svgURL(300, 140, b);
-            }
-            function palms(c, seed) {
-              var r = rng(seed), b = '';
-              for (var i = 0; i < 3; i++) {
-                var x = 40 + i * 140 + r() * 40, h = 90 + r() * 40, top = 160 - h;
-                b += '<path d="M' + x + ' 160 Q' + (x + 12) + ' ' + (160 - h / 2) + ' ' + (x + 6) + ' ' + top + '" stroke="#7a5a3a" stroke-width="6" fill="none"/>';
-                for (var a = 0; a < 5; a++) { var ang = -2.6 + a * 0.55, lx = x + 6 + Math.cos(ang) * 42, ly = top + Math.sin(ang) * 22 + 14; b += '<path d="M' + (x + 6) + ' ' + top + ' Q' + ((x + 6 + lx) / 2) + ' ' + (top - 14) + ' ' + lx + ' ' + ly + '" stroke="' + c + '" stroke-width="7" fill="none" stroke-linecap="round"/>'; }
-              }
-              return svgURL(420, 160, b);
-            }
-            function mountains(c, snow, seed) {
-              var r = rng(seed), pts = '0,160 0,110', x = 0, b = '';
-              while (x < 520) { x += 60 + r() * 60; var y = 20 + r() * 80; pts += ' ' + x + ',' + y; if (snow) b += '<polygon points="' + (x - 14) + ',' + (y + 16) + ' ' + x + ',' + y + ' ' + (x + 14) + ',' + (y + 16) + '" fill="' + snow + '"/>'; }
-              pts += ' 600,110 600,160';
-              return svgURL(600, 160, '<polygon points="' + pts + '" fill="' + c + '"/>' + b);
-            }
-            function clouds() {
-              var r = rng(17), b = '';
-              for (var i = 0; i < 4; i++) { var x = 30 + i * 100 + r() * 30, y = 25 + r() * 50, s = 14 + r() * 10; b += '<g fill="#ffffff" opacity="0.85"><ellipse cx="' + x + '" cy="' + y + '" rx="' + (s * 1.8) + '" ry="' + s + '"/><ellipse cx="' + (x + s) + '" cy="' + (y - s * 0.6) + '" rx="' + (s * 1.2) + '" ry="' + s + '"/></g>'; }
-              return svgURL(400, 120, b);
-            }
-            var L_CLOUDS = { img: clouds(), w: 400, sh: 120, y: 0.02, h: 0.22, n: 1 };
-            var THEMES = {
-              grafito: { bg: 'radial-gradient(120% 95% at 50% 30%,#363a44 0%,#22252c 55%,#16181d 100%)', floor: '#262930', floorEdge: 'rgba(38,41,48,0)' },
-              claro: { bg: 'radial-gradient(120% 95% at 50% 25%,#ffffff 0%,#eceef1 50%,#d6d9df 100%)', floor: '#e2e5ea', floorEdge: 'rgba(226,229,234,0)' },
-              noche: { bg: 'radial-gradient(120% 95% at 50% 25%,#2b3a5c 0%,#18213a 55%,#0c1222 100%)', floor: '#1c2742', floorEdge: 'rgba(28,39,66,0)' },
-              gimnasio: { bg: 'radial-gradient(45% 55% at 50% -5%,rgba(255,236,200,.28) 0%,transparent 70%),linear-gradient(180deg,#2a2d33 0%,#1b1d22 60%,#121317 100%)', floor: '#24262b', floorEdge: 'rgba(36,38,43,0)', pattern: 'tiles' },
-              madera: { bg: 'radial-gradient(80% 70% at 50% 20%,#6b4a33 0%,#3e2a1d 55%,#21160f 100%)', floor: '#8a5d3b', floorEdge: 'rgba(138,93,59,0)', pattern: 'wood' },
-              atardecer: { bg: 'radial-gradient(60% 45% at 50% 62%,rgba(255,214,140,.55) 0%,transparent 70%),linear-gradient(180deg,#3b2a5c 0%,#a5487a 45%,#f08a5d 78%,#f6c26b 100%)', floor: '#d98c66', floorEdge: 'rgba(217,140,102,0)', pattern: 'sand' },
-              bosque: { bg: 'radial-gradient(22% 18% at 20% 30%,rgba(190,255,190,.18) 0%,transparent 100%),radial-gradient(16% 14% at 78% 22%,rgba(255,255,200,.16) 0%,transparent 100%),radial-gradient(26% 20% at 70% 60%,rgba(140,220,170,.12) 0%,transparent 100%),radial-gradient(120% 95% at 50% 30%,#2f5a45 0%,#1b3a2c 55%,#0d1f17 100%)', floor: '#2c4a36', floorEdge: 'rgba(44,74,54,0)', pattern: 'sand' },
-              neon: { bg: 'radial-gradient(40% 35% at 18% 20%,rgba(255,60,200,.35) 0%,transparent 100%),radial-gradient(40% 35% at 82% 25%,rgba(0,220,255,.3) 0%,transparent 100%),radial-gradient(120% 95% at 50% 40%,#1d1338 0%,#120b26 60%,#08051a 100%)', floor: '#140d2c', floorEdge: 'rgba(20,13,44,0)', pattern: 'grid' },
-              // Claros
-              cielo: { bg: 'linear-gradient(180deg,#8ec9f5 0%,#c4e4fb 45%,#eef7ff 100%)', floor: '#dfe9f2', floorEdge: 'rgba(223,233,242,0)', layers: [L_CLOUDS] },
-              menta: { bg: 'radial-gradient(120% 95% at 50% 25%,#f4fffa 0%,#d9f3e8 55%,#bfe6d5 100%)', floor: '#d3efe2', floorEdge: 'rgba(211,239,226,0)' },
-              arena: { bg: 'radial-gradient(120% 95% at 50% 25%,#fffaf0 0%,#f5e8cf 55%,#e8d3ad 100%)', floor: '#ecdcbc', floorEdge: 'rgba(236,220,188,0)', pattern: 'sand' },
-              lavanda: { bg: 'radial-gradient(120% 95% at 50% 25%,#fbf8ff 0%,#e9e1fa 55%,#d4c8f0 100%)', floor: '#e2d9f6', floorEdge: 'rgba(226,217,246,0)' },
-              // Paisajes (también los usa la escena del GPS, que los hace desplazarse)
-              ciudad: { bg: 'linear-gradient(180deg,#9fd0f7 0%,#d8ecfb 55%,#eef3f7 100%)', floor: '#a7afb8', floorEdge: 'rgba(167,175,184,0)', pattern: 'tiles',
-                        layers: [L_CLOUDS, { img: city('#b9c7d6', '', 11), w: 360, sh: 120, y: 0.30, h: 0.30, n: 1 }, { img: city('#7a8ca3', '#fff3b0', 5), w: 360, sh: 120, y: 0.36, h: 0.30, n: 2 }] },
-              sendero: { bg: 'linear-gradient(180deg,#a9dcf5 0%,#e2f4e4 55%,#d8ecc9 100%)', floor: '#a68a5e', floorEdge: 'rgba(166,138,94,0)', pattern: 'sand',
-                         layers: [L_CLOUDS, { img: trees('#8cbf95', 3), w: 300, sh: 140, y: 0.28, h: 0.30, n: 1 }, { img: trees('#3f7d52', 9), w: 300, sh: 140, y: 0.36, h: 0.32, n: 2 }] },
-              playa: { bg: 'linear-gradient(180deg,#7cc6f2 0%,#cdeafb 44%,#3fa9d6 44.5%,#6cc2df 55%,#f3e2b8 55.5%,#ecd6a6 100%)', floor: '#ecd6a6', floorEdge: 'rgba(236,214,166,0)', pattern: 'sand',
-                       layers: [L_CLOUDS, { img: palms('#2f6f4a', 4), w: 420, sh: 160, y: 0.24, h: 0.34, n: 2 }] },
-              montana: { bg: 'linear-gradient(180deg,#8fc3ec 0%,#d6ebf8 55%,#e6efe0 100%)', floor: '#8f9d78', floorEdge: 'rgba(143,157,120,0)', pattern: 'sand',
-                         layers: [L_CLOUDS, { img: mountains('#c2cfdf', '#ffffff', 2), w: 600, sh: 160, y: 0.22, h: 0.34, n: 1 }, { img: mountains('#7d95ad', '', 6), w: 600, sh: 160, y: 0.32, h: 0.30, n: 2 }] }
-            };
-            // moving: 0 quieto; 1 caminar, 2 correr, 3 bici (el paisaje se desplaza detrás de la persona)
-            window.forjaTheme = function (k, moving) {
-              var th = THEMES[k] || THEMES.grafito, w = document.getElementById('w');
-              window.FORJA3D_THEME = th; w.style.background = th.bg;
-              var s = document.getElementById('s');
-              if (!s) {
-                s = document.createElement('div'); s.id = 's';
-                s.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;background-repeat:repeat-x';
-                w.insertBefore(s, w.firstChild); canvas.style.position = 'relative';
-              }
-              var L = th.layers || [], H = w.clientHeight || 400, imgs = [], sizes = [], pos = [], end = [];
-              L.forEach(function (l) {
-                var hp = l.h * H, tw = l.w * hp / l.sh, y = Math.round(l.y * H);
-                imgs.push(l.img); sizes.push('auto ' + Math.round(hp) + 'px'); pos.push('0px ' + y + 'px'); end.push(Math.round(-tw * (l.n || 1)) + 'px ' + y + 'px');
-              });
-              s.style.backgroundImage = imgs.length ? imgs.join(',') : 'none';
-              s.style.backgroundSize = sizes.join(',');
-              s.style.backgroundPosition = pos.join(',');
-              var st = document.getElementById('mv');
-              if (!st) { st = document.createElement('style'); st.id = 'mv'; document.head.appendChild(st); }
-              if (moving && L.length) {
-                st.textContent = '@keyframes fjmv{from{background-position:' + pos.join(',') + '}to{background-position:' + end.join(',') + '}}';
-                s.style.animation = 'fjmv ' + (18 / moving) + 's linear infinite';
-              } else { st.textContent = ''; s.style.animation = 'none'; }
-            };
             function applyYaw() {
               var c = base.c, t = base.t, dx = c.x - t.x, dz = c.z - t.z, cs = Math.cos(yaw), sn = Math.sin(yaw);
               ST.camera.position.set(t.x + dx * cs + dz * sn, c.y, t.z - dx * sn + dz * cs);
@@ -314,6 +257,7 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
               if (homing) { yaw *= 0.85; if (Math.abs(yaw) < 0.002) { yaw = 0; homing = false; } }
               else if (!dragging && Math.abs(vel) > 0.0003) { yaw += vel; vel *= 0.93; }
               applyYaw();
+              if (window.forjaFondoFrame) forjaFondoFrame(ts, yaw);
               if (Math.abs(canvas.width - canvas.clientWidth * DPR) > 2) size();
               ST.update(((ts - T0) % PERIOD) / PERIOD);
               R.render(ST.scene, ST.camera);
@@ -374,7 +318,31 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
               ST = dogStage(b); PERIOD = 2400; T0 = null; yaw = 0; vel = 0; homing = false;
               base = { c: ST.camera.position.clone(), t: ST.target.clone() };
               size(); ST.update(0); R.render(ST.scene, ST.camera);
-              if (old) { if (old.dog) old.scene.remove(old.dog.group); disposeScene(old.scene); }
+              disposeOld(old);
+            };
+            // Perrito caminando visto desde arriba, en 8 direcciones x 8 pasos (PNG): va en el mapa del recorrido.
+            window.forjaDogFrames = function (px) {
+              if (!dogReady) return null;
+              var sc = new THREE.Scene(), out = [];
+              sc.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.1));
+              var k = new THREE.DirectionalLight(0xffffff, 1.4); k.position.set(1.5, 4, 2.5); sc.add(k);
+              var sh = new THREE.Mesh(new THREE.CircleGeometry(0.2, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22 }));
+              sh.rotation.x = -Math.PI / 2; sh.scale.set(0.62, 1.5, 1);
+              var dog = FORJA_DOG.create('treadmill', { x: 0, z: 0, face: 0 }), g = dog.group;
+              while (g.children.length > 1) g.remove(g.children[1]); // sin la caminadora
+              g.position.y = -0.04;
+              var piv = new THREE.Group(); piv.add(sh); piv.add(g); sc.add(piv);
+              var cam = new THREE.OrthographicCamera(-0.42, 0.42, 0.42, -0.42, 0.1, 10);
+              cam.position.set(0, 1.9, 1.6); cam.lookAt(0, 0.13, 0);
+              R.setPixelRatio(1); R.setSize(px, px, false);
+              for (var h = 0; h < 8; h++) {
+                piv.rotation.y = Math.PI - h * Math.PI / 4;
+                for (var i = 0; i < 8; i++) { dog.update(i * 420 / 8); R.render(sc, cam); out.push(canvas.toDataURL('image/png')); }
+              }
+              piv.remove(g); sc.add(g); disposeOld({ scene: sc, dog: dog });
+              sh.geometry.dispose(); sh.material.dispose();
+              size(); if (ST) R.render(ST.scene, ST.camera);
+              return out;
             };
             if (data.length > 0) FORJA3D.loadModel(data, function () { ready(); setTimeout(loadDog, 0); }); else ready();
             window.webkit.messageHandlers.forjaReady.postMessage(1);
@@ -395,7 +363,7 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             """
         }
         let dogScripts = mode == .exercise
-            ? "<script src=\"dog.js\"></script>\n<script src=\"dogmodel.js\"></script>"
+            ? "<script src=\"fondos.js\"></script>\n<script src=\"dog.js\"></script>\n<script src=\"dogmodel.js\"></script>"
             : ""
         let hint = mode == .exercise
             ? "<div id=\"h\">↔ Desliza para girar · doble toque para centrar</div>"
@@ -428,6 +396,7 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
 final class Viewer3DContainer: UIView {
     let host: Viewer3DHost
     var lastJS: String?
+    private(set) var takenAt = Date.distantPast
 
     init(host: Viewer3DHost) {
         self.host = host
@@ -441,6 +410,7 @@ final class Viewer3DContainer: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func take() {
+        takenAt = Date()
         let web = host.webView
         if web.superview !== self {
             web.removeFromSuperview()
@@ -454,7 +424,8 @@ final class Viewer3DContainer: UIView {
 
     func show(_ js: String) {
         lastJS = js
-        take()
+        // Fuera de pantalla no se queda con el visor: lo toma al aparecer (didMoveToWindow).
+        if window != nil { take() }
     }
 
     override func layoutSubviews() {

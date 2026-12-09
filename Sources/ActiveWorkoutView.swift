@@ -42,7 +42,7 @@ struct ActiveWorkoutView: View {
     func scheduleSync() {
         draft.pendingSync?.cancel()
         let item = DispatchWorkItem { [draft, store] in
-            if let d = draft.workout, store.data.activeWorkout?.id == d.id { store.data.activeWorkout = d }
+            if let d = draft.workout, store.data.activeWorkout?.id == d.id { store.syncActive(d) }
         }
         draft.pendingSync = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: item)
@@ -50,14 +50,14 @@ struct ActiveWorkoutView: View {
 
     func syncNow() {
         draft.pendingSync?.cancel()
-        if let d = draft.workout, store.data.activeWorkout?.id == d.id, store.data.activeWorkout != d { store.data.activeWorkout = d }
+        if let d = draft.workout, store.data.activeWorkout?.id == d.id, store.data.activeWorkout != d { store.syncActive(d) }
     }
 
     var body: some View {
         NavigationView {
             List {
                 Section {
-                    TextField("Nombre del entrenamiento", text: workout.name)
+                    DraftTextField("Nombre del entrenamiento", text: workout.name)
                         .font(.title3.weight(.semibold))
                     HStack {
                         TimelineView(.periodic(from: Date(), by: 1)) { ctx in
@@ -67,7 +67,7 @@ struct ActiveWorkoutView: View {
                         StatTile(title: "Volumen", value: "\(Fmt.int(workout.wrappedValue.volume)) \(store.unit)")
                         StatTile(title: "Series", value: "\(workout.wrappedValue.setCount)")
                     }
-                    TextField("Notas del entrenamiento", text: workout.notes)
+                    DraftTextField("Notas del entrenamiento", text: workout.notes)
                         .font(.subheadline)
                 }
 
@@ -87,6 +87,7 @@ struct ActiveWorkoutView: View {
 
                 ForEach(workout.exercises) { $entry in
                     ExerciseSection(entry: $entry,
+                                    snapshot: entry,
                                     isActive: true,
                                     siblings: workout.wrappedValue.exercises,
                                     onAction: { action in
@@ -95,8 +96,9 @@ struct ActiveWorkoutView: View {
                                     },
                                     onSetCompleted: { seconds in store.startRest(seconds) },
                                     onRecord: { name in celebrate(name) })
+                        .equatable()
                 }
-                RedundancyNote(exerciseIDs: workout.wrappedValue.exercises.map { $0.exerciseID })
+                RedundancyNote(exerciseIDs: workout.wrappedValue.exercises.map { $0.exerciseID }).equatable()
 
                 Section {
                     Button {
@@ -193,9 +195,12 @@ struct ActiveWorkoutView: View {
 
 // MARK: - Sección de ejercicio (usada en entrenamiento y en editor de rutinas)
 
-struct ExerciseSection: View {
+/// Solo se redibuja cuando cambia su ejercicio: con muchos ejercicios, marcar una serie rehacía toda la lista.
+struct ExerciseSection: View, Equatable {
     @EnvironmentObject var store: Store
     @Binding var entry: WorkoutExercise
+    /// Copia del ejercicio al crear la vista (el binding siempre da el valor de ahora y no sirve para comparar).
+    let snapshot: WorkoutExercise
     let isActive: Bool
     var siblings: [WorkoutExercise] = []
     var onAction: (ExerciseAction) -> Void
@@ -203,6 +208,12 @@ struct ExerciseSection: View {
     var onRecord: (String) -> Void = { _ in }
     @State var showInfo = false
     @State var tool: ToolKind? = nil
+    @State var replacing = false
+
+    static func == (a: ExerciseSection, b: ExerciseSection) -> Bool {
+        a.snapshot == b.snapshot && a.isActive == b.isActive && a.siblings.count == b.siblings.count
+            && zip(a.siblings, b.siblings).allSatisfy { $0.id == $1.id && $0.exerciseID == $1.exerciseID && $0.supersetID == $1.supersetID }
+    }
 
     var exercise: Exercise? { store.exercise(entry.exerciseID) }
     var kind: ExerciseKind { exercise?.kind ?? .weightReps }
@@ -214,10 +225,10 @@ struct ExerciseSection: View {
     var body: some View {
         Section(header: header) {
             // También en las rutinas: la nota queda guardada para la próxima vez.
-            TextField("Notas del ejercicio", text: $entry.notes)
+            DraftTextField("Notas del ejercicio", text: $entry.notes)
                 .font(.subheadline)
             columnHeader
-            let prev = previous
+            let prev = previous, record = recordToBeat
             ForEach($entry.sets) { $set in
                 SetEditorRow(set: $set,
                              label: label(for: set),
@@ -225,7 +236,7 @@ struct ExerciseSection: View {
                              previous: entry.sets.firstIndex(where: { $0.id == set.id }).flatMap { $0 < prev.count ? prev[$0] : nil },
                              unit: store.unit,
                              showCheck: isActive,
-                             recordToBeat: recordToBeat,
+                             recordToBeat: record,
                              onCompleted: { onSetCompleted(entry.restSeconds) },
                              onRecord: { onRecord(exercise?.name ?? "") })
             }
@@ -284,6 +295,14 @@ struct ExerciseSection: View {
                     }
                     .environmentObject(store)
                 }
+                .sheet(isPresented: $replacing) {
+                    ExercisePickerView(single: true) { ids in
+                        guard let id = ids.first else { return }
+                        NumberField.flush()
+                        onAction(.replace(id))
+                    }
+                    .environmentObject(store)
+                }
                 if let g = entry.supersetID {
                     Text("Superserie")
                         .font(.caption2.bold())
@@ -296,6 +315,8 @@ struct ExerciseSection: View {
                 store.rememberRest(s, for: entry.exerciseID)
             }
             Menu {
+                Button { showInfo = true } label: { Label("Ver animación", systemImage: "play.circle") }
+                Button { replacing = true } label: { Label("Cambiar de ejercicio", systemImage: "arrow.triangle.2.circlepath") }
                 if !others.isEmpty {
                     Menu("Superserie con…") {
                         ForEach(others) { o in
@@ -314,7 +335,7 @@ struct ExerciseSection: View {
                         }
                     }
                 }
-                Button(role: .destructive) { onAction(.remove) } label: {
+                Button(role: .destructive) { NumberField.flush(); onAction(.remove) } label: {
                     Label("Quitar ejercicio", systemImage: "trash")
                 }
             } label: {
@@ -555,9 +576,25 @@ struct RestTimerBar: View {
     var body: some View {
         ZStack {
             if let end = rest.end {
-                TimelineView(.animation) { ctx in
+                // Una vez por segundo (antes a 60-120 por segundo: gastaba y trababa la lista).
+                TimelineView(.periodic(from: end.addingTimeInterval(-7200), by: 1)) { ctx in
                     RestTimerContent(end: end, now: ctx.date)
                 }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let message = rest.doneMessage {
+                HStack(spacing: 12) {
+                    Image(systemName: "bolt.fill").font(.title3).foregroundColor(.brand)
+                    Text(message)
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.regularMaterial))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
+                .onTapGesture { withAnimation { rest.doneMessage = nil } }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -621,7 +658,6 @@ struct RestTimerContent: View {
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(.regularMaterial)
-                .shadow(color: Color.black.opacity(0.18), radius: 16, x: 0, y: 6)
         )
         .padding(.horizontal, 12)
         .padding(.bottom, 6)
