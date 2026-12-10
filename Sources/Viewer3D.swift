@@ -340,7 +340,7 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
                 piv.rotation.y = Math.PI - h * Math.PI / 4;
                 for (var i = 0; i < 8; i++) { dog.update(i * 420 / 8); R.render(sc, cam); out.push(canvas.toDataURL('image/png')); }
               }
-              piv.remove(g); sc.add(g); disposeOld({ scene: sc, dog: dog });
+              piv.remove(g); sc.add(g); piv.remove(g); sc.add(g); disposeOld({ scene: sc, dog: dog });
               sh.geometry.dispose(); sh.material.dispose();
               size(); if (ST) R.render(ST.scene, ST.camera);
               return out;

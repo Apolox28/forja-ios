@@ -215,6 +215,7 @@ enum SceneGuess {
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
         guard let px = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        guard let px = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
         var green = 0, water = 0
         for i in 0..<(n * n) {
             let r = Int(px[i * 4]), g = Int(px[i * 4 + 1]), b = Int(px[i * 4 + 2])
@@ -246,6 +247,7 @@ struct RouteSceneSection: View {
         .task { await load() }
     }
 
+    @MainActor
     @MainActor
     func load() async {
         guard scene.isEmpty else { return }
