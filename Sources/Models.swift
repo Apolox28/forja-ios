@@ -161,11 +161,27 @@ struct Routine: Identifiable, Codable, Hashable {
 enum ExerciseAction {
     case remove
     /// Cambia el ejercicio por otro, con el mismo número de series (en blanco).
-    case replace(UUID)
+    case replace(UUID, rest: Int)
+    /// Sube (-1) o baja (+1) un puesto.
+    case move(Int)
+    case insertAfter([WorkoutExercise])
+    case removeSet(UUID)
     /// Abre la hoja para ordenar los ejercicios arrastrándolos (la gestiona la vista que tiene la lista).
     case reorder
     case supersetWith(UUID)
     case leaveSuperset
+}
+
+extension ExerciseAction {
+    /// Texto de «Deshacer» para lo que borra datos (nil si no hace falta).
+    var undoText: String? {
+        switch self {
+        case .remove: return "Ejercicio quitado"
+        case .replace: return "Ejercicio cambiado"
+        case .removeSet: return "Serie quitada"
+        default: return nil
+        }
+    }
 }
 
 extension Array where Element == WorkoutExercise {
@@ -174,8 +190,17 @@ extension Array where Element == WorkoutExercise {
         switch action {
         case .remove:
             remove(at: i)
-        case .replace(let other):
+        case .move(let step):
+            let j = i + step
+            guard indices.contains(j) else { return }
+            swapAt(i, j)
+        case .insertAfter(let new):
+            insert(contentsOf: new, at: i + 1)
+        case .removeSet(let set):
+            self[i].sets.removeAll { $0.id == set }
+        case .replace(let other, let rest):
             self[i].exerciseID = other
+            self[i].restSeconds = rest
             self[i].notes = ""
             self[i].sets = self[i].sets.map { old in
                 var s = WorkoutSet()

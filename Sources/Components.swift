@@ -27,6 +27,10 @@ struct NumberField: View {
     @State var text: String = ""
     @State private var pending: DispatchWorkItem?
     @State private var dirty = false
+    @FocusState private var focused: Bool
+
+    /// Botones − y + del teclado: cambian el campo en el que se está escribiendo.
+    static let step = Notification.Name("ForjaStepNumberField")
 
     /// Pide a los campos diferidos que guarden ya lo escrito (antes de marcar una serie o terminar).
     static let commitAll = Notification.Name("ForjaCommitNumberFields")
@@ -63,7 +67,14 @@ struct NumberField: View {
             .padding(.horizontal, 4)
             .background(Color(.tertiarySystemFill))
             .cornerRadius(8)
+            .focused($focused)
             .onAppear { text = NumberField.format(value) }
+            .onReceive(NotificationCenter.default.publisher(for: NumberField.step)) { note in
+                guard focused, let direction = note.object as? Double else { return }
+                // Con el campo vacío se parte del valor en gris (lo de la última vez).
+                let base = text.isEmpty ? NumberField.parse(placeholder) : NumberField.parse(text)
+                text = NumberField.format(max(0, base + direction * (allowsDecimal ? 2.5 : 1)))
+            }
             .onChange(of: text) { newText in
                 guard deferred else {
                     let parsed = NumberField.parse(newText)
@@ -127,6 +138,62 @@ struct DraftTextField: View {
         .onAppear { if !dirty { local = text } }
         .onChange(of: text) { new in if !dirty { local = new } }
         .onReceive(NotificationCenter.default.publisher(for: NumberField.commitAll)) { _ in commit() }
+    }
+}
+
+/// Botones sobre el teclado: − y + del campo, y «Listo».
+struct KeyboardButtons: View {
+    var body: some View {
+        HStack(spacing: 18) {
+            Button { NotificationCenter.default.post(name: NumberField.step, object: -1.0) } label: {
+                Image(systemName: "minus.circle.fill").font(.title2)
+            }
+            .accessibilityLabel("Restar")
+            Button { NotificationCenter.default.post(name: NumberField.step, object: 1.0) } label: {
+                Image(systemName: "plus.circle.fill").font(.title2)
+            }
+            .accessibilityLabel("Sumar")
+            Spacer()
+            Button("Listo") { hideKeyboard() }.font(.headline)
+        }
+    }
+}
+
+/// Lo que había antes de quitar o cambiar algo, por si fue sin querer.
+struct UndoSnapshot: Identifiable {
+    let id = UUID()
+    let text: String
+    let exercises: [WorkoutExercise]
+}
+
+struct UndoBar: View {
+    @Binding var undo: UndoSnapshot?
+    let restore: ([WorkoutExercise]) -> Void
+
+    var body: some View {
+        Group {
+            if let u = undo {
+                HStack {
+                    Text(u.text).font(.subheadline)
+                    Spacer()
+                    Button("Deshacer") {
+                        NumberField.flush()
+                        withAnimation { restore(u.exercises); undo = nil }
+                    }
+                    .font(.subheadline.bold())
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.regularMaterial))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: u.id) {
+                    try? await Task.sleep(nanoseconds: 7_000_000_000)
+                    if !Task.isCancelled { withAnimation { undo = nil } }
+                }
+            }
+        }
     }
 }
 
