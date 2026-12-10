@@ -230,7 +230,15 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
               ST = FORJA3D.createStage(k, eq, m, v); ST.key = [k, eq, m, v];
               PERIOD = FORJA3D.periodFor ? FORJA3D.periodFor(k) : 2600;
               if (window.forjaFondoAttach) forjaFondoAttach(ST);
-              if (dogReady && !dogOpts.hidden) { try { FORJA_DOG.attach(ST, FORJA_DOG.behaviorFor(k, eq)); } catch (e) {} }
+              if (dogReady && !dogOpts.hidden) {
+                try {
+                  if (window.forjaPaseo) { // de paseo trota al lado, sin su caminadora
+                    var bici = /cycling|bike/i.test(k); // en bici, más lejos: no se tapa con la rueda
+                    var g = FORJA_DOG.attach(ST, 'treadmill', { x: bici ? 0.9 : 0.45, z: bici ? -1.3 : -0.7, face: 90 }).group;
+                    g.remove(g.children[1]); g.position.y = -0.045;
+                  } else FORJA_DOG.attach(ST, FORJA_DOG.behaviorFor(k, eq));
+                } catch (e) {}
+              }
               T0 = null; yaw = 0; vel = 0; homing = false;
               base = { c: ST.camera.position.clone(), t: ST.target ? ST.target.clone() : guessTarget() };
               size();
@@ -340,7 +348,7 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
                 piv.rotation.y = Math.PI - h * Math.PI / 4;
                 for (var i = 0; i < 8; i++) { dog.update(i * 420 / 8); R.render(sc, cam); out.push(canvas.toDataURL('image/png')); }
               }
-              piv.remove(g); sc.add(g); piv.remove(g); sc.add(g); disposeOld({ scene: sc, dog: dog });
+              piv.remove(g); sc.add(g); disposeOld({ scene: sc, dog: dog });
               sh.geometry.dispose(); sh.material.dispose();
               size(); if (ST) R.render(ST.scene, ST.camera);
               return out;
@@ -506,7 +514,7 @@ struct GPSSceneView: UIViewRepresentable {
     let speed: Int
 
     var js: String {
-        DogLook.js + "forjaTheme('\(scene)',\(speed));forjaShow('\(ExerciseSeed.animationKey(for: exercise))','\(ExerciseSeed.animationEquipment(exercise.equipment))','',1);"
+        DogLook.js + "forjaTheme('\(scene)',\(speed));window.forjaPaseo=true;forjaShow('\(ExerciseSeed.animationKey(for: exercise))','\(ExerciseSeed.animationEquipment(exercise.equipment))','',1);"
     }
 
     func makeUIView(context: Context) -> Viewer3DContainer {

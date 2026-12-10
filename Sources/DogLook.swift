@@ -54,7 +54,7 @@ enum DogLook {
     /// Llamada JS que aplica el aspecto guardado; solo admite claves conocidas.
     static var js: String {
         let saved = UserDefaults.standard.string(forKey: themeKey) ?? ""
-        return "forjaTheme('\(themes.contains { $0.0 == saved } ? saved : themes[0].0)');" + dogJS
+        return "window.forjaPaseo=false;forjaTheme('\(themes.contains { $0.0 == saved } ? saved : themes[0].0)');" + dogJS
     }
 
     /// Solo el perrito, sin tocar el fondo.
