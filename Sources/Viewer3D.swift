@@ -229,6 +229,7 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
               var old = ST;
               ST = FORJA3D.createStage(k, eq, m, v); ST.key = [k, eq, m, v];
               PERIOD = FORJA3D.periodFor ? FORJA3D.periodFor(k) : 2600;
+              if (window.forjaFondoAttach) forjaFondoAttach(ST);
               if (dogReady && !dogOpts.hidden) { try { FORJA_DOG.attach(ST, FORJA_DOG.behaviorFor(k, eq)); } catch (e) {} }
               T0 = null; yaw = 0; vel = 0; homing = false;
               base = { c: ST.camera.position.clone(), t: ST.target ? ST.target.clone() : guessTarget() };
@@ -257,7 +258,7 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
               if (homing) { yaw *= 0.85; if (Math.abs(yaw) < 0.002) { yaw = 0; homing = false; } }
               else if (!dragging && Math.abs(vel) > 0.0003) { yaw += vel; vel *= 0.93; }
               applyYaw();
-              if (window.forjaFondoFrame) forjaFondoFrame(ts, yaw);
+              if (window.forjaFondoFrame) forjaFondoFrame(ts);
               if (Math.abs(canvas.width - canvas.clientWidth * DPR) > 2) size();
               ST.update(((ts - T0) % PERIOD) / PERIOD);
               R.render(ST.scene, ST.camera);
@@ -305,7 +306,7 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
               var floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.ShadowMaterial({ opacity: 0.45 }));
               floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
               var disc = new THREE.Mesh(new THREE.CircleGeometry(1.1, 48), new THREE.MeshBasicMaterial({ color: 0x1c1e24 }));
-              disc.rotation.x = -Math.PI / 2; disc.position.y = -0.002; scene.add(disc);
+              disc.rotation.x = -Math.PI / 2; disc.position.y = -0.025; scene.add(disc); // bajo el suelo del fondo 3D
               var dog = FORJA_DOG.create(b, { x: 0, z: 0, face: 28 });
               scene.add(dog.group);
               var cam = new THREE.PerspectiveCamera(30, 1, 0.05, 30), tgt = new THREE.Vector3(0, 0.26, 0);
@@ -315,7 +316,7 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             window.forjaDogOnly = function (b) {
               if (!dogReady) { wantDog = b; return; }
               var old = ST;
-              ST = dogStage(b); PERIOD = 2400; T0 = null; yaw = 0; vel = 0; homing = false;
+              ST = dogStage(b); if (window.forjaFondoAttach) forjaFondoAttach(ST); PERIOD = 2400; T0 = null; yaw = 0; vel = 0; homing = false;
               base = { c: ST.camera.position.clone(), t: ST.target.clone() };
               size(); ST.update(0); R.render(ST.scene, ST.camera);
               disposeOld(old);
