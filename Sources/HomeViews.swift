@@ -573,6 +573,7 @@ struct WorkoutEditorView: View {
     @State var endDate: Date
     @State var showPicker = false
     @State var reordering = false
+    @State var undo: UndoSnapshot? = nil
 
     init(workout: Workout) {
         _workout = State(initialValue: workout)
@@ -594,7 +595,12 @@ struct WorkoutEditorView: View {
                                     isActive: false,
                                     siblings: workout.exercises,
                                     onAction: { action in
-                                        if case .reorder = action { reordering = true } else { workout.exercises.apply(action, to: entry.id) }
+                                        if case .reorder = action { reordering = true; return }
+                                        let before = workout.exercises
+                                        withAnimation {
+                                            workout.exercises.apply(action, to: entry.id)
+                                            if let text = action.undoText { undo = UndoSnapshot(text: text, exercises: before) }
+                                        }
                                     })
                         .equatable()
                 }
@@ -617,10 +623,10 @@ struct WorkoutEditorView: View {
                     Button("Guardar") { save() }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Listo") { hideKeyboard() }
+                    KeyboardButtons()
                 }
             }
+            .safeAreaInset(edge: .bottom) { UndoBar(undo: $undo) { workout.exercises = $0 } }
             .sheet(isPresented: $reordering) {
                 ReorderExercisesSheet(exercises: $workout.exercises).environmentObject(store)
             }

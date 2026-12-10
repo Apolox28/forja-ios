@@ -6,6 +6,7 @@ struct ActiveWorkoutView: View {
     @EnvironmentObject var store: Store
     @State var showPicker = false
     @State var reordering = false
+    @State var undo: UndoSnapshot? = nil
     @State var confirmFinish = false
     @State var confirmDiscard = false
     @State var nothingDoneAlert = false
@@ -92,7 +93,11 @@ struct ActiveWorkoutView: View {
                                     siblings: workout.wrappedValue.exercises,
                                     onAction: { action in
                                         if case .reorder = action { reordering = true; return }
+                                        let before = workout.wrappedValue.exercises
+                                    withAnimation {
                                         workout.wrappedValue.exercises.apply(action, to: entry.id)
+                                        if let text = action.undoText { undo = UndoSnapshot(text: text, exercises: before) }
+                                    }
                                     },
                                     onSetCompleted: { seconds in store.startRest(seconds) },
                                     onRecord: { name in celebrate(name) })
@@ -133,7 +138,10 @@ struct ActiveWorkoutView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                RestTimerBar(rest: store.rest)
+                VStack(spacing: 0) {
+                    UndoBar(undo: $undo) { workout.wrappedValue.exercises = $0 }
+                    RestTimerBar(rest: store.rest)
+                }
             }
             .navigationTitle("Entrenamiento")
             .navigationBarTitleDisplayMode(.inline)
@@ -155,8 +163,7 @@ struct ActiveWorkoutView: View {
                     .font(.headline)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Listo") { hideKeyboard() }
+                    KeyboardButtons()
                 }
             }
             .confirmationDialog("¿Terminar el entrenamiento?",
@@ -209,6 +216,7 @@ struct ExerciseSection: View, Equatable {
     @State var showInfo = false
     @State var tool: ToolKind? = nil
     @State var replacing = false
+    @State var inserting = false
 
     static func == (a: ExerciseSection, b: ExerciseSection) -> Bool {
         a.snapshot == b.snapshot && a.isActive == b.isActive && a.siblings.count == b.siblings.count
@@ -239,18 +247,92 @@ struct ExerciseSection: View, Equatable {
                              recordToBeat: record,
                              onCompleted: { onSetCompleted(entry.restSeconds) },
                              onRecord: { onRecord(exercise?.name ?? "") })
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) { NumberField.flush(); onAction(.removeSet(set.id)) } label: {
+                            Label("Quitar", systemImage: "trash")
+                        }
+                    }
+                    .swipeActions(edge: .leading) {
+                        Button { duplicate(set.id) } label: { Label("Duplicar", systemImage: "plus.square.on.square") }
+                            .tint(.blue)
+                        Button { copyDown(from: set.id) } label: { Label("Igualar", systemImage: "arrow.down.to.line") }
+                            .tint(.orange)
+                    }
             }
-            .onDelete { offsets in
-                entry.sets.remove(atOffsets: offsets)
-            }
-            Button {
-                addSet()
-            } label: {
-                Label("Añadir serie", systemImage: "plus")
-                    .font(.subheadline)
-            }
-            .buttonStyle(.borderless)
+            quickBar
         }
+    }
+
+    var position: Int { siblings.firstIndex { $0.id == entry.id } ?? 0 }
+
+    /// Lo que más se usa, siempre a la vista: añadir serie, cambiar de ejercicio y moverlo.
+    var quickBar: some View {
+        HStack(spacing: 8) {
+            chip("Serie", "plus") { withAnimation { addSet() } }
+            chip("Cambiar", "arrow.triangle.2.circlepath") { replacing = true }
+            Spacer(minLength: 0)
+            if siblings.count > 1 {
+                arrow("chevron.up", "Subir ejercicio", off: position == 0) { onAction(.move(-1)) }
+                arrow("chevron.down", "Bajar ejercicio", off: position >= siblings.count - 1) { onAction(.move(1)) }
+            }
+        }
+        .sheet(isPresented: $inserting) {
+            ExercisePickerView { ids in onAction(.insertAfter(ids.map { store.makeEntry(for: $0) })) }
+                .environmentObject(store)
+        }
+    }
+
+    func chip(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.brand)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(Capsule().fill(Color.brand.opacity(0.14)))
+        }
+        .buttonStyle(.borderless)
+    }
+
+    func arrow(_ icon: String, _ title: String, off: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            NumberField.flush()
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: icon)
+                .font(.subheadline.bold())
+                .foregroundColor(off ? Color(.quaternaryLabel) : .primary)
+                .frame(width: 40, height: 36)
+                .background(Capsule().fill(Color(.tertiarySystemFill)))
+        }
+        .buttonStyle(.borderless)
+        .disabled(off)
+        .accessibilityLabel(title)
+    }
+
+    /// Una serie igual, justo debajo.
+    func duplicate(_ id: UUID) {
+        NumberField.flush()
+        guard let i = entry.sets.firstIndex(where: { $0.id == id }) else { return }
+        var s = entry.sets[i]
+        s.id = UUID()
+        s.done = false
+        withAnimation { entry.sets.insert(s, at: i + 1) }
+    }
+
+    /// Copia el peso y las repeticiones de esta serie a las que quedan por hacer debajo.
+    func copyDown(from id: UUID) {
+        NumberField.flush()
+        var sets = entry.sets
+        guard let i = sets.firstIndex(where: { $0.id == id }) else { return }
+        for j in sets.indices where j > i && !sets[j].done {
+            sets[j].weight = sets[i].weight
+            sets[j].reps = sets[i].reps
+            sets[j].seconds = sets[i].seconds
+            sets[j].distance = sets[i].distance
+        }
+        entry.sets = sets
     }
 
     var others: [WorkoutExercise] { siblings.filter { $0.id != entry.id } }
@@ -296,10 +378,9 @@ struct ExerciseSection: View, Equatable {
                     .environmentObject(store)
                 }
                 .sheet(isPresented: $replacing) {
-                    ExercisePickerView(single: true) { ids in
-                        guard let id = ids.first else { return }
+                    ReplaceExerciseSheet(current: exercise, used: Set(siblings.map { $0.exerciseID })) { id in
                         NumberField.flush()
-                        onAction(.replace(id))
+                        onAction(.replace(id, rest: store.restFor(id)))
                     }
                     .environmentObject(store)
                 }
@@ -317,6 +398,7 @@ struct ExerciseSection: View, Equatable {
             Menu {
                 Button { showInfo = true } label: { Label("Ver animación", systemImage: "play.circle") }
                 Button { replacing = true } label: { Label("Cambiar de ejercicio", systemImage: "arrow.triangle.2.circlepath") }
+                Button { inserting = true } label: { Label("Añadir ejercicio debajo", systemImage: "text.insert") }
                 if !others.isEmpty {
                     Menu("Superserie con…") {
                         ForEach(others) { o in
@@ -891,5 +973,69 @@ struct ReorderExercisesSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Listo") { dismiss() } }
             }
         }
+    }
+}
+
+// MARK: - Cambiar de ejercicio
+
+/// Elegir otro ejercicio: primero los parecidos (mismo movimiento y músculo); al buscar, todos.
+struct ReplaceExerciseSheet: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) var dismiss
+    let current: Exercise?
+    let used: Set<UUID>
+    let onPick: (UUID) -> Void
+    @State var search = ""
+    @State var equipment: Equipment? = nil
+    @State var showAll = false
+
+    var items: [Exercise] {
+        let q = KnowledgeBase.normalize(search.trimmingCharacters(in: .whitespaces))
+        let list = store.data.exercises.filter { !used.contains($0.id) && (equipment == nil || $0.equipment == equipment) }
+        if !q.isEmpty {
+            return list.filter { KnowledgeBase.normalize($0.name + " " + $0.muscle.rawValue).contains(q) }.sorted(by: ExerciseSeed.popularFirst)
+        }
+        guard let c = current, !showAll else { return list.sorted(by: ExerciseSeed.popularFirst) }
+        let pattern = ExerciseSeed.pattern(for: c)
+        let same = list.filter { $0.muscle == c.muscle }.sorted(by: ExerciseSeed.popularFirst)
+        return same.filter { ExerciseSeed.pattern(for: $0) == pattern } + same.filter { ExerciseSeed.pattern(for: $0) != pattern }
+    }
+
+    var body: some View {
+        NavigationView {
+            let found = items
+            List {
+                Section {
+                    EquipmentFilterBar(equipment: $equipment)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                    if current != nil {
+                        Picker("Mostrar", selection: $showAll) {
+                            Text("Parecidos").tag(false)
+                            Text("Todos").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                }
+                Section(header: Text("\(found.count) ejercicios"),
+                        footer: Text("Toca uno para cambiarlo. Mantenlo presionado para ver su animación.")) {
+                    if found.isEmpty { Text("No hay ejercicios así.").foregroundColor(.secondary) }
+                    ForEach(found) { ex in
+                        PickableExerciseRow(exercise: ex, selected: false) {
+                            onPick(ex.id)
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar ejercicio")
+            .navigationTitle("Cambiar \(current?.name ?? "ejercicio")")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+            }
+        }
+        .navigationViewStyle(.stack)
     }
 }

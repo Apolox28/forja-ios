@@ -192,6 +192,7 @@ struct RoutineEditorView: View {
     let isNew: Bool
     @State var showPicker = false
     @State var reordering = false
+    @State var undo: UndoSnapshot? = nil
 
     init(routine: Routine, isNew: Bool) {
         _routine = State(initialValue: routine)
@@ -227,7 +228,12 @@ struct RoutineEditorView: View {
                                     isActive: false,
                                     siblings: routine.exercises,
                                     onAction: { action in
-                                        if case .reorder = action { reordering = true } else { routine.exercises.apply(action, to: entry.id) }
+                                        if case .reorder = action { reordering = true; return }
+                                        let before = routine.exercises
+                                        withAnimation {
+                                            routine.exercises.apply(action, to: entry.id)
+                                            if let text = action.undoText { undo = UndoSnapshot(text: text, exercises: before) }
+                                        }
                                     })
                         .equatable()
                 }
@@ -253,10 +259,10 @@ struct RoutineEditorView: View {
                         .disabled(routine.name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Listo") { hideKeyboard() }
+                    KeyboardButtons()
                 }
             }
+            .safeAreaInset(edge: .bottom) { UndoBar(undo: $undo) { routine.exercises = $0 } }
             .sheet(isPresented: $reordering) {
                 ReorderExercisesSheet(exercises: $routine.exercises).environmentObject(store)
             }
@@ -397,16 +403,13 @@ struct ProgramTemplatesView: View {
 struct ExercisePickerView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var dismiss
-    /// Cambiar un ejercicio por otro: al tocar uno se elige y se cierra.
-    let single: Bool
     let onPick: ([UUID]) -> Void
     @State var search = ""
     @State var equipment: Equipment? = nil
     @State var selected: [UUID] = []
     @State var showNew = false
 
-    init(single: Bool = false, onPick: @escaping ([UUID]) -> Void) {
-        self.single = single
+    init(onPick: @escaping ([UUID]) -> Void) {
         self.onPick = onPick
     }
 
@@ -414,9 +417,8 @@ struct ExercisePickerView: View {
         NavigationView {
             ExerciseBrowser(mode: .picker, selected: $selected, search: $search, equipment: $equipment, onDone: finish)
                 .searchable(text: $search, prompt: "Buscar ejercicio")
-                .navigationTitle(single ? "Cambiar ejercicio" : "Añadir ejercicios")
+                .navigationTitle("Añadir ejercicios")
                 .navigationBarTitleDisplayMode(.inline)
-                .onChange(of: selected) { ids in if single, !ids.isEmpty { finish() } }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancelar") { dismiss() }
