@@ -499,14 +499,15 @@ struct DogSceneView: UIViewRepresentable {
 
 /// La persona caminando (o corriendo / en bici) con el perrito, y el paisaje desplazándose detrás.
 struct GPSSceneView: UIViewRepresentable {
-    let exercise: Exercise
     /// ciudad, sendero, playa o montana (claves de THEMES en la página)
     let scene: String
     /// 1 caminar, 2 correr, 3 bici: velocidad del paisaje
     let speed: Int
 
     var js: String {
-        DogLook.js + "forjaTheme('\(scene)',\(speed));forjaShow('\(ExerciseSeed.animationKey(for: exercise))','\(ExerciseSeed.animationEquipment(exercise.equipment))','',1);"
+        // Al aire libre: nunca la cinta ni la bici estática.
+        let key = speed == 1 ? "walkFree" : speed == 2 ? "runOutdoor" : "roadCycling"
+        return DogLook.js + "forjaTheme('\(scene)',\(speed));forjaShow('\(key)','none','',1);"
     }
 
     func makeUIView(context: Context) -> Viewer3DContainer {

@@ -630,9 +630,10 @@
     D.mouth = addMouth(D.bones, model);
 
     var name = BEHAVIORS[behavior] ? behavior : 'sit', fn = BEHAVIORS[name], P = PERIOD[name] || 4;
+    if (opts.period) P = opts.period;
     var tab = groundTable(D, name, fn, P);
     var prop = null, base = 0, med = null;
-    if (name === 'treadmill') { prop = treadmill(); holder.add(prop); base = prop.userData.top; }
+    if (name === 'treadmill' && !opts.noProp) { prop = treadmill(); holder.add(prop); base = prop.userData.top; }
     if (name === 'proud') { prop = dumbbell(); prop.position.set(0.13, 0, 0.27); prop.rotation.y = 0.5; holder.add(prop); }
     if (name === 'celebrate') { med = medal(); spinner.add(med); }
 
@@ -683,6 +684,8 @@
 
   function attach(stage, behavior, opts) {
     opts = Object.assign({}, opts);
+    // Paseo con GPS (1 caminar, 2 correr, 3 bici): trota por el suelo al lado de la persona, sin caminadora
+    if (global.FORJA_PASEO) { behavior = 'treadmill'; opts.noProp = true; opts.period = [0, 0.95, 0.62, 0.5][global.FORJA_PASEO]; opts.face = 90; }
     if (opts.x == null || opts.z == null) {
       // huella del equipamiento en el suelo (más el tamaño del perro): el perrito nunca se coloca dentro de una máquina
       var foot = [], solid = [];
@@ -712,7 +715,10 @@
       var inFoot = function (p) { return Math.hypot(p.x, p.z) <= 0.6 || foot.some(function (b) { return p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z; }); };
       // en la caminadora acompaña al lado de la persona (no detrás) y mira hacia donde corre
       var spot = null;
-      if (behavior === 'treadmill') {
+      if (global.FORJA_PASEO) { // al lado de la persona, por el lado de la cámara
+        var side = 0.55; foot.forEach(function (b) { if (b.max.z - 0.4 < 1) side = Math.max(side, b.max.z - 0.4 + 0.3); });
+        spot = { x: 0.5, z: side };
+      } else if (behavior === 'treadmill') {
         var vis = function (p) { var v = new T.Vector3(p.x, 0.12, p.z).project(stage.camera); return Math.abs(v.x) < 0.85 && v.y > -0.85 && v.y < 0.5; };
         var clear = function (p) { return !solid.some(function (b) { return p.x > b.min.x - 0.42 && p.x < b.max.x + 0.42 && p.z > b.min.z - 0.15 && p.z < b.max.z + 0.15; }); };
         for (var dz = 0.55; dz <= 1.3 && !spot; dz += 0.05) [1, -1].forEach(function (sg) { if (!spot) { [0.05, 0.3, -0.25].forEach(function (x) { var p = { x: x, z: sg * dz }; if (!spot && vis(p) && clear(p)) spot = p; }); } });

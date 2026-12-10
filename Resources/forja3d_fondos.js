@@ -322,7 +322,7 @@
   }
   window.forjaTheme = function (k, moving) {
     if (!THEMES[k]) k = 'grafito';
-    MOVING = moving || 0;
+    MOVING = window.FORJA_PASEO = moving || 0; // FORJA_PASEO: el perrito acompaña andando
     // El suelo lo pone el mundo: el disco del motor queda transparente.
     window.FORJA3D_THEME = { floor: 'rgba(0,0,0,0)', floorEdge: 'rgba(0,0,0,0)' };
     if (k === KEY) return;
@@ -334,6 +334,8 @@
   window.forjaFondoAttach = function (st) {
     if (!MESH) return;
     st.scene.add(MESH); // al añadirlo aquí sale solo de la escena anterior
+    // En los paseos se abre el plano: cabe el perrito y se ve más paisaje.
+    if (MOVING && st.target) { st.camera.position.sub(st.target).multiplyScalar(1.22).add(st.target); st.target.y -= 0.1; }
     st.camera.near = 0.3; st.camera.far = 220; st.camera.updateProjectionMatrix();
   };
   window.forjaFondoFrame = function (ts) {

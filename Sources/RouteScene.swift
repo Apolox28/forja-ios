@@ -237,8 +237,8 @@ struct RouteSceneSection: View {
     var body: some View {
         Section(header: Text("Tu paseo"),
                 footer: Text("Escenario de \(RouteSceneSection.names[scene] ?? "ciudad"), según el lugar por donde pasaste.")) {
-            if !scene.isEmpty, let ex = workout.exercises.first.flatMap({ store.exercise($0.exerciseID) }) {
-                GPSSceneView(exercise: ex, scene: scene, speed: mode == .walk ? 1 : mode == .run ? 2 : 3)
+            if !scene.isEmpty {
+                GPSSceneView(scene: scene, speed: mode == .walk ? 1 : mode == .run ? 2 : 3)
                     .frame(height: 260)
                     .listRowInsets(EdgeInsets())
             }
