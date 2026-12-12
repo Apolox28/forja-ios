@@ -129,6 +129,9 @@ struct ProfileView: View {
                     NavigationLink(destination: KnowledgeLibraryView()) {
                         ProfileRow(icon: "books.vertical.fill", color: .purple, title: "Ciencia del entrenamiento")
                     }
+                    NavigationLink(destination: MiniGamesView()) {
+                        ProfileRow(icon: "gamecontroller.fill", color: .pink, title: "Minijuegos")
+                    }
                     NavigationLink(destination: DataSettingsView()) {
                         ProfileRow(icon: "externaldrive.fill", color: .green, title: "Datos y copias de seguridad")
                     }

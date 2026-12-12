@@ -70,6 +70,11 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             let engine = try String(contentsOf: engineURL, encoding: .utf8).replacingOccurrences(
                 of: "return { scene: scene, camera: camera, update: update,",
                 with: "return { target: tgt, scene: scene, camera: camera, update: update,")
+                // Mapa muscular: la zona elegida («_sel») se pinta en verde claro para encontrarla.
+                .replacingOccurrences(of: "var v = clamp(+intens[key] || 0, 0, 1), regs = BODYMAP_REGIONS[key];",
+                                      with: "var v = key === intens._sel ? 2 : clamp(+intens[key] || 0, 0, 1), regs = BODYMAP_REGIONS[key];")
+                .replacingOccurrences(of: "' vec3 colM = mix(diffuseColor.rgb, heat, on);',",
+                                      with: "' if (vMw.y > 1.5) heat = vec3(0.45, 0.9, 0.52);', ' vec3 colM = mix(diffuseColor.rgb, heat, on);',")
             try engine.write(to: dir.appendingPathComponent("engine.js"), atomically: true, encoding: .utf8)
             let model = "window.FORJA_MODEL='" + (try Data(contentsOf: glbURL)).base64EncodedString() + "';"
             try model.write(to: dir.appendingPathComponent("model.js"), atomically: true, encoding: .utf8)
@@ -96,6 +101,9 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     let mode: Mode
     private var ready = false
     private var pendingJS: String?
+    private var pendingDone: (() -> Void)?
+    /// Lo último que se dibujó: si se pide otra cosa, el visor se oculta hasta tenerla (sin destellos del anterior).
+    private(set) var shownJS: String?
     private var lastReload = Date.distantPast
     /// Contenedores que muestran este visor (el más reciente en pantalla se queda con él).
     let containers = NSHashTable<Viewer3DContainer>.weakObjects()
@@ -142,7 +150,8 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         ready = true
         if let js = pendingJS {
             pendingJS = nil
-            webView.evaluateJavaScript(js, completionHandler: nil)
+            let done = pendingDone; pendingDone = nil
+            webView.evaluateJavaScript(js) { [weak self] _, _ in self?.shownJS = js; done?() }
         }
     }
 
@@ -152,14 +161,17 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         webView.evaluateJavaScript("window.forjaPause && forjaPause(\(visible ? "false" : "true"));", completionHandler: nil)
     }
 
-    func run(_ js: String) {
+    func run(_ js: String, done: (() -> Void)? = nil) {
         if ready {
             // Si la página falla o perdió la gráfica, se recarga en vez de quedarse con el ejercicio anterior.
             webView.evaluateJavaScript(js + ";(window.R && R.getContext().isContextLost()) ? 'lost' : 'ok'") { [weak self] result, error in
-                if error != nil || (result as? String) == "lost" { self?.reload() }
+                if error != nil || (result as? String) == "lost" { self?.pendingDone = done; self?.reload(force: true); return }
+                self?.shownJS = js
+                done?()
             }
         } else {
             pendingJS = js
+            pendingDone = done
         }
     }
 
@@ -420,7 +432,18 @@ final class Viewer3DContainer: UIView {
             addSubview(web)
         }
         host.setVisible(true)
-        if let js = lastJS { host.run(js) }
+        guard let js = lastJS else { return }
+        // Oculto hasta que esté dibujado lo pedido: antes asomaba un instante el press de banca o el ejercicio anterior.
+        if host.shownJS != js {
+            web.alpha = 0
+            // Por si la página tarda demasiado en cargar: mejor verla que dejar el hueco vacío.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak web] in if web?.alpha == 0 { web?.alpha = 1 } }
+        }
+        host.run(js) { [weak web] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                UIView.animate(withDuration: 0.15) { web?.alpha = 1 }
+            }
+        }
     }
 
     func show(_ js: String) {
@@ -527,9 +550,15 @@ struct GPSSceneView: UIViewRepresentable {
 struct MuscleMapView: UIViewRepresentable {
     let intensities: [String: Double]
     var view: String = "both"
+    /// Músculo a resaltar en verde (clave de mapKey).
+    var selected: String? = nil
 
     var json: String {
-        let pairs = intensities.sorted { $0.key < $1.key }.map { "\"\($0.key)\":\(String(format: "%.3f", $0.value))" }
+        var pairs = intensities.sorted { $0.key < $1.key }.map { "\"\($0.key)\":\(String(format: "%.3f", $0.value))" }
+        if let s = selected {
+            if intensities[s] == nil { pairs.append("\"\(s)\":0.001") }
+            pairs.append("\"_sel\":\"\(s)\"")
+        }
         return "{" + pairs.joined(separator: ",") + "}"
     }
 

@@ -45,7 +45,8 @@ struct KnowledgeArticle: Identifiable {
 }
 
 enum KnowledgeBase {
-    static let articles: [KnowledgeArticle] = [
+    static let articles: [KnowledgeArticle] = core + extra
+    static let core: [KnowledgeArticle] = [
         // MARK: Fuerza e hipertrofia
         KnowledgeArticle(
             title: "¿Cuántas repeticiones hago?",

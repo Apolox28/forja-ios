@@ -348,30 +348,32 @@ extension Store {
             lines.append("Peso corporal: \(Fmt.num(m.weight)) \(unit).")
         }
 
+        lines.append(CoachPrefs.contextLines)
         let names = data.exercises.map { $0.name }.sorted().joined(separator: "; ")
         lines.append("Biblioteca de ejercicios disponible (usa estos nombres exactos en las rutinas): \(names)")
         return lines.joined(separator: "\n")
     }
 
-    func saveCoachRoutine(_ p: CoachRoutineProposal) -> Int {
+    /// Arma la rutina propuesta (sin guardarla): se abre para verla y se guarda solo si convence.
+    func makeCoachRoutine(_ p: CoachRoutineProposal) -> Routine {
         var routine = Routine(name: p.name)
         routine.folder = "Coach"
-        var added = 0
+        let avoid = CoachPrefs.avoidList
         for item in p.items {
             let lower = item.name.lowercased()
             let match = data.exercises.first { $0.name.lowercased() == lower }
                 ?? data.exercises.first { $0.name.lowercased().contains(lower) || lower.contains($0.name.lowercased()) }
             guard let ex = match else { continue }
+            // Lo que el usuario dijo que no quiere no entra nunca, aunque la IA lo proponga.
+            if avoid.contains(where: { ex.name.lowercased().contains($0) }) { continue }
             let sets = (0..<item.sets).map { _ -> WorkoutSet in
                 var s = WorkoutSet()
                 if ex.kind == .duration { s.seconds = max(item.reps, 30) } else { s.reps = item.reps }
                 return s
             }
             routine.exercises.append(WorkoutExercise(exerciseID: ex.id, sets: sets, restSeconds: item.rest > 0 ? item.rest : restFor(ex.id)))
-            added += 1
         }
-        if added > 0 { data.routines.append(routine) }
-        return added
+        return routine
     }
 }
 
@@ -389,6 +391,8 @@ struct CoachView: View {
     @State var videoFrames: [String] = []
     @State var videoThumb: UIImage? = nil
     @State var processingVideo = false
+    @State var previewRoutine: Routine? = nil
+    @State var routineRequest: String? = nil
 
     let suggestions = [
         "¿Cómo mejoro mi press de banca?",
@@ -418,10 +422,9 @@ struct CoachView: View {
                                         sheet = .article(a)
                                     }
                                 }) { p in
-                                    let n = store.saveCoachRoutine(p)
-                                    savedMessage = n > 0
-                                        ? "Rutina «\(p.name)» guardada con \(n) ejercicios en Entrenar → carpeta Coach."
-                                        : "No encontré esos ejercicios en tu biblioteca."
+                                    let r = store.makeCoachRoutine(p)
+                                    if r.exercises.isEmpty { savedMessage = "No encontré esos ejercicios en tu biblioteca." }
+                                    else { previewRoutine = r }
                                 }
                                 .id(m.id)
                             }
@@ -535,6 +538,13 @@ struct CoachView: View {
             } message: {
                 Text("Grábate de lado, con todo el cuerpo y la barra o mancuernas visibles. El Coach analizará varios fotogramas (necesita internet).")
             }
+            .background(Color.clear.sheet(item: $previewRoutine) { r in
+                RoutineEditorView(routine: r, isNew: true).environmentObject(store)
+            })
+            .background(Color.clear.sheet(item: Binding(get: { routineRequest.map { RoutineRequestDraft(notes: $0) } },
+                                                        set: { routineRequest = $0?.notes })) { d in
+                RoutineRequestSheet(notes: d.notes) { prompt in routineRequest = nil; ask(prompt, fromForm: true) }
+            })
             .sheet(item: $sheet) { s in
                 switch s {
                 case .exercise(let ex):
@@ -704,8 +714,14 @@ struct CoachView: View {
         return !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    func ask(_ text: String) {
+    func ask(_ text: String, fromForm: Bool = false) {
         var q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Antes de armar una rutina se pregunta el objetivo, los días y lo que no quiere hacer.
+        if !fromForm, videoFrames.isEmpty, CoachPrefs.asksForRoutine(q) {
+            input = ""; hideKeyboard()
+            routineRequest = q
+            return
+        }
         let frames = videoFrames
         if !frames.isEmpty && q.isEmpty {
             q = "Revisa mi técnica en este vídeo. ¿Está bien hecho? Dime qué corregir."
@@ -823,8 +839,8 @@ struct CoachBubble: View {
                         HStack(spacing: 10) {
                             Image(systemName: "plus.rectangle.on.folder.fill")
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("Guardar rutina «\(p.name)»").font(.subheadline.bold())
-                                Text("\(p.items.count) ejercicios").font(.caption)
+                                Text("Ver rutina «\(p.name)»").font(.subheadline.bold())
+                                Text("\(p.items.count) ejercicios · ábrela y guárdala si te convence").font(.caption)
                             }
                             Spacer()
                         }

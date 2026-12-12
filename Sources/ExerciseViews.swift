@@ -91,11 +91,14 @@ struct ExerciseDetailView: View {
         }
     }
 
-    /// Mejor peso conseguido para cada número de repeticiones (1–12).
-    var repRecords: [(Int, Double)] {
-        (1...12).compactMap { r in
+    /// Para los rangos típicos: lo mejor hecho con al menos esas reps y lo que da tu 1RM (Epley al revés, redondeado a 2,5).
+    var repRecords: [(reps: Int, best: Double, estimate: Double)] {
+        let orm = allSets.map { $0.estimated1RM }.max() ?? 0
+        guard orm > 0 else { return [] }
+        return [1, 3, 5, 8, 10, 12, 15].map { r in
             let best = allSets.filter { $0.reps >= r }.map { $0.weight }.max() ?? 0
-            return best > 0 ? (r, best) : nil
+            let est = r == 1 ? orm : orm / (1 + Double(r) / 30)
+            return (r, best, (est / 2.5).rounded(.down) * 2.5)
         }
     }
 
@@ -129,17 +132,46 @@ struct ExerciseDetailView: View {
                             ForEach(ChartMetric.allCases) { m in Text(m.rawValue).tag(m) }
                         }
                         .pickerStyle(.segmented)
-                        LineChart(values: history.reversed().suffix(25).map { value($0.entry) })
+                        let pts = history.reversed().suffix(25).map { (date: $0.workout.start, value: value($0.entry)) }
+                        let unit = metric == .reps ? "reps" : store.unit
+                        ProgressSummary(points: pts, unit: unit)
+                        NumberedLineChart(points: pts, unit: unit)
+                        ForEach(Array(pts.suffix(8).enumerated().reversed()), id: \.offset) { k, p in
+                            let all = Array(pts.suffix(8)), prev = k > 0 ? all[k - 1].value : nil
+                            HStack {
+                                Text(Fmt.shortDate(p.date)).font(.subheadline).foregroundColor(.secondary)
+                                Spacer()
+                                Text("\(Fmt.num((p.value * 10).rounded() / 10)) \(unit)").font(.subheadline.bold().monospacedDigit())
+                                if let prev = prev {
+                                    let d = p.value - prev
+                                    Text(abs(d) < 0.05 ? "=" : (d > 0 ? "▲ +" : "▼ ") + Fmt.num((d * 10).rounded() / 10))
+                                        .font(.caption.bold().monospacedDigit())
+                                        .foregroundColor(abs(d) < 0.05 ? .secondary : (d > 0 ? .green : .orange))
+                                        .frame(width: 64, alignment: .trailing)
+                                } else {
+                                    Text("").frame(width: 64)
+                                }
+                            }
+                        }
                     }
                 }
 
                 if ex.kind == .weightReps && !repRecords.isEmpty {
-                    Section(header: Text("Mejor peso por repeticiones")) {
-                        ForEach(repRecords.indices, id: \.self) { i in
+                    Section(header: Text("Qué peso usar según las reps"),
+                            footer: Text("«Tu mejor»: el máximo que has hecho con al menos esas reps. «Hoy podrías»: estimado con tu 1RM, útil para elegir el peso de cada serie.")) {
+                        HStack {
+                            Text("Reps").frame(width: 50, alignment: .leading)
+                            Spacer()
+                            Text("Tu mejor").frame(width: 90, alignment: .trailing)
+                            Text("Hoy podrías").frame(width: 100, alignment: .trailing)
+                        }
+                        .font(.caption.bold()).foregroundColor(.secondary)
+                        ForEach(repRecords, id: \.reps) { r in
                             HStack {
-                                Text("\(repRecords[i].0) reps")
+                                Text("\(r.reps)").font(.subheadline.bold()).frame(width: 50, alignment: .leading)
                                 Spacer()
-                                Text("\(Fmt.num(repRecords[i].1)) \(store.unit)").bold()
+                                Text(r.best > 0 ? "\(Fmt.num(r.best)) \(store.unit)" : "—").font(.subheadline.monospacedDigit()).frame(width: 90, alignment: .trailing)
+                                Text("\(Fmt.num(r.estimate)) \(store.unit)").font(.subheadline.bold().monospacedDigit()).foregroundColor(.brand).frame(width: 100, alignment: .trailing)
                             }
                         }
                     }
@@ -262,5 +294,84 @@ struct EditExerciseView: View {
                 }
             }
         }
+    }
+}
+
+/// Primera vez, ahora, mejor marca y cuánto has cambiado, en números.
+struct ProgressSummary: View {
+    let points: [(date: Date, value: Double)]
+    let unit: String
+
+    var body: some View {
+        let first = points.first?.value ?? 0, last = points.last?.value ?? 0
+        let best = points.map(\.value).max() ?? 0
+        let pct = first > 0 ? (last - first) / first * 100 : 0
+        HStack {
+            StatTile(title: "Al empezar", value: "\(Fmt.num((first * 10).rounded() / 10)) \(unit)")
+            StatTile(title: "Ahora", value: "\(Fmt.num((last * 10).rounded() / 10)) \(unit)")
+            StatTile(title: "Mejor", value: "\(Fmt.num((best * 10).rounded() / 10)) \(unit)")
+        }
+        Text(abs(pct) < 0.5 ? "Te mantienes igual que al principio."
+             : (pct > 0 ? "Has subido un \(Int(pct.rounded())) % desde el \(Fmt.shortDate(points[0].date)) 💪"
+                : "Has bajado un \(Int((-pct).rounded())) % desde el \(Fmt.shortDate(points[0].date))."))
+            .font(.subheadline.bold())
+            .foregroundColor(pct > 0.5 ? .green : (pct < -0.5 ? .orange : .secondary))
+    }
+}
+
+/// Línea con su escala (mín. y máx.), el valor de cada punto y las fechas de los extremos.
+struct NumberedLineChart: View {
+    let points: [(date: Date, value: Double)]
+    let unit: String
+
+    var body: some View {
+        let vals = points.map(\.value)
+        let lo = vals.min() ?? 0, hi = vals.max() ?? 1
+        VStack(spacing: 4) {
+            HStack(alignment: .top, spacing: 6) {
+                VStack {
+                    Text(Fmt.num((hi * 10).rounded() / 10)).font(.caption2.monospacedDigit())
+                    Spacer()
+                    Text(Fmt.num((lo * 10).rounded() / 10)).font(.caption2.monospacedDigit())
+                }
+                .foregroundColor(.secondary)
+                .frame(height: 170)
+                GeometryReader { g in
+                    let pt = { (i: Int) -> CGPoint in
+                        let x = vals.count <= 1 ? g.size.width / 2 : g.size.width * CGFloat(i) / CGFloat(vals.count - 1)
+                        let n = hi == lo ? 0.5 : (vals[i] - lo) / (hi - lo)
+                        return CGPoint(x: x, y: g.size.height - CGFloat(n) * (g.size.height - 30) - 8)
+                    }
+                    ZStack {
+                        ForEach(0..<3) { k in
+                            Path { p in let y = g.size.height * CGFloat(k) / 2; p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: g.size.width, y: y)) }
+                                .stroke(Color.secondary.opacity(0.15), style: StrokeStyle(lineWidth: 1, dash: [3]))
+                        }
+                        Path { p in for i in vals.indices { i == 0 ? p.move(to: pt(i)) : p.addLine(to: pt(i)) } }
+                            .stroke(Color.brand, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                        ForEach(vals.indices, id: \.self) { i in
+                            Circle().fill(vals[i] == hi ? Color.yellow : Color.brand).frame(width: 7, height: 7).position(pt(i))
+                            // Número en cada punto si caben; si no, solo en primero, último y mejor.
+                            if vals.count <= 8 || i == 0 || i == vals.count - 1 || vals[i] == hi {
+                                Text(Fmt.num((vals[i] * 10).rounded() / 10))
+                                    .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                    .position(x: min(max(pt(i).x, 14), g.size.width - 14), y: pt(i).y - 13)
+                            }
+                        }
+                    }
+                }
+                .frame(height: 170)
+            }
+            HStack {
+                Text(points.first.map { Fmt.shortDate($0.date) } ?? "")
+                Spacer()
+                Text("\(unit) por sesión").foregroundColor(.secondary)
+                Spacer()
+                Text(points.last.map { Fmt.shortDate($0.date) } ?? "")
+            }
+            .font(.caption2)
+            .foregroundColor(.secondary)
+        }
+        .padding(.vertical, 6)
     }
 }

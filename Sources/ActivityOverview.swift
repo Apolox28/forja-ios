@@ -8,8 +8,8 @@ struct ActivityOverviewView: View {
     @State var day = Calendar.current.startOfDay(for: Date())
 
     let weeks = 12
-    let heatWeeks = 16
-    let dayLetters = ["L", "M", "M", "J", "V", "S", "D"]
+    @State var monthOffset = 0
+    let dayLetters = ["L", "M", "X", "J", "V", "S", "D"]
 
     var body: some View {
         let cal = store.calendar
@@ -83,33 +83,71 @@ struct ActivityOverviewView: View {
         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
-    /// Columnas = semanas (la última es la actual), filas = lunes..domingo.
+    /// Calendario de mes normal: los días entrenados van en un círculo de color con su número.
     func heatmap(byDay: [Date: [Workout]]) -> some View {
         let cal = store.calendar
-        let first = cal.date(byAdding: .weekOfYear, value: -(heatWeeks - 1), to: store.weekStart(Date())) ?? Date()
         let today = cal.startOfDay(for: Date())
-        let maxCount = max(byDay.values.map(\.count).max() ?? 1, 1)
-        return HStack(alignment: .top, spacing: 4) {
-            VStack(spacing: 4) {
-                ForEach(0..<7) { r in
-                    Text(dayLetters[r]).font(.system(size: 9)).foregroundColor(.secondary).frame(height: 16)
+        let month = cal.date(byAdding: .month, value: monthOffset, to: cal.date(from: cal.dateComponents([.year, .month], from: today)) ?? today) ?? today
+        let days = cal.range(of: .day, in: .month, for: month)?.count ?? 30
+        let lead = (cal.component(.weekday, from: month) + 5) % 7 // lunes = 0
+        let trained = (0..<days).filter { byDay[cal.date(byAdding: .day, value: $0, to: month) ?? month] != nil }.count
+        let fmt = DateFormatter(); fmt.locale = Locale(identifier: "es"); fmt.dateFormat = "LLLL yyyy"
+        let title = fmt.string(from: month)
+        return VStack(spacing: 10) {
+            HStack {
+                Button { monthOffset -= 1 } label: { Image(systemName: "chevron.left").padding(8) }
+                Spacer()
+                VStack(spacing: 2) {
+                    Text(title.capitalized).font(.headline)
+                    Text(trained == 0 ? "Sin entrenos" : "\(trained) \(trained == 1 ? "día entrenado" : "días entrenados")")
+                        .font(.caption).foregroundColor(.secondary)
                 }
+                Spacer()
+                Button { monthOffset += 1 } label: { Image(systemName: "chevron.right").padding(8) }
+                    .disabled(monthOffset >= 0)
             }
-            ForEach(0..<heatWeeks, id: \.self) { c in
-                VStack(spacing: 4) {
-                    ForEach(0..<7) { r in
-                        let d = cal.date(byAdding: .day, value: c * 7 + r, to: first) ?? first
+            .buttonStyle(.borderless)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 6) {
+                ForEach(0..<7, id: \.self) { i in
+                    Text(dayLetters[i]).font(.caption2.bold()).foregroundColor(.secondary)
+                }
+                ForEach(0..<(lead + days), id: \.self) { i in
+                    if i < lead {
+                        Color.clear.frame(height: 34)
+                    } else {
+                        let d = cal.date(byAdding: .day, value: i - lead, to: month) ?? month
                         let n = byDay[d]?.count ?? 0
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(n == 0 ? Color(.tertiarySystemFill) : Color.brand.opacity(0.45 + 0.55 * Double(n) / Double(maxCount)))
-                            .frame(height: 16)
-                            .overlay(RoundedRectangle(cornerRadius: 3).stroke(d == day ? Color.primary : .clear, lineWidth: 1.5))
-                            .opacity(d > today ? 0.3 : 1)
-                            .onTapGesture { if d <= today { day = d } }
+                        ZStack {
+                            Circle().fill(n > 0 ? Color.brand : Color.clear)
+                            if d == today { Circle().stroke(Color.brand, lineWidth: 2) }
+                            if d == day { Circle().stroke(Color.primary, lineWidth: 2).padding(-3) }
+                            Text("\(i - lead + 1)")
+                                .font(.subheadline.weight(n > 0 ? .bold : .regular))
+                                .foregroundColor(n > 0 ? .white : (d > today ? Color(.tertiaryLabel) : .primary))
+                            if n > 1 {
+                                Text("\(n)").font(.system(size: 9).bold()).foregroundColor(.brand)
+                                    .padding(3).background(Circle().fill(Color(.systemBackground)))
+                                    .offset(x: 13, y: -13)
+                            }
+                        }
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
+                        .onTapGesture { if d <= today { day = d } }
                     }
                 }
-                .frame(maxWidth: .infinity)
             }
+            HStack(spacing: 14) {
+                legendDot(fill: true, "Entrenaste")
+                legendDot(fill: false, "Hoy")
+                Text("2 = dos entrenos ese día").font(.caption2).foregroundColor(.secondary)
+            }
+        }
+    }
+
+    func legendDot(fill: Bool, _ text: String) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(fill ? Color.brand : .clear).overlay(Circle().stroke(Color.brand, lineWidth: fill ? 0 : 2)).frame(width: 12, height: 12)
+            Text(text).font(.caption2).foregroundColor(.secondary)
         }
     }
 

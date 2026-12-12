@@ -87,6 +87,7 @@ extension Store {
 struct MuscleMapCard: View {
     @EnvironmentObject var store: Store
     let workouts: [Workout]
+    @State var selected: MuscleGroup? = nil
 
     var stats: [MuscleStat] { store.muscleSets(in: workouts) }
     var intensities: [String: Double] { store.muscleIntensities(for: workouts) }
@@ -96,17 +97,34 @@ struct MuscleMapCard: View {
             if intensities.isEmpty {
                 Text("Aún no hay series para pintar.").foregroundColor(.secondary)
             } else {
-                MuscleMapView(intensities: intensities)
+                MuscleMapView(intensities: intensities, selected: selected?.mapKey)
                     .aspectRatio(1.5, contentMode: .fit)
                     .frame(maxWidth: .infinity)
+                // Mismos colores que la figura: de naranja claro (poco) a rojo oscuro (mucho).
                 HStack(spacing: 6) {
-                    Text("Menos").font(.caption2).foregroundColor(.secondary)
-                    LinearGradient(colors: [Color.brand.opacity(0.15), Color.brand], startPoint: .leading, endPoint: .trailing)
+                    Text("Poco").font(.caption2).foregroundColor(.secondary)
+                    LinearGradient(colors: [Color(red: 0.98, green: 0.72, blue: 0.42), Color(red: 0.72, green: 0.05, blue: 0.06)],
+                                   startPoint: .leading, endPoint: .trailing)
                         .frame(height: 6)
                         .clipShape(Capsule())
-                    Text("Más").font(.caption2).foregroundColor(.secondary)
+                    Text("Mucho").font(.caption2).foregroundColor(.secondary)
                 }
-                FlowChips(items: stats.prefix(8).map { "\($0.muscle.rawValue) · \($0.sets)" })
+                Text(selected == nil ? "Toca un músculo para verlo en verde en la figura." : "En verde: \(selected!.rawValue). Tócalo otra vez para quitarlo.")
+                    .font(.caption2).foregroundColor(.secondary)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 6)], alignment: .leading, spacing: 6) {
+                    ForEach(stats.prefix(10)) { s in
+                        let on = selected == s.muscle
+                        Button { selected = on ? nil : s.muscle } label: {
+                            Text("\(s.muscle.rawValue) · \(s.sets)")
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(Capsule().fill(on ? Color.green.opacity(0.8) : Color.brand.opacity(0.14)))
+                                .foregroundColor(on ? .white : .brand)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
             }
         }
         .padding(.vertical, 6)
@@ -129,5 +147,56 @@ struct FlowChips: View {
                     .lineLimit(1)
             }
         }
+    }
+}
+
+/// Lo que hiciste de un músculo en unos entrenamientos: cada ejercicio con sus series.
+struct MuscleWorkDetail: View {
+    @EnvironmentObject var store: Store
+    let muscle: MuscleGroup
+    let workouts: [Workout]
+    var title = ""
+
+    var body: some View {
+        let rows = workouts.sorted { $0.start > $1.start }.flatMap { w in
+            w.exercises.compactMap { e -> (w: Workout, e: WorkoutExercise, ex: Exercise)? in
+                guard let ex = store.exercise(e.exerciseID), ex.muscle == muscle else { return nil }
+                return (w, e, ex)
+            }
+        }
+        let sets = rows.reduce(0) { $0 + $1.e.sets.filter { $0.type != .warmup }.count }
+        List {
+            Section {
+                HStack {
+                    StatTile(title: "Series", value: "\(sets)")
+                    StatTile(title: "Ejercicios", value: "\(Set(rows.map { $0.ex.id }).count)")
+                    StatTile(title: "Volumen", value: "\(Fmt.int(rows.reduce(0) { $0 + $1.e.sets.reduce(0) { $0 + $1.volume } })) \(store.unit)")
+                }
+                Text(sets < 10 ? "Menos de 10 series a la semana: para crecer, apunta a 10–20 por músculo."
+                     : sets <= 20 ? "Entre 10 y 20 series: buen rango para ganar músculo." : "Más de 20 series: vigila la recuperación.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Section(header: Text("Ejercicios")) {
+                if rows.isEmpty { Text("Nada de \(muscle.rawValue) en este periodo.").foregroundColor(.secondary) }
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                    NavigationLink(destination: ExerciseDetailView(exerciseID: r.ex.id)) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(r.ex.name).font(.subheadline.bold())
+                                Spacer()
+                                Text(Fmt.shortDate(r.w.start)).font(.caption).foregroundColor(.secondary)
+                            }
+                            Text(r.e.sets.filter { $0.type != .warmup }.map { s in
+                                s.weight > 0 ? "\(Fmt.num(s.weight))×\(s.reps)" : (s.reps > 0 ? "\(s.reps) reps" : Fmt.clock(TimeInterval(s.seconds)))
+                            }.joined(separator: " · "))
+                            .font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("\(muscle.rawValue)\(title.isEmpty ? "" : " · " + title)")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

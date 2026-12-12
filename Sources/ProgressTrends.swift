@@ -297,7 +297,11 @@ struct ProgressTabView: View {
             if stats.isEmpty {
                 Text("Aún no has entrenado esta semana.").foregroundColor(.secondary)
             }
-            ForEach(stats) { s in muscleRow(s, maxSets: stats.first?.sets ?? 1) }
+            ForEach(stats) { s in
+                NavigationLink(destination: MuscleWorkDetail(muscle: s.muscle, workouts: thisWeek, title: "Esta semana")) {
+                    muscleRow(s, maxSets: stats.first?.sets ?? 1)
+                }
+            }
         }
 
         Section(header: Text("Entrenamientos de esta semana")) {

@@ -150,10 +150,17 @@ struct RoutineRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(routine.name).font(.headline)
-                Spacer()
+                // Tocar la rutina la abre para verla y editarla.
+                Button(action: onEdit) {
+                    HStack {
+                        Text(routine.name).font(.headline).foregroundColor(.primary)
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundColor(.secondary)
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
                 Menu {
-                    Button { onEdit() } label: { Label("Editar", systemImage: "pencil") }
                     Button {
                         var copy = routine
                         copy.id = UUID()
@@ -172,6 +179,9 @@ struct RoutineRow: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onEdit)
             Button(action: onStart) {
                 Text("Empezar rutina")
                     .font(.subheadline.bold())
