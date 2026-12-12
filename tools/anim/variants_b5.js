@@ -100,11 +100,11 @@
     function lh(x, y, z, st, dir) { return { ik: [x, y, z], hand: 'flat', flatDir: dir || [-0.8, 0, 0.6], pole: [0, -1, 0.3], straight: st ? 1 : 0, palm: 'neu' }; }
     function tg(hip, tor, tw, lL, lR, aL, head) { return { hip: hip, torso: tor, twist: tw, head: head || 0, legsL: lL, legsR: lR, armsL: aL, armsR: KB }; }
     var RB = { ik: [0.42, ANK, 0.14], fw: 0.14, foot: 0 };
-    var P1 = tg([0, 0.145], -90, 0, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -88 }, RB, Object.assign(lh(-0.28, 0.075, 0.46, 1, [0.5, 0, 1]), { pole: [-0.4, -0.15, 1] })); // mismo polo que P2: al doblar el codo no baja al suelo
-    var P2 = tg([0, 0.145], -58, 22, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -88 }, RB, Object.assign(lh(-0.24, 0.075, 0.42, 0, [0.4, 0, 1]), { pole: [-0.4, -0.15, 1] }), 8);
-    var P3 = tg([0, 0.145], -32, 28, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -88 }, RB, lh(-0.32, 0.075, 0.4, 1, [-0.2, 0, 1]), 8);
-    var P4 = tg([0.08, 0.45], -72, 26, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -70 }, RB, lh(-0.36, 0.075, 0.4, 1), 10);
-    var P4b = tg([0.0, 0.43], -70, 22, { ik: [0.0, 0.13, 0.11], fw: 0.14, foot: 20, pole: [0.9, 0.3, 0.6] }, RB, lh(-0.4, 0.075, 0.4, 1), 10);
+    var P1 = tg([0, 0.145], -90, 0, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -88 }, RB, Object.assign(lh(-0.28, 0.095, 0.46, 1, [0.5, 0, 1]), { pole: [-0.4, -0.15, 1] })); // mismo polo que P2: al doblar el codo no baja al suelo
+    var P2 = tg([0, 0.145], -58, 22, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -88 }, RB, Object.assign(lh(-0.24, 0.095, 0.42, 0, [0.4, 0, 1]), { pole: [-0.4, -0.15, 1] }), 8);
+    var P3 = tg([0, 0.145], -32, 28, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -88 }, RB, lh(-0.32, 0.095, 0.4, 1, [-0.2, 0, 1]), 8);
+    var P4 = tg([0.08, 0.45], -72, 26, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -70 }, RB, lh(-0.36, 0.095, 0.4, 1), 10);
+    var P4b = tg([0.0, 0.43], -70, 22, { ik: [0.0, 0.13, 0.11], fw: 0.14, foot: 20, pole: [0.9, 0.3, 0.6] }, RB, lh(-0.4, 0.095, 0.4, 1), 10);
     var P6 = tg([-0.1, 0.55], 0, 0, { ik: [-0.52, 0.11, 0.13], fw: 0.14, foot: 90, pole: [0.2, -1, 0] }, RB, lh(-0.1, 0.6, 0.28, 0, [0, -1, 0.1]));
     var P6b = tg([0.14, 0.84], 6, 0, { ik: [-0.38, ANK + 0.04, 0.13], fw: 0.14, foot: 45, pole: [0.2, -1, 0] }, RB, lh(0.15, 0.74, 0.25, 0, [0, -1, 0.1]));
     var P7 = tg([0.4, 0.97], 0, 0, { ik: [0.42, ANK, 0.13], fw: 0.14, foot: 0 }, { ik: [0.42, ANK, 0.13], fw: 0.14, foot: 0 }, lh(0.42, 0.87, 0.24, 0, [0, -1, 0.1]));

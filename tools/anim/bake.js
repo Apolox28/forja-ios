@@ -134,7 +134,7 @@ load(() => {
               // elevaciones frontales: las mancuernas cuelgan delante de los muslos y se apartan hacia delante
               if ((key === 'frontRaise' || key === 'lateral') && items.length === 2) dir.copy(j.fwd).setY(0);
               dir.normalize();
-              const add = dir.multiplyScalar((best + 0.004) * 1000);
+              const add = dir.multiplyScalar((best + 0.012) * 1000); // margen: entre dos muestras la pesa no debe rozar
               who[hi].forEach(k => { const o = k === 'L' ? 0 : 3; H[pi][o] += add.x; H[pi][o + 1] += add.y; H[pi][o + 2] += add.z; });
               moved++;
             }
@@ -155,7 +155,7 @@ load(() => {
     const fixedBar = (d.scene || []).indexOf('pullFrame') >= 0;
     const doBar = key !== 'skullCrusher' && (!d.keys || d.bakeBar) && !armsBar && (fixedBar || handleLoad || (eq === 'barbell' && ['bar', 'handsFront', 'hands'].indexOf(d.load) >= 0));
     if (doBar) {
-      const clrOf = pn => /Head|Neck/.test(pn) ? 0.042 : (/Spine|Hips|Shoulder|UpLeg|Leg$/.test(pn) ? 0.017 : 0);
+      const clrOf = pn => /Head|Neck/.test(pn) ? 0.052 : (/Spine|Hips|Shoulder|UpLeg|Leg$/.test(pn) ? 0.026 : 0);
       const clr = dom.map(clrOf);
       const Hb = phases.map(() => [0, 0, 0, 0, 0, 0]), Bb = phases.map(() => [0, 0]);
       const base = H ? H.map(r => r.slice()) : phases.map(() => [0, 0, 0, 0, 0, 0]);

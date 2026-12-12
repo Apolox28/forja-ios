@@ -59,8 +59,9 @@
       function cl(hipY, tor, l, r, fl, fr) { return { hip: [-0.13, hipY], torso: tor, head: -14, armsL: { ik: [l[0], l[1], -l[2]], palm: [1, 0, 0], pole: [-0.5, -1, -0.3] }, armsR: { ik: [r[0], r[1], r[2]], palm: [1, 0, 0], pole: [-0.5, -1, 0.3] }, legsL: { ik: [fl[0], fl[1], -fl[2]], fw: 0.15, foot: 0, pole: [0.5, 0, -1] }, legsR: { ik: [fr[0], fr[1], fr[2]], fw: 0.15, foot: 0, pole: [0.5, 0, 1] } }; }
       var A = cl(1.1, -4, [0.14, 1.93, -0.25], [0.17, 1.74, 0.25], [0.03, 0.52, -0.2], [0.03, 0.37, 0.2]);
       var B = cl(1.24, -4, [0.14, 1.93, -0.25], [0.14, 2.06, 0.22], [0.03, 0.52, -0.2], [0.03, 0.77, 0.15]);
+      var M = cl(1.17, -4, [0.14, 1.93, -0.25], [0.08, 1.9, 0.24], [0.03, 0.52, -0.2], [-0.08, 0.76, 0.12]); // el pie sale hacia atrás para pasar por encima de la presa
       variant('climbing', 'pullup', { scene: [], boxes: bx, p: ['lats', 'forearms'], s: ['biceps', 'quads', 'calves', 'deltsR'], A: null, B: null, period: 3600, cam: { az: 35, el: 8, y: 1.3 },
-        keys: [[0, A], [0.4, B], [0.6, B], [1, A]] });
+        keys: [[0, A], [0.2, M], [0.4, B], [0.6, B], [0.8, M], [1, A]] });
     })();
     // ---- Remos ----
     var CS = P.chestSupportedRow;
