@@ -27,6 +27,7 @@ enum CoachSheet: Identifiable {
     case article(KnowledgeArticle)
     case library
     case camera(UIImagePickerController.SourceType)
+    case photo(UIImagePickerController.SourceType)
 
     var id: String {
         switch self {
@@ -34,6 +35,7 @@ enum CoachSheet: Identifiable {
         case .article(let a): return "art-" + a.title
         case .library: return "library"
         case .camera(let s): return "camera-\(s.rawValue)"
+        case .photo(let s): return "photo-\(s.rawValue)"
         }
     }
 }
@@ -394,6 +396,7 @@ struct CoachView: View {
     @State var showVideoOptions = false
     @State var videoFrames: [String] = []
     @State var videoThumb: UIImage? = nil
+    @State var isPhoto = false
     @State var processingVideo = false
     @State var previewRoutine: Routine? = nil
     @State var routineRequest: String? = nil
@@ -533,14 +536,18 @@ struct CoachView: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Cerrar") { showHistory = false } } }
                 }
             }
-            .confirmationDialog("Revisar tu técnica", isPresented: $showVideoOptions, titleVisibility: .visible) {
+            .confirmationDialog("Foto o vídeo para el Coach", isPresented: $showVideoOptions, titleVisibility: .visible) {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button("Grabar vídeo (máx. 20 s)") { sheet = .camera(.camera) }
                 }
                 Button("Elegir vídeo de la galería") { sheet = .camera(.photoLibrary) }
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button("Sacar foto") { sheet = .photo(.camera) }
+                }
+                Button("Elegir foto de la galería") { sheet = .photo(.photoLibrary) }
                 Button("Cancelar", role: .cancel) {}
             } message: {
-                Text("Grábate de lado, con todo el cuerpo y la barra o mancuernas visibles. El Coach analizará varios fotogramas (necesita internet).")
+                Text("Grábate de lado, con todo el cuerpo y la barra o mancuernas visibles. El Coach analizará varios fotogramas, o una foto (comida, postura, máquina, físico…). Necesita internet.")
             }
             .background(Color.clear.sheet(item: $previewRoutine) { r in
                 RoutineEditorView(routine: r, isNew: true).environmentObject(store)
@@ -576,6 +583,12 @@ struct CoachView: View {
                         sheet = nil
                         processVideo(url)
                     }
+                    .ignoresSafeArea()
+                case .photo(let source):
+                    VideoPicker(source: source, onPick: { _ in sheet = nil }, onPhoto: { img in
+                        sheet = nil
+                        attachPhoto(img)
+                    })
                     .ignoresSafeArea()
                 }
             }
@@ -659,8 +672,8 @@ struct CoachView: View {
                         ProgressView().frame(width: 44, height: 44)
                     }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(processingVideo ? "Preparando vídeo…" : "Vídeo adjunto").font(.subheadline.bold())
-                        Text(processingVideo ? "Extrayendo fotogramas" : "\(videoFrames.count) fotogramas para el Coach")
+                        Text(processingVideo ? "Preparando vídeo…" : isPhoto ? "Foto adjunta" : "Vídeo adjunto").font(.subheadline.bold())
+                        Text(processingVideo ? "Extrayendo fotogramas" : isPhoto ? "El Coach la verá" : "\(videoFrames.count) fotogramas para el Coach")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -682,7 +695,7 @@ struct CoachView: View {
                     hideKeyboard()
                     showVideoOptions = true
                 } label: {
-                    Image(systemName: "video.fill")
+                    Image(systemName: "camera.fill")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.brand)
                         .frame(width: 40, height: 40)
@@ -728,19 +741,33 @@ struct CoachView: View {
         }
         let frames = videoFrames
         if !frames.isEmpty && q.isEmpty {
-            q = "Revisa mi técnica en este vídeo. ¿Está bien hecho? Dime qué corregir."
+            q = isPhoto ? "Mira esta foto y dime qué ves y qué me recomiendas." : "Revisa mi técnica en este vídeo. ¿Está bien hecho? Dime qué corregir."
         }
         guard !q.isEmpty else { return }
         input = ""
         videoFrames = []
         videoThumb = nil
         hideKeyboard()
-        let context = CoachModel.style + store.coachContext()
+        // El servidor presenta las imágenes como fotogramas de vídeo: aclarar cuando es una foto.
+        let context = CoachModel.style + store.coachContext() + (isPhoto ? "\nEn este mensaje el usuario adjunta UNA FOTO (no un vídeo): descríbela y responde sobre ella." : "")
         let library = store.data.exercises
+        isPhoto = false
         Task { await model.send(q, context: context, library: library, images: frames) }
     }
 
+    func attachPhoto(_ image: UIImage) {
+        let side: CGFloat = 1024
+        let scale = min(1, side / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let small = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let data = small.jpegData(compressionQuality: 0.6) else { return }
+        isPhoto = true
+        videoFrames = [data.base64EncodedString()]
+        videoThumb = small
+    }
+
     func processVideo(_ url: URL) {
+        isPhoto = false
         processingVideo = true
         videoFrames = []
         videoThumb = nil
@@ -791,7 +818,7 @@ struct CoachBubble: View {
                     if isUser { Spacer(minLength: 40) }
                     VStack(alignment: isUser ? .trailing : .leading, spacing: 6) {
                         if let n = message.imageCount, n > 0 {
-                            Label("Vídeo · \(n) fotogramas", systemImage: "video.fill")
+                            Label(n == 1 ? "Foto" : "Vídeo · \(n) fotogramas", systemImage: n == 1 ? "photo.fill" : "video.fill")
                                 .font(.caption.bold())
                                 .foregroundColor(isUser ? .white.opacity(0.9) : .secondary)
                         }
@@ -867,6 +894,7 @@ struct CoachBubble: View {
 struct VideoPicker: UIViewControllerRepresentable {
     let source: UIImagePickerController.SourceType
     let onPick: (URL) -> Void
+    var onPhoto: ((UIImage) -> Void)? = nil
     @Environment(\.dismiss) var dismiss
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -874,11 +902,15 @@ struct VideoPicker: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.sourceType = UIImagePickerController.isSourceTypeAvailable(source) ? source : .photoLibrary
-        picker.mediaTypes = ["public.movie"]
-        picker.videoMaximumDuration = 20
-        picker.videoQuality = .typeMedium
-        if picker.sourceType == .camera {
-            picker.cameraCaptureMode = .video
+        if onPhoto != nil {
+            picker.mediaTypes = ["public.image"]
+        } else {
+            picker.mediaTypes = ["public.movie"]
+            picker.videoMaximumDuration = 20
+            picker.videoQuality = .typeMedium
+            if picker.sourceType == .camera {
+                picker.cameraCaptureMode = .video
+            }
         }
         picker.delegate = context.coordinator
         return picker
@@ -892,7 +924,9 @@ struct VideoPicker: UIViewControllerRepresentable {
 
         func imagePickerController(_ picker: UIImagePickerController,
                                    didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let url = info[.mediaURL] as? URL {
+            if let onPhoto = parent.onPhoto, let img = info[.originalImage] as? UIImage {
+                onPhoto(img)
+            } else if let url = info[.mediaURL] as? URL {
                 // Copia a la carpeta temporal para que no desaparezca.
                 let dest = FileManager.default.temporaryDirectory.appendingPathComponent("tecnica-\(UUID().uuidString).mov")
                 try? FileManager.default.copyItem(at: url, to: dest)
