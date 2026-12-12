@@ -314,6 +314,10 @@ final class CoachModel: ObservableObject {
 extension Store {
     func coachContext() -> String {
         var lines: [String] = []
+        let now = DateFormatter()
+        now.locale = Locale(identifier: "es_ES")
+        now.dateFormat = "EEEE d 'de' MMMM 'de' yyyy, HH:mm"
+        lines.append("Fecha y hora actual del usuario: \(now.string(from: Date())) (zona \(TimeZone.current.identifier)). Úsala para hablar de hoy, ayer, días de descanso o semanas.")
         lines.append("Unidad de peso: \(unit). Objetivo semanal: \(data.settings.weeklyGoal) entrenamientos. Racha: \(weekStreak()) semanas.")
         lines.append("Entrenamientos registrados: \(data.workouts.count).")
 
