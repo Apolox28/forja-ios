@@ -368,7 +368,7 @@ extension ExerciseSeed {
         "sentadilla frontal": "frontSquatBar",
         "sentadilla frontal en smith": "frontSquatSmith",
         "sentadilla hack": "hackSquat",
-        "sentadilla hack con barra": "hackSquat",
+        "sentadilla hack con barra": "hackSquatBar",
         "sentadilla lateral": "lateralLungeBW",
         "sentadilla pistol": "pistol",
         "sentadilla pistol asistida": "pistolAssisted",

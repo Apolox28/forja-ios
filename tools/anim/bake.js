@@ -15,6 +15,9 @@ const load = require('./nodemodel.js');
 const only = process.argv[2] ? process.argv[2].split(',') : null;
 const combos = only || require('./combos.json');
 const N = 21, COMP = 0.005;
+// las fases 0 y 1 son la misma postura: el suavizado da la vuelta y los dos extremos quedan iguales (sin tirón al repetir)
+const PRV = i => (i === 0 ? N - 2 : i - 1), NXT = i => (i === N - 1 ? 1 : i + 1);
+const ends = M => { M[0].forEach((x, c) => { const v = Math.abs(x) >= Math.abs(M[N - 1][c]) ? x : M[N - 1][c]; M[0][c] = M[N - 1][c] = v; }); return M; };
 load(() => {
   const T = THREE, V = (x, y, z) => new T.Vector3(x, y, z);
   const BAKED = {}, log = [];
@@ -138,8 +141,8 @@ load(() => {
           });
         });
         // suavizado temporal (sin reducir picos: máximo local y luego promedio)
-        const Hs = H.map((r, i) => r.map((x, c) => { const a = H[Math.max(0, i - 1)][c], b = H[Math.min(N - 1, i + 1)][c]; const cand = [a, x, b]; return cand.reduce((m, q) => Math.abs(q) > Math.abs(m) ? q : m, 0); }));
-        H = Hs.map((r, i) => r.map((x, c) => 0.25 * Hs[Math.max(0, i - 1)][c] + 0.5 * x + 0.25 * Hs[Math.min(N - 1, i + 1)][c]));
+        const Hs = H.map((r, i) => r.map((x, c) => { const a = H[PRV(i)][c], b = H[NXT(i)][c]; const cand = [a, x, b]; return cand.reduce((m, q) => Math.abs(q) > Math.abs(m) ? q : m, 0); }));
+        H = ends(Hs.map((r, i) => r.map((x, c) => 0.25 * Hs[PRV(i)][c] + 0.5 * x + 0.25 * Hs[NXT(i)][c])));
         if (!moved) break;
       }
       const mx = Math.max(...H.map(r => Math.max(...r.map(Math.abs))));
@@ -184,7 +187,7 @@ load(() => {
             moved++;
           }
         });
-        const sm = (M2) => { const S = M2.map((r, i) => r.map((x, c) => [M2[Math.max(0, i - 1)][c], x, M2[Math.min(N - 1, i + 1)][c]].reduce((m, q) => Math.abs(q) > Math.abs(m) ? q : m, 0))); return S.map((r, i) => r.map((x, c) => 0.25 * S[Math.max(0, i - 1)][c] + 0.5 * x + 0.25 * S[Math.min(N - 1, i + 1)][c])); };
+        const sm = (M2) => { const S = M2.map((r, i) => r.map((x, c) => [M2[PRV(i)][c], x, M2[NXT(i)][c]].reduce((m, q) => Math.abs(q) > Math.abs(m) ? q : m, 0))); return ends(S.map((r, i) => r.map((x, c) => 0.25 * S[PRV(i)][c] + 0.5 * x + 0.25 * S[NXT(i)][c]))); };
         const h2 = sm(Hb), b2 = sm(Bb); h2.forEach((r, i) => { Hb[i] = r; }); b2.forEach((r, i) => { Bb[i] = r; });
         if (!moved) break;
       }

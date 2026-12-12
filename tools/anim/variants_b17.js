@@ -3,7 +3,7 @@
     var DF = 0.035;
     var dk = hingeKeys([[-0.33, 0.65, 74, 0.225], [-0.35, 0.78, 77, 0.34], [-0.33, 0.88, 75, 0.5], [-0.3, 0.95, 63, 0.63], [-0.27, 1.03, 56, 0.75], [-0.11, 1.03, 27, 0.87], [-0.02, 1.02, 2, 0.88]], 0.082);
     dk.forEach(function (k) { k[1].legs = { ik: [-0.04, ANK + DF], fw: 0.11 }; });
-    variant('deadliftDeficit', 'deadlift', { cam: Object.assign({}, P.deadlift.cam, { dist: 1.3, y: 0.5 }), boxes: [[-0.02, DF, 0, 0.42, 0.62]], keys: dk });
+    variant('deadliftDeficit', 'deadlift', { cam: Object.assign({}, P.deadlift.cam, { y: 0.5 }), boxes: [[-0.02, DF, 0, 0.42, 0.62]], keys: dk });
 
     // Remo Kroc: de pie, mano libre en un soporte, tronco algo más alto que el remo con mancuerna; recorrido largo con un leve giro del tronco arriba
     var kLegs = { legsL: { ik: [0.18, ANK, 0.16] }, legsR: { ik: [-0.34, ANK, 0.24] }, legs: null }, kSup = { ik: [0.5, 0.72, 0.22], hand: 'flat', flatDir: [1, 0, 0] };
