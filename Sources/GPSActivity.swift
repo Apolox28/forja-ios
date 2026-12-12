@@ -311,6 +311,24 @@ struct RouteStats {
         return min(points.count - 1, Int(f * Double(points.count - 1)))
     }
 
+    /// Punto exacto entre dos lecturas del GPS: la repetición avanza suave, sin saltos de punto en punto.
+    func coordinate(atFraction f: Double) -> CLLocationCoordinate2D {
+        guard points.count > 1 else { return points.first?.coordinate ?? CLLocationCoordinate2D() }
+        var a = 0, b = 1, k = 0.0
+        if hasTime {
+            b = max(1, index(atFraction: f)); a = b - 1
+            let ta = points[a].t ?? 0, tb = points[b].t ?? 0
+            k = tb > ta ? (f * duration - ta) / (tb - ta) : 1
+        } else {
+            let x = f * Double(points.count - 1)
+            a = min(points.count - 2, Int(x)); b = a + 1; k = x - Double(a)
+        }
+        k = min(1, max(0, k))
+        let p = points[a].coordinate, q = points[b].coordinate
+        return CLLocationCoordinate2D(latitude: p.latitude + (q.latitude - p.latitude) * k,
+                                      longitude: p.longitude + (q.longitude - p.longitude) * k)
+    }
+
     /// 0 = llano (claro), 1 = normal, 2 = mucha pendiente (oscuro). Sube o baja: cuenta la inclinación real.
     static func band(_ grade: Double) -> Int { abs(grade) < 2 ? 0 : (abs(grade) < 6 ? 1 : 2) }
 
@@ -640,6 +658,9 @@ struct RouteSummaryView: View {
     @State var progress = 0.0
     @State var playing = false
     @State var speedX = 1
+    /// Récords y tramos de color se calculan una vez: la repetición redibuja 30 veces por segundo.
+    @State var recs: [String] = []
+    @State var segs: [(coords: [CLLocationCoordinate2D], color: UIColor)] = []
     let ticker = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
 
     /// Se calcula una vez por recorrido: la repetición redibuja 30 veces por segundo.
@@ -702,24 +723,24 @@ struct RouteSummaryView: View {
         }
     }
 
-    /// Duración de la repetición a velocidad normal (x2 y x3 la acortan).
-    let replaySeconds = 30.0
+    /// Segundos que dura la repetición entera: x1 50 s, x2 15 s, x3 7 s.
+    var replaySeconds: Double { speedX == 1 ? 50 : speedX == 2 ? 15 : 7 }
 
     var body: some View {
         let st = stats
         let i = st.index(atFraction: progress)
         List {
             Section {
-                RouteMap(segments: st.segments(base: UIColor(Color.brand)), follow: false,
-                         marker: st.points.isEmpty ? nil : st.points[i].coordinate, dog: true,
-                         heading: st.points.count < 2 ? 90 : RouteMap.heading(st.points[max(0, i - 2)].coordinate, st.points[min(st.points.count - 1, i + 2)].coordinate))
+                RouteMap(segments: segs, follow: false,
+                         marker: st.points.isEmpty ? nil : st.coordinate(atFraction: progress), dog: true,
+                         // rumbo con varios puntos a cada lado: no gira de golpe por el ruido del GPS
+                         heading: st.points.count < 2 ? 90 : RouteMap.heading(st.points[max(0, i - 6)].coordinate, st.points[min(st.points.count - 1, i + 6)].coordinate))
                     .frame(height: 300)
                     .listRowInsets(EdgeInsets())
                 if st.points.count > 1 { replayControls(st, i) }
                 legend
             }
             RouteSceneSection(workout: workout, mode: gpsMode)
-            let recs = RouteDigest.records(for: workout, in: store.data.workouts)
             if !recs.isEmpty {
                 Section(header: Text("Récords 🏅")) {
                     ForEach(recs, id: \.self) { Text($0).font(.headline) }
@@ -778,9 +799,13 @@ struct RouteSummaryView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(workout.name)
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if segs.isEmpty { segs = st.segments(base: UIColor(Color.brand)) }
+            recs = RouteDigest.records(for: workout, in: store.data.workouts)
+        }
         .onReceive(ticker) { _ in
             guard playing else { return }
-            progress = min(1, progress + Double(speedX) / (30 * replaySeconds))
+            progress = min(1, progress + 1 / (30 * replaySeconds))
             if progress >= 1 { playing = false }
         }
     }

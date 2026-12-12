@@ -185,7 +185,7 @@ final class Viewer3DHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             script = """
             var canvas = document.getElementById('c'), hint = document.getElementById('h');
             var R = FORJA3D.makeRenderer(canvas), ST = null, PERIOD = 2600, T0 = null, dogReady = false, dogOpts = {};
-            var DPR = Math.min(window.devicePixelRatio || 1, 2), paused = false, running = true, wantDog = null;
+            var DPR = Math.min(window.devicePixelRatio || 1, 1.5), paused = false, running = true, wantDog = null;
             var yaw = 0, vel = 0, dragging = false, lastX = 0, base = null, loaded = false, want = null, homing = false, lastTap = 0, hinted = false;
             function size() {
               var w = canvas.clientWidth || 300, h = canvas.clientHeight || w;

@@ -269,6 +269,10 @@ struct ExerciseSection: View, Equatable {
     var quickBar: some View {
         HStack(spacing: 8) {
             chip("Serie", "plus") { withAnimation { addSet() } }
+            // Quitar la última serie a la vista (además de deslizarla), con «Deshacer».
+            arrow("minus", "Quitar última serie", off: entry.sets.isEmpty) {
+                if let last = entry.sets.last { onAction(.removeSet(last.id)) }
+            }
             chip("Cambiar", "arrow.triangle.2.circlepath") { replacing = true }
             Spacer(minLength: 0)
             if siblings.count > 1 {
@@ -878,7 +882,7 @@ struct RecordMedal: View {
             Circle()
                 .stroke(Color.yellow.opacity(burst ? 0 : 0.8), lineWidth: 3)
                 .scaleEffect(burst ? 1.9 : 0.6)
-            Image(systemName: "medal.fill")
+            Image(systemName: "rosette")
                 .font(.title2)
                 .foregroundStyle(gold)
                 .shadow(color: .orange.opacity(0.6), radius: 3)
@@ -923,7 +927,7 @@ struct RecordToast: View {
                     .frame(width: 96, height: 96)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             } else {
-                Image(systemName: "medal.fill")
+                Image(systemName: "rosette")
                     .font(.system(size: 40))
                     .foregroundColor(.yellow)
                     .frame(width: 64, height: 64)
