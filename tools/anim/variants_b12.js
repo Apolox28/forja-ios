@@ -5,7 +5,8 @@
     var PLATE = { relC: [0.26, -0.03], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] };
     // ---- Abdominales tumbado ----
     variant('crunchWeighted', 'crunch', { load: 'plate', plateAtHands: 'grip', stack: false, machinePos: null, A: { arms: PLATE }, B: { arms: PLATE } });
-    variant('sitUpWeighted', 'sitUp', { load: 'plate', plateAtHands: 'grip', A: { arms: PLATE }, B: { arms: PLATE } });
+    var PLS = Object.assign({}, PLATE, { relC: [0.23, 0.02] }); // el disco más pegado al pecho: al subir no toca los muslos
+    variant('sitUpWeighted', 'sitUp', { load: 'plate', plateAtHands: 'grip', A: { arms: PLS }, B: { arms: PLS } });
     variant('crunchOblique', 'crunch', { p: ['obliques'], s: ['abs'], stack: false, machinePos: null, A: null, B: null, period: 3600,
       keys: [[0, CA], [0.22, Object.assign({}, CB, { twist: 24, torso: -70 })], [0.42, CA], [0.5, CA], [0.72, Object.assign({}, CB, { twist: -24, torso: -70 })], [0.92, CA], [1, CA]] });
     // Toques de talón: hombros despegados; inclinación lateral para tocar un talón y luego el otro
@@ -195,7 +196,7 @@
       A: { arms: { relC: [0.1, -0.06], gw: 0.42, palm: 'pro', pole: [-1, -0.3, 0.6] } },
       B: { arms: { relC: [0.62, -0.02], gw: 0.26, palm: 'pro', straight: 1, pole: [-1, -0.3, 0.6] } } });
     // Press de hombro en Smith: sentado en el banco con respaldo, la barra guiada por la Smith (sin torre de discos)
-    variant('ohpSmith', 'ohpSeated', { smith: true, stack: false });
+    variant('ohpSmith', 'ohpSeated', { smith: true, stack: false, A: { arms: { relC: [0.135, 0.075], gw: 0.27, pole: [0.4, -1, 0.5], palm: 'pro' } } }); // abajo algo más alto: el codo no pasa de 155°
     // Patada de tríceps en polea: de cara a la máquina, polea baja al frente
     P.kickback.towerPos = [0.95, 0.15]; P.kickback.anchor = [0.88, 0.16, 0.15];
     // Escalada: las dos vistas desde la espalda del escalador (de frente lo tapa la pared)
