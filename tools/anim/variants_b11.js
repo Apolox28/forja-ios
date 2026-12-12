@@ -9,8 +9,9 @@
     variant('squatPause', 'squat', { A: null, B: null, period: 4200, keys: [[0, SA], [0.3, SB], [0.58, SB], [0.84, SA], [1, SA]] });
     // Con cinturón en máquina: el peso cuelga del cinturón entre las piernas; los brazos libres al frente
     var PL = { ik: [0.02, ANK], fw: 0.3, toe: 22 };
-    variant('beltSquat', 'squatBW', { beltPlate: true, s: ['glutes', 'adductors'], 
-      A: { hip: [STAND[0], STAND[1] - 0.03], torso: 4, legs: PL }, B: { hip: [-0.2, 0.6], torso: 30, head: -14, legs: PL } });
+    var BSH = 0.14, PLB = { ball: [0.13, BSH], foot: 0, fw: 0.3, toe: 22 }; // de pie sobre dos plataformas: el disco cuelga por el hueco sin tocar el suelo
+    variant('beltSquat', 'squatBW', { beltPlate: true, s: ['glutes', 'adductors'], boxes: [[0.06, BSH, -0.31, 0.38, 0.2], [0.06, BSH, 0.31, 0.38, 0.2]], 
+      A: { hip: [STAND[0], STAND[1] - 0.03 + BSH], torso: 4, legs: PLB }, B: { hip: [-0.2, 0.6 + BSH], torso: 30, head: -14, legs: PLB } });
     // Sumo: pies muy abiertos y puntas hacia fuera, tronco más vertical
     var SUMO = { ik: [0.02, ANK], fw: 0.3, toe: 30 };
     var GOB = P.frontSquat.A.arms;

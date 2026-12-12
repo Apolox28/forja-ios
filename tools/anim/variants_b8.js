@@ -18,7 +18,7 @@
     var ST = { hip: STAND, torso: 0, legs: { ik: [0, ANK], fw: 0.15 } };
     // Press con disco (Svend): el disco apretado entre las palmas delante del pecho y empuje al frente
     variant('svendPress', 'frontRaise', { load: 'plate', plateAtHands: 'squeeze', p: ['pecs'], s: ['deltsF', 'triceps'],
-      A: Object.assign({}, ST, { arms: { relC: [0.37, -0.13], gw: 0.022, palm: [0, 0, -1], pole: [-0.5, -1, 0.3] } }), B: Object.assign({}, ST, { arms: { relC: [0.5, -0.11], gw: 0.022, palm: [0, 0, -1], pole: [-0.5, -1, 0.3] } }) });
+      A: Object.assign({}, ST, { arms: { relC: [0.39, -0.13], gw: 0.022, palm: [0, 0, -1], pole: [-0.5, -1, 0.3] } }), B: Object.assign({}, ST, { arms: { relC: [0.62, -0.1], gw: 0.022, palm: [0, 0, -1], pole: [-0.5, -1, 0.3], straight: 1 } }) });
     // Press de pecho con banda: la banda rodea la espalda por detrás de los hombros
     variant('bandChestPress', 'frontRaise', { load: 'none', bands: [['backL', 'handL'], ['backR', 'handR']], p: ['pecs'], s: ['deltsF', 'triceps'],
       A: Object.assign({}, ST, { arms: { relC: [0.15, -0.13], gw: 0.21, palm: 'neu', pole: [-1, -0.4, 0.4] } }), B: Object.assign({}, ST, { arms: { relC: [0.52, -0.1], gw: 0.17, palm: 'neu', pole: [-1, -0.4, 0.4] } }) });
@@ -95,13 +95,13 @@
       var lo = Object.assign({ hip: [-0.08, 0.76], torso: 42, head: 12, twist: -40 }, lg(false), hands(0.3, 0.68, 0.3));
       var md = Object.assign({ hip: [-0.02, 0.9], torso: 14, head: 0, twist: 0 }, lg(false), hands(0.42, 1.18, -0.1));
       var hi = Object.assign({ hip: [0, 0.95], torso: 0, head: -10, twist: 38 }, lg(true), hands(0.34, 1.6, -0.3));
-      variant('woodchopLowHigh', 'woodchop', { anchor: [0.1, 0.16, 0.88], keys: [[0, lo], [0.1, lo], [0.27, md], [0.45, hi], [0.55, hi], [0.78, md], [0.95, lo], [1, lo]] });
+      variant('woodchopLowHigh', 'woodchop', { towerPos: [0.1, 1.02], anchor: [0.1, 0.16, 0.9], keys: [[0, lo], [0.1, lo], [0.27, md], [0.45, hi], [0.55, hi], [0.78, md], [0.95, lo], [1, lo]] });
       cam2('woodchopLowHigh', 40, 12);
     })();
     // Rotación de tronco en máquina: sentado con las piernas fijas; gira el tronco a un lado sujetando las asas
-    variant('torsoRotationMachine', 'lateralRaise', { load: 'grips', stack: true, scene: ['seatBack'], machinePos: [-0.75, -0.55, 0], p: ['obliques'], s: ['abs'], cam: { az: 60, y: 0.9 },
-      A: { hip: [-0.06, 0.52], torso: -2, twist: 0, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.4, -0.14], gw: 0.2, palm: 'neu', pole: [-1, -0.4, 0.4] } },
-      B: { hip: [-0.06, 0.52], torso: -2, twist: 20, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.4, -0.14], gw: 0.2, palm: 'neu', pole: [-1, -0.4, 0.4] } } });
+    variant('torsoRotationMachine', 'lateralRaise', { load: 'grips', leverFrame: 'overhead', stack: true, scene: ['stool'], machinePos: [-0.75, -0.55, 0], p: ['obliques'], s: ['abs'], cam: { az: 60, y: 0.9 },
+      A: { hip: [-0.06, 0.52], torso: -2, twist: -26, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.44, -0.12], gw: 0.2, palm: 'neu', pole: [-1, -0.4, 0.4] } },
+      B: { hip: [-0.06, 0.52], torso: -2, twist: 26, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.44, -0.12], gw: 0.2, palm: 'neu', pole: [-1, -0.4, 0.4] } } });
     // ---- Por encima de la cabeza ----
     // Flexiones en pino (contra la pared) y pino: el cuerpo entero invertido (giro de 180º); las manos fijas en el suelo
     (function () {
