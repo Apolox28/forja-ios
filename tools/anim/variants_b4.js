@@ -14,19 +14,19 @@
     var lg = function (y, f) { return { ik: [0.02, y], fw: 0.15, toe: 12, foot: f }; };
     var S = { hip: STAND, torso: 2, legs: lg(ANK, 0), arms: { rel: [0.02, HANG, 0.08], palm: 'neu' } };
     var D = { hip: [-0.2, 0.6], torso: 32, head: -10, legs: lg(ANK, 0), arms: { rel: [-0.14, -0.48, 0.08], palm: 'neu' } };
-    var J = { hip: [0.0, 1.14], torso: -2, legs: lg(ANK + 0.17, 38), arms: { rel: [0.16, -0.22, 0.1], palm: 'neu' } };
+    var J = { hip: [0.0, 1.24], torso: -2, legs: lg(ANK + 0.27, 40), arms: { rel: [0.3, 0.02, 0.1], palm: 'neu' } };
     var L = { hip: [-0.12, 0.76], torso: 18, legs: lg(ANK, 0), arms: { rel: [0.12, -0.42, 0.08], palm: 'neu' } };
     variant('jumpSquat', 'squat', { load: 'none', scene: [], smith: false, A: null, B: null, p: ['quads', 'glutes'], s: ['calves', 'hams'], thumb: 0.32,
-      keys: [[0, S], [0.18, D], [0.32, J], [0.46, L], [0.62, S], [1, S]] });
+      keys: [[0, S], [0.26, D], [0.44, J], [0.6, L], [0.8, S], [1, S]] });
   })();
   // En pared: espalda apoyada, muslos paralelos al suelo (isométrico)
   variant('wallSit', 'squat', { load: 'none', scene: [], smith: false, boxes: [[-0.285, 1.7, 0, 0.08, 0.9, 1.7, 1]], cam: { az: 40 },
-    A: { hip: [-0.1, 0.5], torso: 0, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { rel: [0.24, -0.29, 0.05], hand: 'flat', flatDir: [1, -0.25, 0] } },
-    B: { hip: [-0.1, 0.505], torso: 0, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { rel: [0.24, -0.285, 0.05], hand: 'flat', flatDir: [1, -0.25, 0] } } });
+    A: { hip: [-0.1, 0.5], torso: 0, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { rel: [0.46, -0.04, 0], palm: 'neu', hand: 'relax', straight: 1 } },
+    B: { hip: [-0.1, 0.505], torso: 0, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { rel: [0.46, -0.03, 0], palm: 'neu', hand: 'relax', straight: 1 } } });
   // Pistol: sentadilla a una pierna (izquierda) con la otra extendida al frente
   variant('pistol', 'squat', { side: 'L', load: 'none', scene: [], smith: false, p: ['quads', 'glutes'], s: ['adductors', 'soleus'], cam: { az: 50 },
     A: { hip: [0, 0.97], torso: 2, legs: null, legsL: { ik: [0.0, ANK], fw: 0.1 }, legsR: { th: 26, sh: 26, fw: 0.1, foot: -10 }, arms: { rel: [0.45, -0.05, 0], palm: 'pro', straight: 1 } },
-    B: { hip: [-0.22, 0.43], torso: 38, head: -10, legs: null, legsL: { ik: [0.02, ANK], fw: 0.1 }, legsR: { th: 82, sh: 86, fw: 0.1, foot: -5 }, arms: { rel: [0.5, 0.06, 0], palm: 'pro', straight: 1 } } });
+    B: { hip: [-0.22, 0.43], torso: 38, head: -10, legs: null, legsL: { ik: [0.02, ANK], fw: 0.1 }, legsR: { th: 104, sh: 14, fw: 0.11, foot: -5 }, arms: { rel: [0.5, 0.06, 0], palm: 'pro', straight: 1 } } });
   // Sissy: rodillas muy adelante sobre la punta de los pies, cadera extendida e inclinación hacia atrás
   variant('sissySquat', 'squat', { load: 'none', scene: [], smith: false, p: ['quads'], s: ['abs', 'hipFlex'], cam: { az: 70 },
     A: { hip: STAND, torso: 0, legs: { ball: [0.13, 0.0], foot: 0, fw: 0.12 }, arms: { rel: [0.35, -0.12, 0.05], palm: 'neu', straight: 1 } },
@@ -47,7 +47,7 @@
     var lg = function (x, y) { return { ik: [x, y], fw: 0.14, foot: 0 }; };
     var S = { hip: [0, 0.97], torso: 2, legs: lg(0.02, ANK), arms: { rel: [0.02, HANG, 0.08], palm: 'neu' } };
     var C = { hip: [-0.16, 0.72], torso: 30, head: -10, legs: lg(0.02, ANK), arms: { rel: [-0.16, -0.46, 0.08], palm: 'neu' } };
-    var Air = { hip: [0.3, 1.3], torso: 14, legs: lg(0.42, 0.72), arms: { rel: [0.2, -0.15, 0.1], palm: 'neu' } };
+    var Air = { hip: [0.28, 1.34], torso: 14, legs: lg(0.36, 0.8), arms: { rel: [0.2, -0.15, 0.1], palm: 'neu' } };
     var Ld = { hip: [0.45, 1.1], torso: 28, legs: lg(0.62, 0.5 + ANK), arms: { rel: [0.25, -0.35, 0.08], palm: 'neu' } };
     var T2 = { hip: [0.6, 1.47], torso: 2, legs: lg(0.62, 0.5 + ANK), arms: { rel: [0.02, HANG, 0.08], palm: 'neu' } };
     var B1 = { hip: [0.28, 1.34], torso: 4, legs: lg(0.27, 0.6), arms: { rel: [0.05, -0.45, 0.1], palm: 'neu' } };
@@ -122,7 +122,7 @@
   (function () {
     var H = 0.42;
     function st(lx, ly, rx, ry, hip, tor) { return { hip: hip, torso: tor || 0, legsL: { ik: [lx, ly], fw: 0.11, foot: 0 }, legsR: { ik: [rx, ry], fw: 0.11, foot: 0 }, arms: HANGD }; }
-    var S = st(0.0, ANK, 0.0, ANK, [0, 0.97]), R1 = st(0.0, ANK, 0.42, H + ANK, [0.05, 0.95], 8), U = st(0.0, ANK + 0.12, 0.42, H + ANK, [0.36, 1.32], 6);
+    var S = st(0.0, ANK, 0.0, ANK, [0, 0.97]), R1 = st(0.0, ANK, 0.42, H + ANK, [0.05, 0.95], 8), U = st(-0.06, ANK + 0.1, 0.42, H + ANK, [0.36, 1.32], 6);
     var T4 = st(0.42, H + ANK, 0.42, H + ANK, [0.42, H + 0.97]), D1 = st(0.0, ANK, 0.42, H + ANK, [0.16, 1.12], 10);
     var R0 = st(0.0, ANK, 0.08, H + ANK + 0.04, [0.02, 0.96], 4), L1 = st(0.28, H + ANK + 0.05, 0.42, H + ANK, [0.4, H + 0.93], 4), L2 = st(0.06, H + ANK + 0.03, 0.42, H + ANK, [0.33, 1.27], 9);
     variant('stepUp', 'lunge', { load: 'hands', boxes: [[0.46, H, 0, 0.42, 0.6]], p: ['glutes', 'quads'], s: ['adductors', 'soleus'], cam: { az: 60 },

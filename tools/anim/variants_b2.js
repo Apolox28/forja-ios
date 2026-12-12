@@ -63,7 +63,7 @@
   })();
 
   // ---------------- Hombros ----------------
-  var OHP_LO = [0.135, 0.05], OHP_HI = [0.035, 0.51];
+  var OHP_LO = [0.135, 0.04], OHP_HI = [0.035, 0.51];
   // Press militar sentado (barra o mancuernas): sentado con respaldo
   variant('ohpSeated', 'ohp', { scene: ['seatBack'], cam: { az: 32, y: 0.95 },
     A: { hip: [-0.06, 0.52], torso: -4, legs: { ik: [0.38, ANK], fw: 0.2 }, arms: { relC: OHP_LO, gw: 0.27, pole: [0.4, -1, 0.5], palm: 'pro' } },

@@ -10,7 +10,7 @@
       keys: [[0, CA], [0.22, Object.assign({}, CB, { twist: 24, torso: -70 })], [0.42, CA], [0.5, CA], [0.72, Object.assign({}, CB, { twist: -24, torso: -70 })], [0.92, CA], [1, CA]] });
     // Toques de talón: hombros despegados; inclinación lateral para tocar un talón y luego el otro
     (function () {
-      var reach = { ik: [0.24, 0.1, 0.25], palm: 'neu' }, trail = { ik: [0.02, 0.12, 0.3], palm: 'neu' }, b = { hip: CA.hip, torso: -62, head: 10, legs: { ik: [0.34, ANK], fw: 0.17 }, arms: null };
+      var reach = { ik: [0.24, 0.1, 0.25], palm: 'neu' }, trail = { ik: [0.02, 0.12, 0.3], palm: 'neu' }, b = { hip: CA.hip, torso: -62, head: 10, legs: { ik: [0.34, ANK], fw: 0.13 }, arms: null };
       var sR = Object.assign({ lean: 20, armsR: reach, armsL: trail }, b), sL = Object.assign({ lean: -20, armsR: trail, armsL: reach }, b);
       variant('heelTouch', 'crunch', { p: ['obliques'], s: ['abs'], stack: false, machinePos: null, A: null, B: null, period: 1800, cam: { y: 0.35, az: 60 },
         keys: [[0, sR], [0.5, sL], [1, sR]] });

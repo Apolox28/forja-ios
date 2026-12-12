@@ -22,8 +22,8 @@ load(() => {
       handV[i] = /Hand/.test(bones[best]) ? 1 : 0; foreV[i] = /ForeArm/.test(bones[best]) ? 1 : 0;
     }
     let worst = 0, where = '', worstFloor = 0, floorWhere = '';
-    for (let f = 0; f <= 10; f++) {
-      const ph = f / 10; st.update(ph); st.scene.updateMatrixWorld(true);
+    const NF = +(process.env.PASOS || 10); for (let f = 0; f <= NF; f++) {
+      const ph = f / NF; st.update(ph); st.scene.updateMatrixWorld(true);
       const objs = [];
       st.scene.traverse(o => {
         if (!o.isMesh || o.isSkinnedMesh || !o.geometry || !o.visible) return;

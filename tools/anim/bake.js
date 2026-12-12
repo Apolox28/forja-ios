@@ -14,7 +14,7 @@ globalThis.FORJA3D_NO_BAKE = 1;
 const load = require('./nodemodel.js');
 const only = process.argv[2] ? process.argv[2].split(',') : null;
 const combos = only || require('./combos.json');
-const N = 21, COMP = 0.005;
+const N = 31, COMP = 0.005;
 // las fases 0 y 1 son la misma postura: el suavizado da la vuelta y los dos extremos quedan iguales (sin tirón al repetir)
 const PRV = i => (i === 0 ? N - 2 : i - 1), NXT = i => (i === N - 1 ? 1 : i + 1);
 const ends = M => { M[0].forEach((x, c) => { const v = Math.abs(x) >= Math.abs(M[N - 1][c]) ? x : M[N - 1][c]; M[0][c] = M[N - 1][c] = v; }); return M; };
