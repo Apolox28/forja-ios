@@ -21,3 +21,11 @@
 - selftest: kbHalo, pulldownClose, hackSquatBar, kb swings (contacto antebrazo-muslo, revisar si es real).
 - Recorrido corto real: shrugs, kelsoShrug, floorDip, clamshell, tibialisRaise, calfPress.
 - Nota: cableFlyLow sin polea baja visible.
+
+## Tanda 7 (tras 241b097, sin subir hasta que pase la batería)
+- Motor: mano plana apoyada (hand:'flat') no entra en la banda de bloqueo; noHang en devilPress/manMaker/renegadeRow (apoyo sobre mancuernas).
+- shrug shr -0.02→0.072 (9 cm); kelsoShrug shr -0.01→0.06.
+- benchDip B hip [0.0,0.5] torso -3 (codo ~91°); floorDip A [0.05,0.27] B [0.0,0.15] torso -24, manos ik x -0.11.
+- preacherCurl core B fa 155 (había quedado en 76 por error → curl quieto).
+- pendlayRow despegue 0.1→0.23; devilPress claves intermedias.
+- amptest: mínimos propios (shrug 7, gemelo 4, muñeca 6, cuello 6, scap 4, tibialis 0), rodillas contadas, estáticos (pino, front lever, downDog) excluidos.
