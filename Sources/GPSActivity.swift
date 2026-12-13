@@ -332,19 +332,31 @@ struct RouteStats {
     /// 0 = llano (claro), 1 = normal, 2 = mucha pendiente (oscuro). Sube o baja: cuenta la inclinación real.
     static func band(_ grade: Double) -> Int { abs(grade) < 2 ? 0 : (abs(grade) < 6 ? 1 : 2) }
 
-    /// Tramos del recorrido coloreados por pendiente, con el color de acento elegido en Apariencia.
-    func segments(base: UIColor) -> [(coords: [CLLocationCoordinate2D], color: UIColor)] {
+    /// Ritmo de cada punto comparado con tu propio recorrido: 0 = rápido (tercio más veloz), 1 = normal, 2 = lento.
+    var paceBands: [Int] {
+        let moving = speed.filter { $0 > 0.3 }.sorted()
+        guard hasTime, moving.count > 5 else { return [] }
+        let lo = moving[moving.count / 3], hi = moving[moving.count * 2 / 3]
+        return speed.map { $0 >= hi ? 0 : ($0 >= lo ? 1 : 2) }
+    }
+
+    static func paceColors(_ base: UIColor) -> [UIColor] { [.systemGreen, base, .systemOrange] }
+
+    /// Tramos del recorrido coloreados por pendiente (tonos del color de acento) o por ritmo (verde rápido, naranja lento).
+    func segments(base: UIColor, byPace: Bool = false) -> [(coords: [CLLocationCoordinate2D], color: UIColor)] {
         guard points.count > 1 else { return [] }
-        let shades = [RouteStats.shade(base, by: 0), RouteStats.shade(base, by: 1), RouteStats.shade(base, by: 2)]
-        guard hasAlt else { return [(points.map(\.coordinate), shades[1])] }
+        let colors = byPace ? RouteStats.paceColors(base)
+            : [RouteStats.shade(base, by: 0), RouteStats.shade(base, by: 1), RouteStats.shade(base, by: 2)]
+        let bands = byPace ? paceBands : (hasAlt ? grade.map(RouteStats.band) : [])
+        guard bands.count == points.count else { return [(points.map(\.coordinate), colors[1])] }
         var out: [(coords: [CLLocationCoordinate2D], color: UIColor)] = []
-        var cur = [points[0].coordinate], band = RouteStats.band(grade[0])
+        var cur = [points[0].coordinate], band = bands[0]
         for i in 1..<points.count {
             cur.append(points[i].coordinate)
-            let b = RouteStats.band(grade[i])
-            if b != band { out.append((cur, shades[band])); cur = [points[i].coordinate]; band = b }
+            let b = bands[i]
+            if b != band { out.append((cur, colors[band])); cur = [points[i].coordinate]; band = b }
         }
-        if cur.count > 1 { out.append((cur, shades[band])) }
+        if cur.count > 1 { out.append((cur, colors[band])) }
         return out
     }
 
@@ -471,6 +483,8 @@ struct GPSActivityView: View {
     /// Recorrido anterior que se muestra en gris para volver a hacerlo.
     @State var guide: Workout? = nil
     @State var showRoutes = false
+    @State var showChecklist = false
+    @AppStorage("gpsChecklistHidden") var checklistHidden = false
 
     var savedRoutes: [Workout] { store.data.workouts.filter { ($0.route?.count ?? 0) > 1 } }
 
@@ -528,6 +542,10 @@ struct GPSActivityView: View {
         }
         .onAppear { tracker.prepare() }
         .sheet(isPresented: $showRoutes) { routesSheet.environmentObject(store) }
+        .background(Color.clear.sheet(isPresented: $showChecklist) {
+            GPSChecklistSheet(mode: mode, onStart: { showChecklist = false; begin() },
+                              onNeverShow: { checklistHidden = true; showChecklist = false; begin() })
+        })
         .confirmationDialog("¿Terminar la actividad?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("Terminar y guardar") { save() }
             Button("Descartar", role: .destructive) { tracker.stop(); dismiss() }
@@ -584,7 +602,7 @@ struct GPSActivityView: View {
             HStack(spacing: 12) {
                 switch tracker.state {
                 case .idle:
-                    bigButton("Empezar", "play.fill", .brand) { tracker.mode = mode; tracker.start() }
+                    bigButton("Empezar", "play.fill", .brand) { if checklistHidden { begin() } else { showChecklist = true } }
                         .disabled(tracker.status == .denied || tracker.status == .restricted)
                 case .running:
                     if tracker.autoPaused {
@@ -610,6 +628,8 @@ struct GPSActivityView: View {
         guard p.count > 1 else { return 90 }
         return RouteMap.heading(p[max(0, p.count - 4)].coordinate, p[p.count - 1].coordinate)
     }
+
+    func begin() { tracker.mode = mode; tracker.start() }
 
     func follow(_ w: Workout) {
         guide = w
@@ -650,6 +670,58 @@ struct GPSActivityView: View {
     }
 }
 
+/// Recordatorio antes de salir; se puede ocultar para siempre.
+struct GPSChecklistSheet: View {
+    let mode: GPSMode
+    let onStart: () -> Void
+    let onNeverShow: () -> Void
+    @State var checked = Set<String>()
+
+    var items: [(String, String)] {
+        var list = [("drop.fill", "Agua"), ("key.fill", "Llaves"), ("battery.100", "Teléfono con batería"),
+                    ("person.text.rectangle", "Documento o dinero"), ("headphones", "Auriculares"),
+                    ("sun.max.fill", "Protector solar o gorra")]
+        if mode == .bike { list += [("bicycle", "Casco"), ("lightbulb.fill", "Luces"), ("wrench.fill", "Inflador o parche")] }
+        if mode == .run { list += [("shoe.fill", "Cordones bien atados")] }
+        return list
+    }
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section(footer: Text("Toca lo que ya llevas.")) {
+                    ForEach(items, id: \.1) { item in
+                        Button {
+                            if checked.contains(item.1) { checked.remove(item.1) } else { checked.insert(item.1) }
+                        } label: {
+                            HStack {
+                                Image(systemName: item.0).foregroundColor(.brand).frame(width: 28)
+                                Text(item.1).foregroundColor(.primary)
+                                Spacer()
+                                Image(systemName: checked.contains(item.1) ? "checkmark.circle.fill" : "circle")
+                                    .foregroundColor(checked.contains(item.1) ? .green : .secondary)
+                                    .font(.title3)
+                            }
+                        }
+                    }
+                }
+                Section {
+                    Button(action: onStart) {
+                        Label("Empezar", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity)
+                    }
+                    Button(action: onNeverShow) {
+                        Text("Empezar y no volver a mostrar").frame(maxWidth: .infinity)
+                    }
+                    .foregroundColor(.secondary)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("¿Llevas todo?")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
 // MARK: - Resumen y repetición
 
 struct RouteSummaryView: View {
@@ -661,6 +733,8 @@ struct RouteSummaryView: View {
     /// Récords y tramos de color se calculan una vez: la repetición redibuja 30 veces por segundo.
     @State var recs: [String] = []
     @State var segs: [(coords: [CLLocationCoordinate2D], color: UIColor)] = []
+    /// Colorear el mapa por ritmo (dónde vas más lento o rápido) en vez de por pendiente.
+    @State var byPace = false
     let ticker = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
 
     /// Se calcula una vez por recorrido: la repetición redibuja 30 veces por segundo.
@@ -738,7 +812,13 @@ struct RouteSummaryView: View {
                     .frame(height: 300)
                     .listRowInsets(EdgeInsets())
                 if st.points.count > 1 { replayControls(st, i) }
-                legend
+                if st.hasTime && st.hasAlt {
+                    Picker("Colorear por", selection: $byPace) {
+                        Text("Pendiente").tag(false); Text("Ritmo").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                legend(st)
             }
             RouteSceneSection(workout: workout, mode: gpsMode)
             if !recs.isEmpty {
@@ -800,9 +880,12 @@ struct RouteSummaryView: View {
         .navigationTitle(workout.name)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            if segs.isEmpty { segs = st.segments(base: UIColor(Color.brand)) }
+            // Sin altitud, el mapa muestra directamente el ritmo.
+            if !st.hasAlt && st.hasTime { byPace = true }
+            if segs.isEmpty { segs = st.segments(base: UIColor(Color.brand), byPace: byPace) }
             recs = RouteDigest.records(for: workout, in: store.data.workouts)
         }
+        .onChange(of: byPace) { segs = st.segments(base: UIColor(Color.brand), byPace: $0) }
         .onReceive(ticker) { _ in
             guard playing else { return }
             progress = min(1, progress + 1 / (30 * replaySeconds))
@@ -844,13 +927,16 @@ struct RouteSummaryView: View {
         .padding(.vertical, 6)
     }
 
-    var legend: some View {
+    func legend(_ st: RouteStats) -> some View {
         let base = UIColor(Color.brand)
+        let pace = byPace && st.hasTime
+        let colors = pace ? RouteStats.paceColors(base) : (0..<3).map { RouteStats.shade(base, by: $0) }
+        let names = pace ? ["Más rápido", "Normal", "Más lento"] : ["Llano", "Pendiente media", "Mucha pendiente"]
         return HStack(spacing: 14) {
             ForEach(0..<3) { b in
                 HStack(spacing: 5) {
-                    Capsule().fill(Color(RouteStats.shade(base, by: b))).frame(width: 18, height: 6)
-                    Text(["Llano", "Pendiente media", "Mucha pendiente"][b]).font(.caption).foregroundColor(.secondary)
+                    Capsule().fill(Color(colors[b])).frame(width: 18, height: 6)
+                    Text(names[b]).font(.caption).foregroundColor(.secondary)
                 }
             }
         }
@@ -936,7 +1022,12 @@ struct RouteMap: UIViewRepresentable {
             m.setRegion(MKCoordinateRegion(center: here, latitudinalMeters: 450, longitudinalMeters: 450), animated: false)
             if !dog { m.setUserTrackingMode(.follow, animated: false) } // follow activa el punto azul
         }
-        let key = segments.reduce(0) { $0 + $1.coords.count } * 31 + segments.count
+        // Por componentes (no por instancia): el color se crea de nuevo en cada redibujado.
+        let key = segments.reduce(segments.count) { acc, s in
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            s.color.getRed(&r, green: &g, blue: &b, alpha: &a)
+            return acc &* 31 &+ s.coords.count &+ Int(r * 255) &* 65536 &+ Int(g * 255) &* 256 &+ Int(b * 255)
+        }
         if key != c.drawn {
             c.drawn = key
             m.removeOverlays(m.overlays)
