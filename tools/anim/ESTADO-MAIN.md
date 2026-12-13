@@ -1,0 +1,23 @@
+# Estado de Main (animaciones) — 13-12
+
+## Tanda 6 (en curso, sin commit hasta que pase la batería)
+- Motor: GRIP 0.104 (agarre en la raíz de los dedos), bloqueo de codo cerca del alcance (ssm 0.8-0.99; colgando con peso libre 0.8-0.9),
+  codo máx. 150°, omóplato cede hacia la mano (sOv ≤5 cm), apoyo de brazo solo si codo/antebrazo a <3,5 cm del equipo,
+  polo de rodilla arriba-afuera con pierna casi horizontal (rodillas cruzadas en tumbados), respaldo del IK sin normalizar vectores ~0.
+- Rack frontal: relC [0.3, 0.16], wrist -55, pole [1,-0.5,0.1]; giro de codos PT pole [0.3,0.1,1].
+- splitJerk: índices de cleanJerk corregidos (C[10],C[12],C[13],C[14],C[16],C[17]).
+- trxTriceps: manos a la frente, gw 0.27, pole [0.2,1,0.15].
+- Colgando con peso libre: banda 0.8-0.9 solo si mano >46-55 cm bajo el hombro, cerca de su vertical y no a ras de suelo (transición continua).
+- Cargadas: P2 [0.125,0.83]; bajada del rack con Md polo [0.25,-1,0.6] y clave intermedia; cleanJerk tiene 25 claves (splitJerk usa C[10],C[12],C[13],C[15],C[17],C[18]).
+- Recorrido: pulldownClose B relC [0.25,-0.07]; pendlayRow ch [0.16,-0.08]; negativePullup baja a colgado; facePull B a las sienes; lungeSmith = splitSquat con barra; incline B [-0.125,0.885].
+- Respaldo de hackSquat/pendulum: 0.54 x 0.24, más bajo y 1 cm atrás.
+
+## Pruebas nuevas (tools/anim)
+- anchortest.js (agarre ≤1,5 cm), amptest.js (recorrido), selftest.js (cuerpo contra cuerpo, cápsulas).
+
+## Pendiente
+- Anclaje: ohpSeated:dumbbell (brazo marcado como apoyado), sideBendDb / lateralLeanAway (5-6 cm), wristCurl x3 (~2 cm), heelTouch.
+- preacherCurl:dumbbell antebrazo/almohadilla 2,5 cm (la almohadilla se coloca desde la pose).
+- selftest: kbHalo, pulldownClose, hackSquatBar, kb swings (contacto antebrazo-muslo, revisar si es real).
+- Recorrido corto real: shrugs, kelsoShrug, floorDip, clamshell, tibialisRaise, calfPress.
+- Nota: cableFlyLow sin polea baja visible.
