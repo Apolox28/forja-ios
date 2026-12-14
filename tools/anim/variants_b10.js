@@ -28,7 +28,7 @@
     // Gironda (al esternón): el cuerpo se inclina atrás y el esternón llega a la barra
     variant('pullupSternum', 'pullup', { B: { hip: [0.2, 1.92], torso: -34, head: 12 } }); // el esternón llega a la barra
     // Con banda: la banda cuelga de la barra y pasa bajo los pies
-    variant('pullupBand', 'pullup', { bands: [[[0, 2.2, -0.05], 'footL'], [[0, 2.2, 0.05], 'footR']], A: { legs: { rel: [-0.02, -0.86], fw: 0.06 } }, B: { legs: { rel: [-0.02, -0.86], fw: 0.06 } } });
+    variant('pullupBand', 'pullup', { bands: [[[0.03, 2.2, -0.05], 'chest'], [[0.03, 2.2, 0.05], 'chest'], ['chest', 'kneeL'], ['chest', 'kneeR']], /* la banda cuelga por delante del pecho hasta las rodillas */ A: { legs: { th: 40, sh: -30, fw: 0.06, foot: 20 } }, B: { legs: { th: 40, sh: -30, fw: 0.06, foot: 20 } } });
     // Con kipping: balanceo arco-hueco y golpe de cadera que lleva la barbilla sobre la barra
     (function () {
       var arms = cloneP(PA.arms), arch = { hip: [-0.14, 1.33], torso: 12, head: -6, legs: { rel: [-0.3, -0.78], fw: 0.06 }, arms: arms };
@@ -101,7 +101,7 @@
     variant('singleLegRdlBar', 'singleLegRdl', { load: 'bar' });
     eachArm('singleLegRdlBar', function (a) { return { rel: [0.04, HANG, 0.08], palm: 'pro' }; });
     // Hiperextensión inversa: tumbado boca abajo con la cadera en el borde; las piernas estiradas suben atrás
-    variant('reverseHyper', 'hyperext', { scene: [], legLever: true, boxes: [[0.41, 0.86, 0, 0.62, 0.42]], p: ['glutes', 'hams'], s: ['lowback'], cam: { az: 30 },
+    variant('reverseHyper', 'hyperext', { scene: [], legLever: true, boxes: [[0.41, 0.86, 0, 0.62, 0.42], [0.68, 0.875, -0.1, 0.035, 0.035], [0.68, 0.875, 0.1, 0.035, 0.035]], p: ['glutes', 'hams'], s: ['lowback'], cam: { az: 30 },
       A: { hip: [-0.02, 1.03], torso: 90, head: -10, legs: { th: -4, sh: -4, fw: 0.1, foot: 30 }, arms: { ik: [0.66, 0.9], gw: 0.2, palm: 'pro' } },
       B: { hip: [-0.02, 1.03], torso: 90, head: -10, legs: { th: -88, sh: -88, fw: 0.1, foot: 70 }, arms: { ik: [0.66, 0.9], gw: 0.2, palm: 'pro' } } });
     // ---- Peso muerto y tirones ----

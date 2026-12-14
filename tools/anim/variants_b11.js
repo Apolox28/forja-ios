@@ -35,7 +35,7 @@
     // Pistol asistida: agarrada a las asas del TRX
     variant('pistolAssisted', 'pistol', { trx: [1.05, 2.35, 0], A: { arms: { relC: [0.42, 0.06], gw: 0.18, palm: 'neu', straight: 0.9 } }, B: { arms: { relC: [0.44, 0.14], gw: 0.18, palm: 'neu', straight: 0.95 } } });
     // Sissy con peso: un disco abrazado contra el pecho
-    variant('sissySquatWeighted', 'sissySquat', { load: 'plate', plateAtHands: 'grip', A: { arms: { relC: [0.27, -0.04], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] } }, B: { arms: { relC: [0.27, -0.04], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] } } });
+    variant('sissySquatWeighted', 'sissySquat', { load: 'plate', plateAtHands: 'grip', cam: { az: 15 }, A: { arms: { relC: [0.27, -0.04], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] } }, B: { hip: [0.18, 0.46], torso: -50, head: 16, legs: { ball: [0.13, 0.0], foot: 58, fw: 0.12 }, arms: { relC: [0.27, -0.04], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] } } });
     // Sentadilla con remo: de cara a la polea; abajo con los brazos estirados, al subir rema hacia el abdomen
     variant('squatRow', 'facePull', { pulleyY: 0.9, p: ['quads', 'lats'], s: ['glutes', 'deltsR', 'biceps'], A: null, B: null, period: 3600, cam: { az: 30 },
       keys: (function () {

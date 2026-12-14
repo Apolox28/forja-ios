@@ -40,3 +40,5 @@
 - Manos: ohpSeated:dumbbell eqOv (armSup falso por el respaldo), sideBendDb B HANG+0.07, heelTouch reach [0.22,0.12,0.23], wristCurlBehind wrist 48. lateralLeanAway sigue 2,8 cm a fase 0.19 (brazo en ángulos, la malla no llega).
 - kickback:cable: eqOv load 'cableR' (el cable iba a la mano de apoyo).
 - (Pausa 13-12 levantada el 14-12 19:23.) Antes: tanda 8 sin subir, en el árbol de trabajo sobre decc2ba. Batería b0bn2u8vw parada a medias: al retomar, hornear completo + batería (`batt4.sh`) antes de commit/push. Pendiente: lateralLeanAway (2,8 cm), rack (límite del modelo), resto de pendientes-t7-causas.txt.
+- Tanda 9: squatSafetyBar asas curvas (2 tramos, sin hombro), reverseHyper asideros, toeTouch relC [0.43,0.41] tronco -30, sissySquatWeighted B propio (tronco 55°/muslo 59°, cam az 15), kbClean rack codo bajo (relIk [0.2,0.02] z 0.06 pole [1,-1,-0.3]), pullupBand banda barra→pecho→rodillas (th 40 sh -30), deltStretch brazo más adelante y mano izq. sobre el antebrazo.
+- kbClean: clave extra 0.78 (bajada por delante de los muslos, sin roce de la pesa). toeTouch A también relC (coherencia).

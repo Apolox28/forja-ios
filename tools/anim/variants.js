@@ -706,9 +706,9 @@
       keys: [[0, H], [0.2, M], [0.42, T], [0.52, T], [0.72, M], [0.92, H], [1, H]] });
     // Cargada con kettlebell: desde la pasada entre las piernas, la pesa sube pegada al cuerpo y gira alrededor de la mano hasta la posición de rack
     var Mk = kp([-0.18, 0.84], 38, [0.08, 0.5, 0.0], [-0.6, -0.6, 0.3], 0); // a medio camino la pesa va por delante de los muslos, no a través
-    var C1 = kp([-0.08, 0.93], 16, [0.14, 0.92, 0.06], [0.2, -1, 0.3], 0.25), C2 = kp(STAND, 0, (function () { var b = { hip: STAND, torso: 0, legs: lg }; var r = relIk(b, [0.15, -0.1]); return [r[0], r[1], 0.1]; })(), [0.3, -1, 0.15], 1, 0);
+    var C1 = kp([-0.08, 0.93], 16, [0.14, 0.92, 0.06], [0.2, -1, 0.3], 0.25), C2 = kp(STAND, 0, (function () { var b = { hip: STAND, torso: 0, legs: lg }; var r = relIk(b, [0.2, 0.02]); return [r[0], r[1], 0.06]; })(), [1, -1, -0.3], 1, 0);
     variant('kbClean', 'swing', { side: 'R', both: ['glutes', 'hams', 'abs'], kbHand: ['R', 'hang'], A: null, B: null, p: ['glutes', 'hams', 'deltsF'], s: ['biceps', 'forearms', 'traps', 'abs'], period: 2200, thumb: 0.45,
-      keys: [[0, H], [0.08, H], [0.16, Mk], [0.24, C1], [0.36, C2], [0.56, C2], [0.7, C1], [0.88, H], [1, H]] });
+      keys: [[0, H], [0.08, H], [0.16, Mk], [0.24, C1], [0.36, C2], [0.56, C2], [0.7, C1], [0.78, kp([-0.12, 0.88], 28, [0.2, 0.62, 0.03], [-0.6, -0.6, 0.3], 0)] /* bajada por delante de los muslos */, [0.88, H], [1, H]] });
     // Arrancada con kettlebell: desde la pasada, tirón alto pegado al cuerpo y bloqueo por encima de la cabeza con la pesa sobre el antebrazo
     var S0 = kp([-0.03, 0.96], 4, [0.3, 0.9, 0.05], [-0.3, -1, 0.3], 0.1);
     var S1 = kp([-0.05, 0.95], 10, [0.22, 1.12, 0.1], [0.2, -1, 0.6], 0.4), S2 = kp(STAND, -1, (function () { var b = { hip: STAND, torso: -1, legs: lg }; var r = relIk(b, [0.02, 0.52]); return [r[0], r[1], 0.17]; })(), [0.4, -1, 0.5], 1, 0); S2.armsR.palm = 'pro'; // arriba con la palma al frente: con palma neutra el antebrazo se retorcía en el codo
@@ -974,8 +974,8 @@
       B: { hip: [-0.13, 0.94], torso: -10, head: 4, legs: { ik: [0.12, ANK], fw: 0.12 }, arms: { relC: [0.18, 0.5], gw: 0.14, palm: 'pro', straight: 0.95 } } });
     // Estiramiento de deltoides: el brazo derecho cruza por delante del pecho y la mano izquierda lo sujeta por encima del codo
     variant('deltStretch', 'frontRaise', { side: 'R', load: 'none', stack: false, p: ['deltsR'], s: ['deltsS', 'traps'], cam: { az: 50 },
-      A: Object.assign({}, ST, { armsR: { ik: [0.16, 1.32, -0.44], palm: [0, 0, -1], pole: [0.6, -0.3, 0], straight: 1 }, armsL: { ik: [0.24, 1.3, -0.02], palm: [0, 0, 1], pole: [0, -1, -0.3] }, arms: null }),
-      B: Object.assign({}, ST, { armsR: { ik: [0.14, 1.32, -0.47], palm: [0, 0, -1], pole: [0.6, -0.3, 0], straight: 1 }, armsL: { ik: [0.22, 1.3, -0.01], palm: [0, 0, 1], pole: [0, -1, -0.3] }, arms: null }) });
+      A: Object.assign({}, ST, { armsR: { ik: [0.36, 1.33, -0.3], palm: [0, 0, -1], pole: [0.6, -0.3, 0], straight: 1 }, armsL: { ik: [0.29, 1.3, -0.24], palm: [0, 0, 1], pole: [0, -1, -0.3] }, arms: null }),
+      B: Object.assign({}, ST, { armsR: { ik: [0.34, 1.33, -0.34], palm: [0, 0, -1], pole: [0.6, -0.3, 0], straight: 1 }, armsL: { ik: [0.29, 1.3, -0.24], palm: [0, 0, 1], pole: [0, -1, -0.3] }, arms: null }) });
     // Separación de banda: brazos estirados delante a la altura de los hombros; la banda se abre hasta tocar el pecho
     variant('bandPullApart', 'frontRaise', { load: 'none', bands: [['handL', 'handR']], p: ['deltsR'], s: ['traps', 'deltsS'],
       A: Object.assign({}, ST, { arms: { relC: [0.52, -0.06], gw: 0.15, palm: 'pro', straight: 0.95 } }), B: Object.assign({}, ST, { arms: { relC: [0.12, -0.06], gw: 0.6, palm: 'pro', straight: 0.95 } }) });
@@ -1166,7 +1166,7 @@
     // Gironda (al esternón): el cuerpo se inclina atrás y el esternón llega a la barra
     variant('pullupSternum', 'pullup', { B: { hip: [0.2, 1.92], torso: -34, head: 12 } }); // el esternón llega a la barra
     // Con banda: la banda cuelga de la barra y pasa bajo los pies
-    variant('pullupBand', 'pullup', { bands: [[[0, 2.2, -0.05], 'footL'], [[0, 2.2, 0.05], 'footR']], A: { legs: { rel: [-0.02, -0.86], fw: 0.06 } }, B: { legs: { rel: [-0.02, -0.86], fw: 0.06 } } });
+    variant('pullupBand', 'pullup', { bands: [[[0.03, 2.2, -0.05], 'chest'], [[0.03, 2.2, 0.05], 'chest'], ['chest', 'kneeL'], ['chest', 'kneeR']], /* la banda cuelga por delante del pecho hasta las rodillas */ A: { legs: { th: 40, sh: -30, fw: 0.06, foot: 20 } }, B: { legs: { th: 40, sh: -30, fw: 0.06, foot: 20 } } });
     // Con kipping: balanceo arco-hueco y golpe de cadera que lleva la barbilla sobre la barra
     (function () {
       var arms = cloneP(PA.arms), arch = { hip: [-0.14, 1.33], torso: 12, head: -6, legs: { rel: [-0.3, -0.78], fw: 0.06 }, arms: arms };
@@ -1239,7 +1239,7 @@
     variant('singleLegRdlBar', 'singleLegRdl', { load: 'bar' });
     eachArm('singleLegRdlBar', function (a) { return { rel: [0.04, HANG, 0.08], palm: 'pro' }; });
     // Hiperextensión inversa: tumbado boca abajo con la cadera en el borde; las piernas estiradas suben atrás
-    variant('reverseHyper', 'hyperext', { scene: [], legLever: true, boxes: [[0.41, 0.86, 0, 0.62, 0.42]], p: ['glutes', 'hams'], s: ['lowback'], cam: { az: 30 },
+    variant('reverseHyper', 'hyperext', { scene: [], legLever: true, boxes: [[0.41, 0.86, 0, 0.62, 0.42], [0.68, 0.875, -0.1, 0.035, 0.035], [0.68, 0.875, 0.1, 0.035, 0.035]], p: ['glutes', 'hams'], s: ['lowback'], cam: { az: 30 },
       A: { hip: [-0.02, 1.03], torso: 90, head: -10, legs: { th: -4, sh: -4, fw: 0.1, foot: 30 }, arms: { ik: [0.66, 0.9], gw: 0.2, palm: 'pro' } },
       B: { hip: [-0.02, 1.03], torso: 90, head: -10, legs: { th: -88, sh: -88, fw: 0.1, foot: 70 }, arms: { ik: [0.66, 0.9], gw: 0.2, palm: 'pro' } } });
     // ---- Peso muerto y tirones ----
@@ -1296,7 +1296,7 @@
     // Pistol asistida: agarrada a las asas del TRX
     variant('pistolAssisted', 'pistol', { trx: [1.05, 2.35, 0], A: { arms: { relC: [0.42, 0.06], gw: 0.18, palm: 'neu', straight: 0.9 } }, B: { arms: { relC: [0.44, 0.14], gw: 0.18, palm: 'neu', straight: 0.95 } } });
     // Sissy con peso: un disco abrazado contra el pecho
-    variant('sissySquatWeighted', 'sissySquat', { load: 'plate', plateAtHands: 'grip', A: { arms: { relC: [0.27, -0.04], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] } }, B: { arms: { relC: [0.27, -0.04], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] } } });
+    variant('sissySquatWeighted', 'sissySquat', { load: 'plate', plateAtHands: 'grip', cam: { az: 15 }, A: { arms: { relC: [0.27, -0.04], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] } }, B: { hip: [0.18, 0.46], torso: -50, head: 16, legs: { ball: [0.13, 0.0], foot: 58, fw: 0.12 }, arms: { relC: [0.27, -0.04], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] } } });
     // Sentadilla con remo: de cara a la polea; abajo con los brazos estirados, al subir rema hacia el abdomen
     variant('squatRow', 'facePull', { pulleyY: 0.9, p: ['quads', 'lats'], s: ['glutes', 'deltsR', 'biceps'], A: null, B: null, period: 3600, cam: { az: 30 },
       keys: (function () {
@@ -1418,8 +1418,8 @@
       variant('scissorKick', 'legRaise', { p: ['hipFlex', 'abs'], s: ['quads', 'adductors'], A: null, B: null, period: 1400, keys: [[0, fl(98, 138)], [0.5, fl(138, 98)], [1, fl(98, 138)]] });
     })();
     // Toques de pies: piernas verticales; los hombros se despegan y las manos suben a las puntas
-    variant('toeTouch', 'legRaise', { p: ['abs'], s: ['hipFlex'], A: { torso: -90, head: 0, legs: { th: 176, sh: 177, footRel: 25 }, arms: { ua: 168, fa: 168, palm: [0, 1, 0] } },
-      B: { torso: -60, head: 14, legs: { th: 176, sh: 177, footRel: 25 }, arms: { ua: 158, fa: 158, palm: [0, 1, 0] } } });
+    variant('toeTouch', 'legRaise', { p: ['abs'], s: ['hipFlex'], A: { torso: -90, head: 0, legs: { th: 176, sh: 177, footRel: 25 }, arms: { relC: [0.41, 0.39], gw: 0.17, palm: 'neu', pole: [0, -1, 0] } },
+      B: { torso: -30, head: 14, legs: { th: 176, sh: 177, footRel: 25 }, arms: { relC: [0.43, 0.41], gw: 0.17, palm: 'neu', pole: [0, -1, 0] } } });
     // Balanceo hueco: posición de hollow que se mece de los hombros a la zona lumbar
     variant('hollowRock', 'hollowHold', { period: 1600,
       A: { hip: [0, 0.15], torso: -70, head: 8, legs: { th: 104, sh: 105, footRel: 25 }, arms: { ua: 236, fa: 238, palm: [0, 1, 0] } },
