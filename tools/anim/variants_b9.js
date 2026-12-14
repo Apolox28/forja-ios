@@ -40,7 +40,7 @@
       keys: [[0, st({ arms: { ua: 2, fa: 4, palm: 'sup' } })], [0.38, st({ arms: { ua: 10, fa: 144, palm: 'sup' } })], [0.48, st({ arms: { ua: 10, fa: 144, palm: 'pro' } })], [0.9, st({ arms: { ua: 2, fa: 4, palm: 'pro' } })], [1, st({ arms: { ua: 2, fa: 4, palm: 'sup' } })]] });
     // Curl de muñeca por detrás con barra: la barra cuelga detrás de los glúteos; solo se mueven las muñecas
     variant('wristCurlBehind', 'curl', { p: ['forearmFlex'], s: ['forearms'], cam: { az: -130, el: 10 },
-      A: st({ arms: { rel: [-0.07, HANG + 0.02, 0.0], palm: 'pro', wrist: 0 } }), B: st({ arms: { rel: [-0.07, HANG + 0.02, 0.0], palm: 'pro', wrist: 55 } }) });
+      A: st({ arms: { rel: [-0.07, HANG + 0.02, 0.0], palm: 'pro', wrist: 0 } }), B: st({ arms: { rel: [-0.07, HANG + 0.02, 0.0], palm: 'pro', wrist: 48 } }) });
     // Sentadilla hack con barra: la barra cuelga detrás de las piernas con los brazos estirados; tronco casi vertical
     var HSA = { rel: [-0.09, HANG + 0.02, 0.0], palm: 'pro' };
     variant('hackSquatBar', 'deadlift', { keys: null, p: ['quads'], s: ['glutes', 'adductors', 'hams', 'forearms', 'traps'], thumb: 0.45, cam: { az: -150, el: 10 },

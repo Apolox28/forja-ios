@@ -87,7 +87,7 @@
       var arms = P.pushup.A.arms, back = { ik: [-0.92, 0.207], fw: 0.1, foot: 65, pole: [0.6, -1, 0] }, fr = { ik: [-0.2, 0.23], fw: 0.1, foot: 40, pole: [1, 0.12, 0] };
       var r = { hip: [-0.08, 0.44], torso: 70, legsL: back, legsR: fr, arms: arms }, l = { hip: [-0.08, 0.44], torso: 70, legsL: fr, legsR: back, arms: arms };
       // el cambio de piernas es un pequeño salto: los dos pies despegan al cruzarse
-      var sw = { ik: [-0.5, 0.46], fw: 0.1, foot: 50, pole: [1, -0.38, 0.1] }, m = { hip: [-0.08, 0.45], torso: 70, legsL: sw, legsR: sw, arms: arms };
+      var sw = { ik: [-0.56, 0.32], fw: 0.1, foot: 50, pole: [1, 0.35, 0] }, m = { hip: [-0.08, 0.45], torso: 70, legsL: sw, legsR: sw, arms: arms };
       variant('mountainClimber', 'pushup', { p: ['abs', 'hipFlex'], s: ['deltsF', 'quads', 'obliques'], A: null, B: null, period: 900, thumb: 0.0,
         keys: [[0, r], [0.25, m], [0.5, l], [0.75, m], [1, r]] });
     })();

@@ -97,7 +97,7 @@
     var bT = { hip: [-0.08, 0.9], torso: 7, legs: ft }, PT = Object.assign({}, bT, { arms: { ik: relIk(bT, [0.25, 0.05]), gw: 0.22, palm: 'pro', pole: [0.3, 0.1, 1] } }); // giro de codos: pasan por delante antes del rack (sin saltos de antebrazo)
     var b6 = { hip: STAND, torso: 2, head: -8, legs: ft }, P6 = Object.assign({}, b6, { arms: { ik: relIk(b6, [0.3, 0.16]), gw: 0.2, palm: 'pro', wrist: -55, pole: [1, -0.5, 0.1] } });
     variant('powerClean', 'deadlift', { cam: { az: 48, el: 8 }, p: ['glutes', 'quads', 'traps'], s: ['hams', 'deltsF', 'calves', 'lowback'], bakeBar: true, thumb: 0.5,
-      keys: [[0, P0], [0.06, P0], [0.18, P1], [0.26, P2], [0.29, P3], [0.355, P4], [0.39, PT], [0.43, P5], [0.5, P6], [0.6, P6], [0.72, P2], [0.86, P1], [0.96, P0], [1, P0]] });
+      keys: [[0, P0], [0.06, P0], [0.18, P1], [0.24, P2], [0.28, P3], [0.385, P4], [0.415, PT], [0.45, P5], [0.5, P6], [0.6, P6], [0.72, P2], [0.86, P1], [0.96, P0], [1, P0]] });
   })();
   // Peso muerto a una pierna: apoyo en la izquierda, la derecha se estira hacia atrás; mancuerna en la mano derecha
   variant('singleLegRdl', 'rdl', { side: 'L', load: 'handR', p: ['glutes', 'hams'], s: ['adductors', 'lowback'], keys: null, cam: { az: 25 },

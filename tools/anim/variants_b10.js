@@ -18,7 +18,7 @@
     // Pullover en máquina: sentado, los brazos bajan en arco desde detrás de la cabeza hasta delante del tronco
     variant('pulloverMachine', 'pulldown', { load: 'grips', leverPivot: [-0.14, 0.92, 0.5], scene: ['seatBack'], machinePos: [-0.75, -0.55, 0], p: ['lats'], s: ['pecs', 'triceps'], cam: { az: 50 },
       A: { hip: [-0.06, 0.52], torso: -6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [-0.05, 0.5], gw: 0.22, palm: 'pro', pole: [-0.5, 1, 0.3], straight: 0.8 } },
-      B: { hip: [-0.06, 0.52], torso: -6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.42, -0.12], gw: 0.22, palm: 'pro', pole: [-0.5, -1, 0.3], straight: 0.8 } } });
+      B: { hip: [-0.06, 0.52], torso: -6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.17, -0.46], gw: 0.22, palm: 'pro', pole: [-0.5, -1, 0.3], straight: 0.8 } } }); // los brazos bajan hasta los muslos
     // Remo alto isolateral en máquina: agarres arriba y delante; tira hacia abajo y atrás hasta el pecho
     variant('highRowMachine', 'pulldown', { load: 'grips', scene: ['seatBack'], machinePos: [0.8, -0.6, 0], s: ['traps', 'biceps', 'deltsR'], cam: { az: 40 },
       A: { hip: [-0.06, 0.52], torso: 7, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.42, 0.34], gw: 0.25, palm: 'neu', pole: [-1, -0.5, 0.4] } },
@@ -26,7 +26,7 @@
     // ---- Dominadas ----
     var PA = P.pullup.A, PB = P.pullup.B;
     // Gironda (al esternón): el cuerpo se inclina atrás y el esternón llega a la barra
-    variant('pullupSternum', 'pullup', { B: { hip: [0.14, 1.62], torso: -34, head: 12 } });
+    variant('pullupSternum', 'pullup', { B: { hip: [0.2, 1.92], torso: -34, head: 12 } }); // el esternón llega a la barra
     // Con banda: la banda cuelga de la barra y pasa bajo los pies
     variant('pullupBand', 'pullup', { bands: [[[0, 2.2, -0.05], 'footL'], [[0, 2.2, 0.05], 'footR']], A: { legs: { rel: [-0.02, -0.86], fw: 0.06 } }, B: { legs: { rel: [-0.02, -0.86], fw: 0.06 } } });
     // Con kipping: balanceo arco-hueco y golpe de cadera que lleva la barbilla sobre la barra
@@ -36,7 +36,7 @@
       var down = cloneP(top); down.hip = [-0.14, top.hip[1] - 0.08]; /* baja antes de volver al hueco: la cabeza no cruza la barra */ var rise = cloneP(top); rise.hip = [-0.14, top.hip[1] - 0.08];
       variant('kippingPullup', 'pullup', { A: null, B: null, period: 2400, thumb: 0.5, keys: [[0, PA], [0.12, arch], [0.27, hollow], [0.35, rise], [0.42, top], [0.52, top], [0.6, down], [0.68, hollow], [0.8, arch], [1, PA]] });
     })();
-    variant('pullupRings', 'pullup', { rings: 2.95 }); eachArm('pullupRings', function (a) { a.gw = 0.24; a.palm = 'neu'; a.ik = [0, 2.14]; return a; });
+    variant('pullupRings', 'pullup', { rings: 2.95, B: { hip: [-0.07, 1.86] } }); eachArm('pullupRings', function (a) { a.gw = 0.24; a.palm = 'neu'; a.ik = [0, 2.31]; return a; }); // anillas a la altura de la barra: abajo el brazo queda estirado
     // Escapulares: colgado con los brazos estirados; solo bajan y se juntan las escápulas (el cuerpo sube unos centímetros)
     variant('scapPullup', 'pullup', { s: ['lats', 'deltsR'], p: ['traps'], A: { hip: PA.hip, shr: 0.04 }, B: { hip: [PA.hip[0], PA.hip[1] + 0.05], torso: -3, shr: -0.03 } });
     eachArm('scapPullup', function (a) { a.straight = 1; return a; });
@@ -113,8 +113,8 @@
     variant('squatClean', 'powerClean', { keys: [[0, C0], [0.06, C0], [0.16, C1], [0.22, C2], [0.25, C3], [0.272, mixVal(C3, C4, 0.15)], [0.298, mixVal(C3, C4, 0.45)], [0.335, C4], [0.36, CT], [0.42, cq], [0.48, cq], [0.6, C6], [0.68, C6], [0.78, C2], [0.9, C1], [1, C0]] });
     var Mh = cloneP(mixVal(C6, C2, 0.45)); if (Mh.arms) Mh.arms.pole = [1, -0.2, 0.6]; // al bajar del rack los codos van por delante
     variant('hangClean', 'powerClean', { keys: [[0, C2], [0.08, C2], [0.14, C3], [0.215, C4], [0.255, CT], [0.3, C5], [0.38, C6], [0.5, C6], [0.6, Mh], [0.7, C2], [1, C2]] });
-    var jump = cloneP(C3); jump.hip = [0.0, 1.06]; jump.arms = cloneP(C3.arms); jump.arms.ik = [C3.arms.ik[0], C3.arms.ik[1] + 0.07]; jump.legs = { ik: [-0.04, ANK + 0.08], fw: 0.13, foot: 30 }; jump.shr = 0.06;
-    variant('jumpShrug', 'powerClean', { s: ['quads', 'calves', 'glutes'], p: ['traps'], keys: (function () { var st = cloneP(C3); st.arms = cloneP(C3.arms); st.shr = 0; st.torso = 0; st.hip = [-0.02, 0.98]; return [[0, st], [0.12, st], [0.32, C2], [0.38, C2], [0.52, jump], [0.66, st], [1, st]]; })(), thumb: 0.52 });
+    var jump = cloneP(C3); jump.hip = [0.0, 1.11]; jump.arms = cloneP(C3.arms); jump.arms.ik = [C3.arms.ik[0], C3.arms.ik[1] + 0.12]; jump.legs = { ik: [-0.04, ANK + 0.13], fw: 0.13, foot: 30 }; jump.shr = 0.06;
+    variant('jumpShrug', 'powerClean', { s: ['quads', 'calves', 'glutes'], p: ['traps'], keys: (function () { var st = cloneP(C3); st.arms = cloneP(C3.arms); st.shr = 0; st.torso = 0; st.hip = [-0.02, 0.98]; return [[0, st], [0.12, st], [0.32, C2], [0.38, C2], [0.52, jump], [0.66, st], [1, st]].map(function (k) { var q = cloneP(k[1]); q.arms = Object.assign({}, q.arms, { straight: 1 }); return [k[0], q]; }); })() /* brazos rectos todo el ciclo: el encogimiento lo hacen los trapecios */, thumb: 0.52 });
     var hp = cloneP(C3); hp.arms = { ik: relIk(C3, [0.16, -0.06]), gw: 0.22, palm: 'pro', pole: [0, 1, 0.8] };
     variant('highPull', 'powerClean', { p: ['traps', 'deltsS'], s: ['glutes', 'hams', 'quads'], keys: [[0, C0], [0.06, C0], [0.18, C1], [0.26, C2], [0.32, C3], [0.4, hp], [0.5, hp], [0.62, C2], [0.8, C1], [1, C0]] });
     variant('cleanPull', 'powerClean', { p: ['glutes', 'hams', 'traps'], s: ['quads', 'lowback'], keys: [[0, C0], [0.08, C0], [0.22, C1], [0.32, C2], [0.4, C3], [0.5, C3], [0.62, C2], [0.82, C1], [1, C0]] });

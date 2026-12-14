@@ -116,7 +116,7 @@
       var free = { ik: [0.04, 1.03, 0.22], palm: 'neu', pole: [-0.2, 0, 1] };
       variant('kbPress', 'ohp', { side: 'R', load: 'kb', kbHand: ['R', 'rack'], stack: false, p: ['deltsF'], s: ['triceps', 'deltsS', 'abs'],
         A: Object.assign({}, b, { armsR: { ik: [rk[0], rk[1], 0.1], palm: 'neu', pole: [0.3, -1, 0.15] }, armsL: free, arms: null, kbRack: 1 }),
-        B: Object.assign({}, b, { armsR: { ik: [up[0], up[1], 0.17], palm: 'neu', pole: [0, -1, 0.5], straight: 1 }, armsL: free, arms: null, kbRack: 1 }) });
+        B: Object.assign({}, b, { armsR: { ik: [up[0], up[1], 0.17], palm: 'pro', pole: [0.4, -1, 0.5], straight: 1 }, armsL: free, arms: null, kbRack: 1 }) });
     })();
     // Olímpicos derivados: arrancada colgante, arrancada de potencia, envión en tijera y press bajo la barra
     (function () {

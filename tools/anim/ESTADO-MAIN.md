@@ -29,3 +29,14 @@
 - preacherCurl core B fa 155 (había quedado en 76 por error → curl quieto).
 - pendlayRow despegue 0.1→0.23; devilPress claves intermedias.
 - amptest: mínimos propios (shrug 7, gemelo 4, muñeca 6, cuello 6, scap 4, tibialis 0), rodillas contadas, estáticos (pino, front lever, downDog) excluidos.
+
+## Tanda 8 (tras decc2ba)
+- Motor: con `wrist` el IK usa la longitud real codo-agarre (antebrazo + mano doblada) y la malla mantiene el antebrazo fuera de la línea codo-agarre (j.fdT). Arregla wristCurl x3 (manos 2 cm → ancladas). Opción `flexMax` por brazo.
+- Rack (RACK relC [0.2,0.18], wrist -65, pole [1,-0.2,0.1]): brazo ~47° en malla. LÍMITE: con las proporciones del modelo no cabe codo al frente con la barra sobre la clavícula (probado en rejilla: el codo solo va abajo, al lado o arriba). No reintentar sin cambiar el modelo de agarre del rack.
+- kbPress/kbSnatch arriba con palma prona (codo ya no se estrangula). pullupRings ik y 2.31 + B hip 1.86; pullupSternum B hip [0.2,1.92]; pulloverMachine B relC [0.17,-0.46]; landmineSquatPress U straight 0.85.
+- jumpShrug brazos rectos y salto 13 cm; mountainClimber cruce con pie levantado (sw [-0.56,0.32] polo [1,0.35,0]); shoulderTap mano al hombro contrario.
+- powerClean: claves P2..P5 re-temporizadas (misma cantidad: K[i] lo usan squatClean/hangClean/etc.).
+- La compensación de muñeca del IK es opcional (`wristIk: 1`, solo en RACK): activa para todos dejaba quietos los curls de muñeca. La corrección de malla (j.fdT) sí es general.
+- Manos: ohpSeated:dumbbell eqOv (armSup falso por el respaldo), sideBendDb B HANG+0.07, heelTouch reach [0.22,0.12,0.23], wristCurlBehind wrist 48. lateralLeanAway sigue 2,8 cm a fase 0.19 (brazo en ángulos, la malla no llega).
+- kickback:cable: eqOv load 'cableR' (el cable iba a la mano de apoyo).
+- (Pausa 13-12 levantada el 14-12 19:23.) Antes: tanda 8 sin subir, en el árbol de trabajo sobre decc2ba. Batería b0bn2u8vw parada a medias: al retomar, hornear completo + batería (`batt4.sh`) antes de commit/push. Pendiente: lateralLeanAway (2,8 cm), rack (límite del modelo), resto de pendientes-t7-causas.txt.
