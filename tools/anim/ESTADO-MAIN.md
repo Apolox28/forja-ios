@@ -47,3 +47,5 @@
 - manMaker: la flexión (0.07) y los remos (0.2/0.32) existen; alargar la plancha comprime el resto en fases y motion.js (por fase, sin periodo) marca tirones. Sin cambio.
 - Tanda 11: reverseHyper fixedGrips + manos a [0.82,0.8] gw 0.24 (asas con poste delante de la cabecera); deltStretch codo doblado: R ik [0.3,1.36,-0.22] pole [1,-0.2,0.3], L en el antebrazo [0.24,1.3,0.06] (codo 19 cm delante del hombro).
 - hyperextWeighted: el disco por defecto mira con la normal al suelo y desde las dos cámaras se ve de canto; necesitaría otra orientación en el motor. pullupNeutral ya tiene agarres paralelos (dudoso).
+- Tanda 12: hyperextWeighted disco en la nuca (plateAtHands grip); lateralLeanAway brazo dcho por objetivo de mano a 0,54 m del hombro (agarre ≤0,7 cm); mbRotThrow lanzamiento lateral (sideThrow en el motor); snowboard canto puntas/talones con cadera y brazos; climbing presas en las manos y bajo las puntas de los pies.
+- pullupSternum sin cerrar: toda pose con el pecho a la barra deja 1,7-1,8 cm de roce (meshtest satura); el horneado bakeBar aparta el cuerpo 7-15 cm, demasiado. manMaker queda con la secuencia original (retimes dan tirones de codo ≥31°).
