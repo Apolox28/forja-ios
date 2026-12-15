@@ -14,11 +14,14 @@ globalThis.FORJA3D_NO_BAKE = 1;
 const load = require('./nodemodel.js');
 const only = process.argv[2] ? process.argv[2].split(',') : null;
 const combos = only || require('./combos.json');
-const N = 21, COMP = 0.005;
+const N = +(process.env.NB || 31), COMP = 0.005; // NB: más muestras para movimientos rápidos (el motor lee el tamaño de cada tabla)
+// las fases 0 y 1 son la misma postura: el suavizado da la vuelta y los dos extremos quedan iguales (sin tirón al repetir)
+const PRV = i => (i === 0 ? N - 2 : i - 1), NXT = i => (i === N - 1 ? 1 : i + 1);
+const ends = M => { M[0].forEach((x, c) => { const v = Math.abs(x) >= Math.abs(M[N - 1][c]) ? x : M[N - 1][c]; M[0][c] = M[N - 1][c] = v; }); return M; };
 load(() => {
   const T = THREE, V = (x, y, z) => new T.Vector3(x, y, z);
-  const BAKED = {}, log = [];
-  combos.forEach(it => {
+  const BAKED = only ? JSON.parse(fs.readFileSync(F, 'utf8').match(/var BAKED = ([^\n]*); \/\/ se rellena/)[1]) : {}, log = []; // con lista: conserva lo ya horneado del resto
+  combos.forEach(it => { delete BAKED[it];
     const [key, eq] = it.split(':');
     const st = FORJA3D.createStage(key, eq), d = st.def;
     let body = null; st.scene.traverse(o => { if (o.isSkinnedMesh && o.geometry.attributes.position.count > 5000) body = o; });
@@ -131,15 +134,15 @@ load(() => {
               // elevaciones frontales: las mancuernas cuelgan delante de los muslos y se apartan hacia delante
               if ((key === 'frontRaise' || key === 'lateral') && items.length === 2) dir.copy(j.fwd).setY(0);
               dir.normalize();
-              const add = dir.multiplyScalar((best + 0.004) * 1000);
+              const add = dir.multiplyScalar((best + 0.012) * 1000); // margen: entre dos muestras la pesa no debe rozar
               who[hi].forEach(k => { const o = k === 'L' ? 0 : 3; H[pi][o] += add.x; H[pi][o + 1] += add.y; H[pi][o + 2] += add.z; });
               moved++;
             }
           });
         });
         // suavizado temporal (sin reducir picos: máximo local y luego promedio)
-        const Hs = H.map((r, i) => r.map((x, c) => { const a = H[Math.max(0, i - 1)][c], b = H[Math.min(N - 1, i + 1)][c]; const cand = [a, x, b]; return cand.reduce((m, q) => Math.abs(q) > Math.abs(m) ? q : m, 0); }));
-        H = Hs.map((r, i) => r.map((x, c) => 0.25 * Hs[Math.max(0, i - 1)][c] + 0.5 * x + 0.25 * Hs[Math.min(N - 1, i + 1)][c]));
+        const Hs = H.map((r, i) => r.map((x, c) => { const a = H[PRV(i)][c], b = H[NXT(i)][c]; const cand = [a, x, b]; return cand.reduce((m, q) => Math.abs(q) > Math.abs(m) ? q : m, 0); }));
+        H = ends(Hs.map((r, i) => r.map((x, c) => 0.25 * Hs[PRV(i)][c] + 0.5 * x + 0.25 * Hs[NXT(i)][c])));
         if (!moved) break;
       }
       const mx = Math.max(...H.map(r => Math.max(...r.map(Math.abs))));
@@ -152,7 +155,7 @@ load(() => {
     const fixedBar = (d.scene || []).indexOf('pullFrame') >= 0;
     const doBar = key !== 'skullCrusher' && (!d.keys || d.bakeBar) && !armsBar && (fixedBar || handleLoad || (eq === 'barbell' && ['bar', 'handsFront', 'hands'].indexOf(d.load) >= 0));
     if (doBar) {
-      const clrOf = pn => /Head|Neck/.test(pn) ? 0.042 : (/Spine|Hips|Shoulder|UpLeg|Leg$/.test(pn) ? 0.017 : 0);
+      const clrOf = pn => /Head/.test(pn) ? 0.035 : /Neck/.test(pn) ? 0.02 : (/Spine|Hips|UpLeg|Leg$/.test(pn) ? 0.016 : 0); // sin el hombro: su piel se mueve con el brazo y la barra del rack apoya en él // la barra puede apoyar (rack en los hombros, roce con los muslos), sin atravesar
       const clr = dom.map(clrOf);
       const Hb = phases.map(() => [0, 0, 0, 0, 0, 0]), Bb = phases.map(() => [0, 0]);
       const base = H ? H.map(r => r.slice()) : phases.map(() => [0, 0, 0, 0, 0, 0]);
@@ -184,7 +187,7 @@ load(() => {
             moved++;
           }
         });
-        const sm = (M2) => { const S = M2.map((r, i) => r.map((x, c) => [M2[Math.max(0, i - 1)][c], x, M2[Math.min(N - 1, i + 1)][c]].reduce((m, q) => Math.abs(q) > Math.abs(m) ? q : m, 0))); return S.map((r, i) => r.map((x, c) => 0.25 * S[Math.max(0, i - 1)][c] + 0.5 * x + 0.25 * S[Math.min(N - 1, i + 1)][c])); };
+        const sm = (M2) => { const S = M2.map((r, i) => r.map((x, c) => [M2[PRV(i)][c], x, M2[NXT(i)][c]].reduce((m, q) => Math.abs(q) > Math.abs(m) ? q : m, 0))); return ends(S.map((r, i) => r.map((x, c) => 0.25 * S[PRV(i)][c] + 0.5 * x + 0.25 * S[NXT(i)][c]))); };
         const h2 = sm(Hb), b2 = sm(Bb); h2.forEach((r, i) => { Hb[i] = r; }); b2.forEach((r, i) => { Bb[i] = r; });
         if (!moved) break;
       }

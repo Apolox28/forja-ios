@@ -10,12 +10,13 @@
   //  Medidas (metros)
   // ---------------------------------------------------------------------------
   // Medidas tomadas del esqueleto del modelo (escala: cadera a 0,97 m)
-  var SPINE = 0.4038, SHO_F = -0.0354, UA = 0.2228, FAW = 0.2643, GRIP = 0.066, FA = FAW + GRIP, TH = 0.4519, SH = 0.4323;
+  var SPINE = 0.4038, SHO_F = -0.0354, UA = 0.2228, FAW = 0.2643, GRIP = 0.104, FA = FAW + GRIP, TH = 0.4519, SH = 0.4323;
   var SHO_W = 0.1748, HIP_W = 0.0808, ANK = 0.0883, REACH = UA + FA;
   var Y = new T.Vector3(0, 1, 0);
 
   function V(x, y, z) { return new T.Vector3(x || 0, y || 0, z || 0); }
   function rad(a) { return a * Math.PI / 180; }
+  function deg(r) { return r * 180 / Math.PI; }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function smooth(t) { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); }
@@ -23,11 +24,27 @@
   // ---------------------------------------------------------------------------
   //  Cinemática
   // ---------------------------------------------------------------------------
-  function ik(root, target, l1, l2, pole) {
-    var d = target.clone().sub(root), dist = clamp(d.length(), 1e-4, l1 + l2 - 1e-4);
+  // polo de codo o rodilla; si viene mezclado entre una fase con polo y otra sin él, el que falta es el de por defecto
+  function poleOf(p, def, sg) {
+    if (p && p.mixPole) {
+      var a = p.mixPole[0] ? V(p.mixPole[0][0], p.mixPole[0][1], (p.mixPole[0][2] || 0) * sg) : def.clone(), b = p.mixPole[1] ? V(p.mixPole[1][0], p.mixPole[1][1], (p.mixPole[1][2] || 0) * sg) : def.clone();
+      a.normalize(); b.normalize(); var tq = p.mixPole[2];
+      if (a.dot(b) > -0.3) return a.lerp(b, tq).normalize(); // giro corto
+      var mid = V(0, 0, sg); mid.sub(a.clone().multiplyScalar(mid.dot(a))); if (mid.lengthSq() < 1e-4) mid = V(1, 0, 0); mid.normalize(); // polos casi opuestos: el codo pasa por fuera, sin dar la vuelta
+      return tq < 0.5 ? a.lerp(mid, tq * 2).normalize() : mid.lerp(b, tq * 2 - 1).normalize();
+    }
+    return (p ? V(p[0], p[1], (p[2] || 0) * sg) : def.clone()).normalize();
+  }
+  // soft: banda (fracción del largo) en la que la extensión final se suaviza; sin ella el codo salta al bloquearse
+  function ik(root, target, l1, l2, pole, soft, fbDir) {
+    var d = target.clone().sub(root), L = l1 + l2, raw = d.length(), u = raw / L;
+    if (soft && u > 1 - soft) raw = u >= 1 + soft ? L : L * (1 - (1 + soft - u) * (1 + soft - u) / (4 * soft));
+    var dist = clamp(raw, 1e-4, L - 1e-4);
     var dn = d.clone().normalize();
     var a = Math.acos(clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1));
-    var p = pole.clone().sub(dn.clone().multiplyScalar(pole.dot(dn)));
+    var pn = pole.length() > 0.999 ? pole.clone().normalize() : pole.clone(), p = pn.clone().sub(dn.clone().multiplyScalar(pn.dot(dn)));
+    // polo casi paralelo al hueso: se mezcla poco a poco con 'abajo y atrás' para que la articulación no dé la vuelta de golpe
+    var pw = Math.max(0, 1 - p.length() / 0.7); if (pw > 0) { var fb = fbDir ? fbDir.clone() : V(-0.3, -1, 0); fb.sub(dn.clone().multiplyScalar(fb.dot(dn))); if (fb.length() > 0.25) p.add(fb.normalize().multiplyScalar(pw * pw)); } // respaldo casi paralelo al hueso: normalizarlo daría una dirección al azar (rodillas cruzadas)
     if (p.lengthSq() < 1e-6) p = V(0, 1, 0).sub(dn.clone().multiplyScalar(dn.y));
     p.normalize();
     var mid = root.clone().add(dn.clone().multiplyScalar(Math.cos(a) * l1)).add(p.multiplyScalar(Math.sin(a) * l1));
@@ -40,6 +57,13 @@
   function footUp(f) { return V(Math.sin(rad(f)), Math.cos(rad(f)), 0); }
 
   function num(v) { return typeof v === 'boolean' ? (v ? 1 : 0) : v; }
+  // Palmas con nombre distinto y polos que solo define una fase: se guardan los dos extremos y se mezclan al resolver
+  var PALMS = { sup: 1, pro: 1, neu: 1, semi: 1 };
+  function softPair(key, a, b, t) {
+    if (key === 'pole' && (Array.isArray(a) || Array.isArray(b)) && (a == null || b == null || (Array.isArray(a) && Array.isArray(b) && a.length && b.length))) return { mixPole: [a || null, b || null, t] }; // dos polos: se giran (no se mezclan componente a componente)
+    if (key === 'palm' && a !== b && (PALMS[a] || Array.isArray(a) || a == null) && (PALMS[b] || Array.isArray(b) || b == null) && !(Array.isArray(a) && Array.isArray(b))) return { mixPalm: [a || 'neu', b || 'neu', t] };
+    return undefined;
+  }
   function mixVal(a, b, t) {
     a = num(a); b = num(b);
     if (typeof a === 'number' && b === undefined) return lerp(a, 0, t);
@@ -48,8 +72,8 @@
     if (Array.isArray(a) && Array.isArray(b)) return a.map(function (v, i) { return mixVal(v, b[i], t); });
     if (a && b && typeof a === 'object' && typeof b === 'object') {
       var r = {}, k;
-      for (k in a) r[k] = (k in b) ? mixVal(a[k], b[k], t) : (typeof num(a[k]) === 'number' ? mixVal(a[k], undefined, t) : a[k]);
-      for (k in b) if (!(k in r)) r[k] = (typeof num(b[k]) === 'number') ? mixVal(undefined, b[k], t) : b[k];
+      for (k in a) { var sp = softPair(k, a[k], b[k], t); r[k] = sp !== undefined ? sp : (k in b) ? mixVal(a[k], b[k], t) : (typeof num(a[k]) === 'number' ? mixVal(a[k], undefined, t) : a[k]); }
+      for (k in b) if (!(k in r)) { var sq = softPair(k, undefined, b[k], t); r[k] = sq !== undefined ? sq : (typeof num(b[k]) === 'number') ? mixVal(undefined, b[k], t) : b[k]; }
       return r;
     }
     return t < 0.5 ? a : b;
@@ -101,26 +125,36 @@
       if (A.ik) target = V(A.ik[0], A.ik[1], A.ik.length > 2 ? A.ik[2] * sg : sg * gw);
       else if (A.relC) target = j.shoC.clone().add(j.fwdT.clone().multiplyScalar(A.relC[0])).add(j.up.clone().multiplyScalar(A.relC[1])).add(j.sideT.clone().multiplyScalar(sg * gw));
       else if (A.rel) target = sh.clone().add(V(A.rel[0], A.rel[1], (A.rel[2] || 0) * sg));
-      else if (A.temple) target = j.head.clone().add(j.headFwd.clone().multiplyScalar(-0.02)).add(V(0, -0.01, sg * 0.105));
+      else if (A.temple) target = j.head.clone().add(j.headFwd.clone().multiplyScalar(A.templeF != null ? A.templeF : -0.02)).add(V(0, -0.01, sg * (A.templeW || 0.13))); // templeF/templeW: manos delante de la frente (disco)
       // desplazamiento precalculado para que la pesa no atraviese el cuerpo
       var hOff = f._hOff && f._hOff[k];
       if (hOff && (Math.abs(hOff[0]) + Math.abs(hOff[1]) + Math.abs(hOff[2])) > 1e-4) {
         if (!target) {
           var dA0 = A.plane === 'f' ? dirF(A.ua, sg) : dirS(A.ua), dB0 = A.plane === 'f' ? dirF(A.fa, sg) : dirS(A.fa);
-          target = sh.clone().add(dA0.multiplyScalar(UA)).add(dB0.multiplyScalar(FA));
-          if (!A.pole) A = Object.assign({}, A, { pole: [0, -1, 0.35] });
+          var e0 = sh.clone().add(dA0.multiplyScalar(UA));
+          target = e0.clone().add(dB0.multiplyScalar(FA));
+          // el polo apunta al codo de la postura sin desvío: al pasar a IK el codo no salta
+          var ax0 = target.clone().sub(sh).normalize(), pv0 = e0.clone().sub(sh);
+          pv0.sub(ax0.multiplyScalar(pv0.dot(ax0)));
+          if (!A.pole || A.pole.mixPole) A = Object.assign({}, A, { pole: pv0.lengthSq() > 1e-8 ? [pv0.x, pv0.y, pv0.z * sg] : [0, -1, 0.35] });
         }
         target = target.clone().add(V(hOff[0], hOff[1], hOff[2]));
       }
       if (target) {
         if (A.straight) {
-          var full = sh.clone().add(target.clone().sub(sh).normalize().multiplyScalar(REACH - 0.004));
+          var full = sh.clone().add(target.clone().sub(sh).normalize().multiplyScalar(REACH * 1.03)); // 1,03: pasado el margen suave del IK, el brazo queda recto de verdad
           target = target.clone().lerp(full, clamp(num(A.straight), 0, 1));
+        } else {
+          var dRe = target.distanceTo(sh) / REACH; // mano casi al alcance (bloqueo de press, colgado): el brazo termina de estirarse
+          var hang = f._free ? ssm(-0.46, -0.55, target.y - sh.y) * ssm(0.3, 0.2, Math.hypot(target.x - sh.x, target.z - sh.z)) : 0; // colgando con peso: brazo recto (antes de alargar el agarre ya lo estaba)
+          if (dRe > 0.8 && dRe < 1.05 && A.hand !== 'flat') target = target.clone().lerp(sh.clone().add(target.clone().sub(sh).normalize().multiplyScalar(REACH * 1.03)), ssm(0.8, 0.99 - 0.09 * hang, dRe));
         }
-        var pole = A.pole ? V(A.pole[0], A.pole[1], (A.pole[2] || 0) * sg)
-          : j.fwd.clone().multiplyScalar(-0.6).add(j.up.clone().multiplyScalar(-1)).add(V(0, 0, sg * 0.35));
-        var r = ik(sh, target, UA, FA, pole);
-        j.el[k] = r[0]; j.hand[k] = r[1]; j.tgt = j.tgt || {}; j.tgt[k] = { p: target.clone(), straight: !!(A.straight && num(A.straight) > 0.01) };
+        var wrT = (A.wrist && A.wristIk && A.hand !== 'flat') ? rad(num(A.wrist)) : 0, FAk = wrT ? Math.sqrt(FAW * FAW + GRIP * GRIP + 2 * FAW * GRIP * Math.cos(wrT)) : FA; // muñeca doblada: el agarre queda más cerca del codo y fuera de la línea del antebrazo
+        var dMin = Math.sqrt(UA * UA + FAk * FAk + 2 * UA * FAk * Math.cos(rad(A.flexMax || 150))), dT = target.distanceTo(sh); // codo como mucho a 150°: la mano no se mete en el hombro
+        if (dT < dMin && dT > 1e-4) target = sh.clone().add(target.clone().sub(sh).multiplyScalar(dMin / dT));
+        var pole = poleOf(A.pole, j.fwd.clone().multiplyScalar(-0.6).add(j.up.clone().multiplyScalar(-1)).add(V(0, 0, sg * 0.35)), sg);
+        var r = ik(sh, target, UA, FAk, pole, 0.03, V(-0.2, -1, 0.7 * sg));
+        j.el[k] = r[0]; j.hand[k] = r[1]; if (wrT) { j.wrB = j.wrB || {}; j.wrB[k] = Math.atan2(GRIP * Math.sin(wrT), FAW + GRIP * Math.cos(wrT)); } j.tgt = j.tgt || {}; j.tgt[k] = { p: target.clone(), straight: !!(A.straight && num(A.straight) > 0.01) };
       } else {
         var dA = A.plane === 'f' ? dirF(A.ua, sg) : dirS(A.ua);
         var dB = A.plane === 'f' ? dirF(A.fa, sg) : dirS(A.fa);
@@ -132,23 +166,32 @@
       var front = boneFront(j.el[k], j.hand[k], j.fwd);
       var palm;
       var pm = A.palm || 'neu';
-      if (Array.isArray(pm)) palm = V(pm[0], pm[1], (pm[2] || 0) * sg);
-      else if (pm === 'sup') palm = front.clone();
-      else if (pm === 'pro') palm = front.clone().multiplyScalar(-1);
-      else if (pm === 'semi') palm = front.clone().multiplyScalar(0.72).add(V(0, 0, -sg * 0.69)); // semisupina (barra Z): entre supina y neutra
-      else palm = V(0, 0, -sg); // neutra: palmas hacia el cuerpo
+      var palmVec = function (q) {
+        if (Array.isArray(q)) return V(q[0], q[1], (q[2] || 0) * sg);
+        if (q === 'sup') return front.clone();
+        if (q === 'pro') return front.clone().multiplyScalar(-1);
+        if (q === 'semi') return front.clone().multiplyScalar(0.72).add(V(0, 0, -sg * 0.69)); // semisupina (barra Z): entre supina y neutra
+        return V(0, 0, -sg); // neutra: palmas hacia el cuerpo
+      };
+      if (pm && pm.mixPalm) {
+        // de supina a prona (o al revés) la muñeca gira pasando por neutra, nunca da la vuelta de golpe
+        var pa = palmVec(pm.mixPalm[0]).normalize(), pb = palmVec(pm.mixPalm[1]).normalize(), pt = pm.mixPalm[2], nu = V(0, 0, -sg);
+        if (pa.dot(pb) < -0.3) palm = pt < 0.5 ? pa.lerp(nu, pt * 2) : nu.lerp(pb, pt * 2 - 1);
+        else palm = pa.lerp(pb, pt);
+      } else palm = palmVec(pm);
       palm.sub(fd.clone().multiplyScalar(palm.dot(fd)));
       if (palm.lengthSq() < 1e-4) palm = front.clone();
       j.palm[k] = palm.normalize();
       j.handMode[k] = A.hand || 'fist';
       j.wrist = j.wrist || {};
       if (A.wrist && !(A.hand === 'flat')) {
+        if (j.wrB && j.wrB[k] != null) { var bW = j.wrB[k], u0 = fd.clone(), p0 = j.palm[k].clone(); fd = u0.clone().multiplyScalar(Math.cos(bW)).sub(p0.clone().multiplyScalar(Math.sin(bW))).normalize(); j.palm[k] = p0.multiplyScalar(Math.cos(bW)).add(u0.multiplyScalar(Math.sin(bW))).normalize(); delete j.wrB[k]; } // el antebrazo se aparta de la línea codo-agarre para que la mano doblada caiga en el objetivo
         var wax = fd.clone().cross(j.palm[k]).normalize(), wr = rad(num(A.wrist));
         var hd2 = fd.clone().multiplyScalar(Math.cos(wr)).add(j.palm[k].clone().multiplyScalar(Math.sin(wr))).normalize();
         var pl2 = j.palm[k].clone().multiplyScalar(Math.cos(wr)).sub(fd.clone().multiplyScalar(Math.sin(wr))).normalize();
         var wpt = j.el[k].clone().add(fd.clone().multiplyScalar(FAW));
         j.hand[k] = wpt.clone().add(hd2.clone().multiplyScalar(GRIP));
-        j.palm[k] = pl2; j.wrist[k] = hd2;
+        j.palm[k] = pl2; j.wrist[k] = hd2; j.fdT = j.fdT || {}; j.fdT[k] = fd.clone(); // antebrazo real (la malla lo necesita: el agarre no está en su línea)
         if (j.tgt && j.tgt[k]) j.tgt[k].p = j.hand[k].clone(); // la mano gira alrededor de la muñeca
       }
       if (A.hand === 'flat' && A.flatDir) {
@@ -169,10 +212,11 @@
       else if (Lg.rel) ank = hp.clone().add(V(Lg.rel[0], Lg.rel[1], (Lg.rel[2] || 0) * sg));
       if (ank && !Lg.ball && ank.y < ANK) ank.y = ANK;
       if (ank) {
-        var kp = Lg.pole ? V(Lg.pole[0], Lg.pole[1], (Lg.pole[2] || 0) * sg) : V(1, 0.15, sg * 0.18);
+        var kdl = Math.abs(ank.clone().sub(hp).normalize().y), kdef = V(1, 0.15, sg * 0.18).lerp(V(0, 1, sg * 0.25), 1 - ssm(0.3, 0.6, kdl)); // pierna casi horizontal (tumbado): rodilla arriba y afuera, si no se cruza con la otra
+        var kp = poleOf(Lg.pole, kdef, sg);
         // punta del pie abierta: la rodilla sigue la dirección de los dedos
         if (Lg.toe) kp.add(V(0, 0, sg * Math.tan(rad(Lg.toe)) * kp.length()));
-        var rl = ik(hp, ank, TH, SH, kp);
+        var rl = ik(hp, ank, TH, SH, kp, 0.03, V(1, 0, 0));
         j.knee[k] = rl[0]; j.ank[k] = rl[1];
       } else {
         var tA = Lg.plane === 'f' ? dirF(Lg.th, sg) : dirS(Lg.th);
@@ -251,7 +295,7 @@
     sh: [[0, 0.052], [0.22, 0.056], [0.75, 0.036], [1, 0.03]],
     neck: [[0, 0.062], [1, 0.052]]
   };
-  var MUSCLES = ['pecs', 'pecsU', 'abs', 'lats', 'traps', 'trapsU', 'lowback', 'glutes', 'gluteMed', 'delts', 'deltsF', 'deltsS', 'deltsR', 'biceps', 'triceps', 'forearms', 'brachiorad', 'forearmFlex', 'forearmExt', 'quads', 'hipFlex', 'adductors', 'hams', 'calves', 'soleus', 'tibialis', 'obliques', 'trapsM', 'neck', 'adductorsV', 'quadsV', 'scapV', 'latsV', 'lowbackV', 'absV'];
+  var MUSCLES = ['pecs', 'pecsU', 'abs', 'lats', 'traps', 'trapsU', 'lowback', 'glutes', 'gluteMed', 'delts', 'deltsF', 'deltsS', 'deltsR', 'biceps', 'triceps', 'forearms', 'brachiorad', 'forearmFlex', 'forearmExt', 'quads', 'hipFlex', 'adductors', 'hams', 'calves', 'soleus', 'tibialis', 'obliques', 'trapsM', 'neck', 'adductorsV', 'quadsV', 'scapV', 'latsV', 'lowbackV', 'absV', 'pecsM', 'pecsL', 'absU', 'absL', 'gluteUp', 'gluteLow', 'bicLong', 'bicShort', 'brachialis', 'triLong', 'triLat', 'triMed', 'rectFem', 'vastLat', 'vastMed', 'hamLat', 'hamMed', 'calfLat', 'calfMed', 'trapsL', 'absM', 'oblUp', 'oblLow', 'serratus', 'latsUp', 'latsLow', 'teresMajor', 'infraspinatus', 'rhomboids', 'tfl', 'sartorius', 'addLong', 'gracilis', 'addMagnus', 'semiTend', 'semiMem', 'peroneals', 'flexRad', 'flexUln', 'extRad', 'extUln', 'neckSCM', 'neckBack', 'pecMinor', 'teresMinor', 'vastInt', 'gluteMin', 'oblInt', 'transverse'];
   var MUSCLE_MAP = { chest: 'pecs', back: 'lats', shoulders: 'delts', biceps: 'biceps', triceps: 'triceps', forearms: 'forearms',
     quads: 'quads', hamstrings: 'hams', glutes: 'glutes', calves: 'calves', core: 'abs' };
   var SKIN = 0xe7e8ec;
@@ -564,19 +608,20 @@
   def('goodMorning', { p: ['hams'], s: ['glutes', 'adductors', 'lowback'], load: 'back', cam: { az: 20 },
     A: { hip: STAND, torso: 2, legs: { ik: [0.0, ANK], fw: 0.15 }, arms: { bar: 'back' } },
     B: { hip: [-0.19, 0.94], torso: 72, head: -28, legs: { ik: [0.0, ANK], fw: 0.15 }, arms: { bar: 'back' } } });
-  // Zancada larga: pies juntos -> paso -> bajada -> subida -> vuelta. Mancuerna en la mano contraria.
+  // Zancada larga: pies juntos -> paso -> bajada -> subida -> vuelta. Una mancuerna en cada mano.
   (function () {
-    var hold = { rel: [0.02, HANG, 0.05], palm: 'neu' };
+    var hold = { rel: [0.0, HANG, 0.08], palm: 'neu' };
     var stand = { hip: [0, 0.97], torso: 0, legsL: { ball: [0.13, 0.0], foot: 0 }, legsR: { ik: [0, ANK] }, arms: hold };
     var lift = { hip: [0.08, 0.96], torso: 0, legsL: { ball: [0.13, 0.0], foot: 0 }, legsR: { ik: [0.38, 0.25] }, arms: hold };
     var plant = { hip: [0.33, 0.9], torso: 0, legsL: { ball: [0.13, 0.012], foot: 30 }, legsR: { ik: [0.78, ANK] }, arms: hold };
     var bottom = { hip: [0.35, 0.5], torso: 5, legsL: { ball: [0.13, 0.016], foot: 55 }, legsR: { ik: [0.78, ANK] }, arms: hold };
-    def('lunge', { side: 'R', p: ['quads'], s: ['glutes', 'adductors', 'soleus'], load: 'handL', cam: { az: 28 }, thumb: 0.45,
+    def('lunge', { side: 'R', p: ['quads'], s: ['glutes', 'adductors', 'soleus'], load: 'hands', cam: { az: 28 }, thumb: 0.45,
       keys: [[0, stand], [0.08, stand], [0.2, lift], [0.32, plant], [0.48, bottom], [0.56, bottom], [0.72, plant], [0.84, lift], [0.94, stand], [1, stand]] });
+    P.lunge.eqOv = { kettlebell: function (d) { return { load: 'goblet', keys: d.keys && d.keys.map(function (k) { return [k[0], Object.assign({}, k[1], { arms: { relC: [0.25, -0.03], gw: 0.045, palm: [0, 0.6, -1], pole: [0, -1, 0.5] } })]; }) }; } }; // pesa rusa sujeta al pecho (copa)
   })();
   def('legPress', { p: ['quads'], s: ['glutes', 'adductors', 'soleus'], load: 'sled', scene: ['legPress'], cam: { dist: 1.0, az: 4 },
-    A: { hip: [-0.32, 0.56], torso: -50, legs: { ik: [0.04, 0.88], fw: 0.15, foot: -135, pole: [-0.4, 1, 0.25] }, arms: { ik: [-0.22, 0.5], gw: 0.3, palm: 'neu' } },
-    B: { hip: [-0.32, 0.56], torso: -50, legs: { ik: [0.3, 1.13], fw: 0.15, foot: -135, pole: [-0.4, 1, 0.25] }, arms: { ik: [-0.22, 0.5], gw: 0.3, palm: 'neu' } } });
+    A: { hip: [-0.32, 0.56], torso: -50, legs: { ik: [0.04, 0.88], fw: 0.15, foot: -135, pole: [-0.4, 1, 0.25] }, arms: { ik: [-0.22, 0.5], gw: 0.3, palm: 'neu', pole: [0.3, -1, 0.9] } },
+    B: { hip: [-0.32, 0.56], torso: -50, legs: { ik: [0.3, 1.13], fw: 0.15, foot: -135, pole: [-0.4, 1, 0.25] }, arms: { ik: [-0.22, 0.5], gw: 0.3, palm: 'neu', pole: [0.3, -1, 0.9] } } });
   def('legExt', { p: ['quads'], load: 'machine', stack: true, scene: ['legExt'], machinePos: [-0.55, -0.62, 0], cam: { az: 35 },
     A: { hip: [-0.08, 0.58], torso: -10, legs: { th: 90, sh: 6, footRel: 0 }, arms: { ik: [0.0, 0.5], gw: 0.27, palm: 'neu' } },
     B: { hip: [-0.08, 0.58], torso: -10, legs: { th: 90, sh: 86, footRel: 0 }, arms: { ik: [0.0, 0.5], gw: 0.27, palm: 'neu' } } });
@@ -584,8 +629,13 @@
     A: { hip: [-0.05, 0.6], torso: 90, head: -10, legs: { th: -90, sh: -92, footRel: 25, footFlip: true }, arms: { ik: [0.5, 0.48], gw: 0.24, palm: 'pro' } },
     B: { hip: [-0.05, 0.6], torso: 90, head: -10, legs: { th: -94, sh: -228, footRel: 25, footFlip: true }, arms: { ik: [0.5, 0.48], gw: 0.24, palm: 'pro' } } });
   def('calf', { p: ['calves'], s: ['soleus'], load: 'hands', stack: true, scene: ['step'], cam: { az: 22 },
-    A: { hip: [-0.07, 1.0], torso: 0, legs: { ball: [0.08, 0.105], foot: -22, fw: 0.11 }, arms: { rel: [0.02, HANG, 0.06], palm: 'neu' } },
+    A: { hip: [-0.08, 0.985], torso: 0, legs: { ball: [0.08, 0.105], foot: -32, fw: 0.11 }, arms: { rel: [0.02, HANG, 0.06], palm: 'neu' } },
     B: { hip: [0.02, 1.115], torso: 0, legs: { ball: [0.08, 0.105], foot: 38, fw: 0.11 }, arms: { rel: [0.02, HANG, 0.06], palm: 'neu' } } });
+  // En máquina: almohadillas sobre los hombros en dos guías verticales y las dos manos en sus agarres (también en las variantes a una pierna)
+  P.calf.eqOv = { machine: function (d) {
+    var ar = function (p) { return p && Object.assign({}, p, { arms: { rel: [0.2, 0.0, 0.07], palm: 'neu' }, armsL: null, armsR: null }); };
+    return { yoke: { rail: -0.42, grips: true }, load: 'none', boxes: null, A: ar(d.A), B: ar(d.B), keys: d.keys && d.keys.map(function (k) { return [k[0], ar(k[1])]; }) };
+  } };
   def('seatedCalf', { p: ['soleus'], s: ['calves'], load: 'plates', scene: ['seatedCalf'], cam: { az: 30 },
     A: { hip: [-0.24, 0.6], torso: 2, legs: { ball: [0.3, 0.205], foot: -18, fw: 0.12, pole: [1, 0.6, 0] }, arms: { ik: [0.12, 0.72], gw: 0.24, palm: 'pro' } },
     B: { hip: [-0.24, 0.6], torso: 2, legs: { ball: [0.3, 0.205], foot: 30, fw: 0.12, pole: [1, 0.6, 0] }, arms: { ik: [0.12, 0.78], gw: 0.24, palm: 'pro' } } });
@@ -593,8 +643,8 @@
     A: { hip: [-0.12, 0.31], torso: -51, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { bar: 'hip' } },
     B: { hip: [-0.03, 0.62], torso: -98, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { bar: 'hip' } } });
   def('gluteKickback', { side: 'R', p: ['glutes'], s: ['hams'], load: 'ankle', stack: true, scene: ['towerFront'], cam: { az: 6 },
-    A: { hip: [0, 0.97], torso: 32, legsL: FEET, legsR: { th: 6, sh: 4 }, arms: { ik: [0.45, 1.12], gw: 0.2, palm: 'pro' } },
-    B: { hip: [0, 0.97], torso: 32, legsL: FEET, legsR: { th: -62, sh: -56 }, arms: { ik: [0.45, 1.12], gw: 0.2, palm: 'pro' } } });
+    A: { hip: [0, 0.97], torso: 32, legsL: FEET, legsR: { th: 6, sh: 4 }, arms: { ik: [0.69, 1.17], gw: 0.36, palm: 'neu', pole: [-0.3, -1, 0.4] } },
+    B: { hip: [0, 0.97], torso: 32, legsL: FEET, legsR: { th: -62, sh: -56 }, arms: { ik: [0.69, 1.17], gw: 0.36, palm: 'neu', pole: [-0.3, -1, 0.4] } } });
 
   // ---- Pecho ----
   def('bench', { p: ['pecs'], s: ['pecsU', 'deltsF', 'triceps'], load: 'bar', scene: ['bench', 'benchRack'], smith: true, liftAt: 0, cam: { y: 0.72 },
@@ -602,10 +652,11 @@
     B: { hip: [0.1, 0.56], torso: -90, legs: { ik: [0.55, ANK], fw: 0.24 }, arms: { ik: [-0.21, 0.71], gw: 0.34, palm: 'pro', pole: [0, -1, 0.25] } } });
   def('incline', { p: ['pecsU'], s: ['pecs', 'deltsF', 'triceps'], load: 'bar', scene: ['inclineBench'], smith: true, liftAt: 0,
     A: { hip: [0.05, 0.56], torso: -52, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { ik: [-0.26, 1.25], gw: 0.34, palm: 'pro', pole: [0, -1, 0.25] } },
-    B: { hip: [0.05, 0.56], torso: -52, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { ik: [-0.17, 0.92], gw: 0.34, palm: 'pro', pole: [0, -1, 0.25] } } });
+    B: { hip: [0.05, 0.56], torso: -52, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { ik: [-0.125, 0.885], gw: 0.34, palm: 'pro', pole: [0, -1, 0.25] } } });
   def('fly', { p: ['pecs'], s: ['pecsU', 'deltsF'], load: 'hands', scene: ['bench'], liftAt: 0, cam: { y: 0.72, az: 50 },
-    A: { hip: [0.1, 0.56], torso: -90, legs: { ik: [0.55, ANK], fw: 0.24 }, arms: { ik: [-0.3, 0.98, 0.12], pole: [0.4, -0.6, 0.5], palm: [0, 0, -1] } },
-    B: { hip: [0.1, 0.56], torso: -90, legs: { ik: [0.55, ANK], fw: 0.24 }, arms: { ik: [-0.3, 0.66, 0.54], pole: [0.4, -0.6, 0.5], palm: [0, 1, -0.3] } } });
+    A: { hip: [0.1, 0.56], torso: -90, legs: { ik: [0.55, ANK], fw: 0.24 }, arms: { ik: [-0.3, 1.07, 0.12], pole: [0.4, -0.6, 0.5], palm: [0, 0, -1] } }, // apertura: codo casi fijo y poco doblado (no es un press)
+    B: { hip: [0.1, 0.56], torso: -90, legs: { ik: [0.55, ANK], fw: 0.24 }, arms: { ik: [-0.3, 0.6, 0.72], pole: [0.4, -0.6, 0.5], palm: [0, 1, -0.3] } },
+    M: { hip: [0.1, 0.56], torso: -90, legs: { ik: [0.55, ANK], fw: 0.24 }, arms: { ik: [-0.3, 0.93, 0.56], pole: [0.4, -0.6, 0.5], palm: [0, 0.6, -0.8] } } });
   def('pullover', { p: ['lats'], s: ['pecs', 'triceps'], load: 'single', scene: ['bench'], liftAt: 0, cam: { y: 0.72 },
     A: { hip: [0.1, 0.56], torso: -90, legs: { ik: [0.55, ANK], fw: 0.24 }, arms: { ua: 178, fa: 182, palm: [1, 0, 0] } },
     B: { hip: [0.1, 0.56], torso: -90, legs: { ik: [0.55, ANK], fw: 0.24 }, arms: { ua: 262, fa: 268, palm: [0, 1, 0] } } });
@@ -615,11 +666,12 @@
     B: { hip: [-0.1, 0.56], torso: -8, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.31, 0.9], gw: 0.24, pole: [-1, -0.5, 0.45], palm: [0, 0, -1] } } });
   // Cruce de poleas: cada mano con su agarre (unilateral); los brazos siempre por delante del cuerpo
   def('cableFly', { p: ['pecs'], s: ['pecsU'], load: 'twinCable', stack: true, cam: { az: 55, dist: 1.1 },
-    A: { hip: [0, 0.96], torso: 14, legsL: { ik: [-0.18, ANK] }, legsR: { ik: [0.22, ANK] }, arms: { ik: [0.1, 1.4, 0.6], pole: [-1, 0.35, 0.55], palm: [0.4, -0.1, -1] } },
-    B: { hip: [0, 0.96], torso: 14, legsL: { ik: [-0.18, ANK] }, legsR: { ik: [0.22, ANK] }, arms: { ik: [0.47, 1.08, 0.07], pole: [-0.6, 0.1, 0.9], palm: [0, 0, -1] } } });
+    A: { hip: [0, 0.96], torso: 14, legsL: { ik: [-0.18, ANK] }, legsR: { ik: [0.22, ANK] }, arms: { ik: [0.15, 1.42, 0.71], pole: [-1, 0.35, 0.55], palm: [0.4, -0.1, -1] } }, // manos a ~55 cm del hombro en todo el arco: codo casi fijo
+    M: { hip: [0, 0.96], torso: 14, legsL: { ik: [-0.18, ANK] }, legsR: { ik: [0.22, ANK] }, arms: { ik: [0.46, 1.16, 0.5], pole: [-0.8, 0.2, 0.75], palm: [0.2, -0.05, -1] } },
+    B: { hip: [0, 0.96], torso: 14, legsL: { ik: [-0.18, ANK] }, legsR: { ik: [0.22, ANK] }, arms: { ik: [0.5, 1.04, 0.07], pole: [-0.6, 0.1, 0.9], palm: [0, 0, -1] } } });
   def('dip', { p: ['pecs'], s: ['triceps', 'deltsF', 'pecsU'], load: 'none', scene: ['dipStation'], liftAt: 0,
-    A: { hip: [-0.02, 1.38], torso: 6, legs: { rel: [-0.26, -0.7], pole: [1, 0, 0] }, arms: { ik: [0.0, 1.26], gw: 0.25, pole: [-1, 0, 0.2], palm: 'neu' } },
-    B: { hip: [-0.06, 1.175], torso: 15, legs: { rel: [-0.26, -0.7], pole: [1, 0, 0] }, arms: { ik: [0.0, 1.26], gw: 0.25, pole: [-1, 0, 0.2], palm: 'neu' } } });
+    A: { hip: [-0.02, 1.42], torso: 6, legs: { rel: [-0.26, -0.7], pole: [1, 0, 0] }, arms: { ik: [0.0, 1.26], gw: 0.25, pole: [-1, 0, 0.2], palm: 'neu' } },
+    B: { hip: [-0.06, 1.21], torso: 15, legs: { rel: [-0.26, -0.7], pole: [1, 0, 0] }, arms: { ik: [0.0, 1.26], gw: 0.25, pole: [-1, 0, 0.2], palm: 'neu' } } });
   // Flexiones: cuerpo recto (piernas alineadas con el tronco), codos hacia atrás
   def('pushup', { p: ['pecs'], s: ['pecsU', 'deltsF', 'triceps', 'abs'], load: 'none', liftAt: 0, cam: { y: 0.4, az: 30 },
     A: { hip: [-0.08, 0.46], torso: 75, legs: { ik: [-0.92, 0.207], fw: 0.1, foot: 65, pole: [0, -1, 0] }, arms: { ik: [0.33, 0.06], gw: 0.29, pole: [-1, 0.3, 0.45], hand: 'flat', flatDir: [1, 0, 0.15] } },
@@ -627,13 +679,13 @@
 
   // ---- Espalda ----
   def('row', { p: ['lats', 'trapsM'], s: ['deltsR', 'biceps', 'lowback'], load: 'bar',
-    A: { hip: [-0.15, 0.87], torso: 64, head: -28, legs: FEET, arms: { ik: [0.2, 0.55], gw: 0.27, pole: [-1, 0.5, 0.4], palm: 'pro' } },
+    A: { hip: [-0.15, 0.87], torso: 64, head: -28, legs: FEET, arms: { ik: [0.235, 0.55], gw: 0.27, pole: [-1, 0.5, 0.4], palm: 'pro' } },
     B: { hip: [-0.15, 0.87], torso: 64, head: -28, legs: FEET, arms: { ik: [0.09, 0.79], gw: 0.27, pole: [-1, 0.5, 0.4], palm: 'pro' } } });
   def('dbRow', { side: 'R', p: ['lats', 'trapsM'], s: ['deltsR', 'biceps'], load: 'handR', scene: ['rowBench'], cam: { az: 25 },
     A: { hip: [-0.1, 0.97], torso: 82, head: -20, legsL: { ik: [-0.52, 0.53], pole: [0, -1, 0] }, legsR: { ik: [0.0, ANK, 0.34] },
       armsL: { ik: [0.4, 0.5, 0.2], hand: 'flat', flatDir: [1, 0, 0] }, armsR: { ik: [0.31, 0.54, 0.24], pole: [-1, 0.6, 0.35], palm: 'neu' } },
     B: { hip: [-0.1, 0.97], torso: 82, head: -20, legsL: { ik: [-0.52, 0.53], pole: [0, -1, 0] }, legsR: { ik: [0.0, ANK, 0.34] },
-      armsL: { ik: [0.4, 0.5, 0.2], hand: 'flat', flatDir: [1, 0, 0] }, armsR: { ik: [0.07, 0.9, 0.25], pole: [-1, 0.6, 0.35], palm: 'neu' } } });
+      armsL: { ik: [0.4, 0.5, 0.2], hand: 'flat', flatDir: [1, 0, 0] }, armsR: { ik: [0.1, 0.88, 0.25], pole: [-1, 0.6, 0.35], palm: 'neu' } } });
   // Jalón: visto por detrás, polea delante; la barra baja hasta la parte alta del pecho
   def('pulldown', { p: ['lats'], s: ['biceps', 'deltsR', 'traps'], load: 'pulldown', stack: true, scene: ['pulldown'], cam: { az: -128, el: 14 },
     A: { hip: [0, 0.57], torso: -8, legs: { ik: [0.42, ANK], fw: 0.16 }, arms: { relC: [0.12, 0.44], gw: 0.42, pole: [0, -1, 0.6], palm: 'pro' } },
@@ -649,17 +701,17 @@
   // Face pull: los codos quedan por debajo de las manos (rotación externa)
   def('facePull', { p: ['deltsR'], s: ['deltsS', 'traps', 'biceps'], load: 'facePull', stack: true, scene: ['towerFront'], cam: { az: 6 },
     A: { hip: [-0.05, 0.96], torso: -3, legsL: { ik: [-0.2, ANK] }, legsR: { ik: [0.12, ANK] }, arms: { ik: [0.4, 1.47], gw: 0.08, pole: [-0.5, -0.8, 0.6], palm: 'neu' } },
-    B: { hip: [-0.05, 0.96], torso: -3, legsL: { ik: [-0.2, ANK] }, legsR: { ik: [0.12, ANK] }, arms: { ik: [0.06, 1.52], gw: 0.27, pole: [-0.5, -0.8, 0.6], palm: 'neu' } } });
+    B: { hip: [-0.05, 0.96], torso: -3, legsL: { ik: [-0.2, ANK] }, legsR: { ik: [0.12, ANK] }, arms: { ik: [0.0, 1.59], gw: 0.22, pole: [-0.6, -0.2, 1], palm: 'neu' } } }); // la cuerda se abre hasta las sienes, codos altos y afuera
   def('hyperext', { p: ['lowback'], s: ['glutes', 'hams'], load: 'none', scene: ['hyperBench'], cam: { az: 12 },
     A: { hip: [0, 0.98], torso: 132, legs: { ik: [-0.58, 0.38], fw: 0.1 }, arms: { relC: [0.15, -0.07], gw: -0.07, pole: [0, -1, 0.5], palm: 'neu' } },
     B: { hip: [0, 0.98], torso: 48, legs: { ik: [-0.58, 0.38], fw: 0.1 }, arms: { relC: [0.15, -0.07], gw: -0.07, pole: [0, -1, 0.5], palm: 'neu' } } });
   def('shrug', { p: ['trapsU'], s: ['traps', 'forearms'], load: 'handsFront', stack: true, cam: { az: 55 },
-    A: { hip: STAND, torso: 0, legs: FEET, arms: { rel: [0.05, HANG, 0.06], palm: 'pro' }, shr: 0 },
-    B: { hip: STAND, torso: 0, legs: FEET, arms: { rel: [0.05, HANG, 0.06], palm: 'pro' }, shr: 0.055 } });
+    A: { hip: STAND, torso: 0, legs: FEET, arms: { rel: [0.05, HANG, 0.06], palm: 'pro' }, shr: -0.02 }, // hombros caídos abajo, bien arriba: ~9 cm de recorrido
+    B: { hip: STAND, torso: 0, legs: FEET, arms: { rel: [0.05, HANG, 0.06], palm: 'pro' }, shr: 0.072 } });
 
   // ---- Hombros ----
   def('ohp', { p: ['deltsF'], s: ['deltsS', 'triceps', 'pecsU', 'traps'], load: 'bar', stack: true,
-    A: { hip: STAND, torso: 0, legs: FEET, arms: { ik: [0.1, 1.42], gw: 0.27, pole: [0.4, -1, 0.5], palm: 'pro' } },
+    A: { hip: STAND, torso: 0, legs: FEET, arms: { ik: [0.1, 1.405], gw: 0.27, pole: [0.4, -1, 0.5], palm: 'pro' } },
     B: { hip: STAND, torso: -2, legs: FEET, arms: { ik: [0.0, 1.88], gw: 0.27, pole: [0.4, -1, 0.5], palm: 'pro' } } });
   def('lateralRaise', { p: ['deltsS'], s: ['deltsF', 'traps'], load: 'hands', stack: true, cam: { az: 70 },
     A: { hip: STAND, torso: 0, legs: FEET, arms: { ua: 8, fa: 12, plane: 'f', palm: [0, 0, -1] } },
@@ -671,6 +723,13 @@
   def('uprightRow', { p: ['deltsS'], s: ['deltsF', 'traps', 'trapsU', 'biceps'], load: 'handsFront', stack: true, cam: { az: 62 },
     A: { hip: STAND, torso: 0, legs: FEET, arms: { rel: [0.12, HANG, -0.03], pole: [-0.2, 0.6, 1.4], palm: 'pro' } },
     B: { hip: STAND, torso: 0, legs: FEET, arms: { rel: [0.18, -0.07, -0.025], pole: [-0.5, 0.75, 1.5], palm: 'pro' } } });
+  // Polea: barra recta delante de los muslos colgada de la polea baja de una torre enfrente. Máquina: agarres con palanca.
+  function cableBarOv(fw) { return function (d) {
+    var ar = function (p) { return p && Object.assign({}, p, { arms: Object.assign({}, p.arms, { rel: [Math.max(fw, p.arms.rel[0]), p.arms.rel[1], Math.min(p.arms.rel[2], 0.0)] }) }); };
+    return { scene: ['towerFront'], anchor: [0.72, 0.12, 0], handleW: 0.5, A: ar(d.A), B: ar(d.B) };
+  }; }
+  P.shrug.eqOv = { cable: cableBarOv(0.15), machine: { load: 'grips' } };
+  P.uprightRow.eqOv = { cable: cableBarOv(0.12) };
 
   // ---- Brazos ----
   def('curl', { p: ['biceps'], s: ['forearms'], load: 'hands', stack: true,
@@ -679,13 +738,17 @@
   def('preacherCurl', { p: ['biceps'], s: ['forearms'], load: 'hands', stack: true, scene: ['preacher'], cam: { az: 68 },
     A: { hip: [-0.12, 0.6], torso: 15, legs: { ik: [0.28, ANK], fw: 0.16 }, arms: { ua: 70, fa: 76, palm: 'sup' } },
     B: { hip: [-0.12, 0.6], torso: 15, legs: { ik: [0.28, ANK], fw: 0.16 }, arms: { ua: 70, fa: 155, palm: 'sup' } } });
+  P.preacherCurl.eqOv = { machine: { load: 'grips', leverPivot: [0.16, 0.923, 0.33], leverFloor: true },
+    dumbbell: function (d) { var ar = function (p, r) { return Object.assign({}, p, { arms: { rel: r, palm: 'sup', pole: [0.3, -1, -0.2] } }); }; return { A: ar(d.A, [0.52, -0.156, 0.07]), B: ar(d.B, [0.345, 0.222, 0.07]) }; } }; // mancuernas: antebrazos algo abiertos para que las pesas no choquen
+  // máquina: agarre con palanca que gira en el eje del codo
   def('pushdown', { p: ['triceps'], load: 'pushdown', stack: true, scene: ['towerFront'], cam: { az: 6 },
     A: { hip: [-0.05, 0.96], torso: 10, legs: FEET, arms: { ua: -6, fa: 105, palm: 'pro' } },
     B: { hip: [-0.05, 0.96], torso: 10, legs: FEET, arms: { ua: -3, fa: 16, palm: 'pro' } } });
   // Extensión sobre la cabeza: ambas manos sujetan la mancuerna por el disco superior
   def('ohExt', { p: ['triceps'], load: 'overhead', stack: true, liftAt: 0, cam: { az: 25 },
-    A: { hip: STAND, torso: 0, legs: FEET, arms: { relC: [0.02, 0.52], gw: 0.03, pole: [0.7, 1, 0.1], palm: [0, 1, 0] } },
-    B: { hip: STAND, torso: 0, legs: FEET, arms: { relC: [-0.16, 0.19], gw: 0.03, pole: [0.7, 1, 0.1], palm: [0, 1, 0] } } });
+    A: { hip: STAND, torso: 0, legs: FEET, arms: { relC: [-0.03, 0.52], gw: 0.03, pole: [0.15, 1, 0.15], palm: 'pro' } },
+    B: { hip: STAND, torso: 0, legs: FEET, arms: { relC: [-0.2, 0.08], gw: 0.03, pole: [0, 1, 0.1], palm: 'pro' } } });
+  P.ohExt.eqOv = (function () { function sep(gw, palm) { return function (d) { var f = function (p) { return p && Object.assign({}, p, { arms: Object.assign({}, p.arms, { gw: gw, palm: palm || p.arms.palm }) }); }; return { A: f(d.A), B: f(d.B) }; }; } return { barbell: sep(0.1), cable: sep(0.07, 'neu'), dumbbell: sep(0.056) }; })(); // manos separadas: barra EZ, cuerda o una mancuerna sujeta por el disco
   def('skullCrusher', { p: ['triceps'], load: 'bar', scene: ['bench'], liftAt: 0, cam: { y: 0.72 },
     A: { hip: [0.1, 0.56], torso: -90, legs: { ik: [0.55, ANK], fw: 0.24 }, arms: { ua: 178, fa: 180, palm: 'pro' } },
     B: { hip: [0.1, 0.56], torso: -90, legs: { ik: [0.55, ANK], fw: 0.24 }, arms: { ua: 198, fa: 278, palm: 'pro' } } });
@@ -697,12 +760,12 @@
       armsL: { ik: [0.4, 0.5, 0.2], hand: 'flat', flatDir: [1, 0, 0] }, armsR: { rel: [-0.53, -0.07, 0.07], pole: [0, 1, 0.3], palm: 'neu' } } });
 
   // ---- Core ----
-  def('plank', { p: ['abs'], s: ['deltsF', 'glutes', 'quads'], load: 'none', scene: ['mat'], cam: { y: 0.3 },
-    A: { hip: [-0.3, 0.265], torso: 91, head: 4, legs: { ik: [-1.2, 0.207], fw: 0.1, foot: 65, pole: [0, -1, 0] }, arms: { ua: 0, fa: 90, palm: [0, -1, -0.5] } },
-    B: { hip: [-0.3, 0.273], torso: 91, head: 4, legs: { ik: [-1.2, 0.207], fw: 0.1, foot: 65, pole: [0, -1, 0] }, arms: { ua: 0, fa: 90, palm: [0, -1, -0.5] } } });
+  def('plank', { p: ['abs'], s: ['deltsF', 'glutes', 'quads'], load: 'none', scene: ['mat'], cam: { y: 0.3, az: 10, el: 8, el2: 14, dist: 1.15 }, // cámara baja de perfil: se ve la altura del cuerpo sobre el suelo
+    A: { hip: [-0.3, 0.33], torso: 94.5, head: -4, legs: { ik: [-1.2, 0.207], fw: 0.1, foot: 65, pole: [0, -1, 0] }, arms: { ua: 0, fa: 90, palm: [0, -1, -0.5] } },
+    B: { hip: [-0.3, 0.338], torso: 95.6, head: -4, legs: { ik: [-1.2, 0.207], fw: 0.1, foot: 65, pole: [0, -1, 0] }, arms: { ua: 0, fa: 90, palm: [0, -1, -0.5] } } });
   def('crunch', { p: ['abs'], machinePos: [-0.7, -0.8, 0], load: 'none', stack: true, scene: ['mat'], cam: { y: 0.35, az: 35 },
-    A: { hip: [0, 0.133], torso: -90, legs: { ik: [0.5, ANK], fw: 0.15 }, arms: { temple: 1, pole: [0.3, 0.2, 1], palm: [0, 0, -1] } },
-    B: { hip: [0, 0.133], torso: -64, head: 12, legs: { ik: [0.5, ANK], fw: 0.15 }, arms: { temple: 1, pole: [0.3, 0.2, 1], palm: [0, 0, -1] } } });
+    A: { hip: [0, 0.133], torso: -90, legs: { ik: [0.5, ANK], fw: 0.1, pole: [1, 0.2, 0.17] }, arms: { temple: 1, pole: [0.3, 0.2, 1], palm: [0, 0, -1] } },
+    B: { hip: [0, 0.133], torso: -64, head: 12, legs: { ik: [0.5, ANK], fw: 0.1, pole: [1, 0.2, 0.17] }, arms: { temple: 1, pole: [0.3, 0.2, 1], palm: [0, 0, -1] } } });
   // Elevación de piernas: los pies mantienen la misma posición respecto a la pierna
   def('legRaise', { p: ['hipFlex', 'abs'], s: ['quads'], load: 'none', scene: ['mat'], cam: { y: 0.4 },
     A: { hip: [0, 0.145], torso: -90, legs: { th: 86, sh: 87, footRel: 25 }, arms: { ua: 88, fa: 88, palm: [0, -1, 0] } },
@@ -718,7 +781,7 @@
   (function () {
     var down = { hip: STAND, torso: 0, legs: { ik: [0, ANK], fw: 0.1 }, arms: { ua: 6, fa: 4, plane: 'f', palm: [0, 0, -1] } };
     var air1 = { hip: [0, 1.05], torso: 0, legs: { ik: [0, 0.17], fw: 0.21, foot: 25 }, arms: { ua: 80, fa: 84, plane: 'f', palm: [0, -1, 0] } };
-    var wide = { hip: [0, 0.94], torso: 0, legs: { ik: [0, ANK], fw: 0.32 }, arms: { ua: 168, fa: 172, plane: 'f', palm: [0, 0, -1] } };
+    var wide = { hip: [0, 0.94], torso: 0, legs: { ik: [0, ANK], fw: 0.32 }, arms: { ua: 168, fa: 172, plane: 'f', palm: [0.7, 0, -0.7] } }; // palmas adelante y adentro: el giro no pasa por la dirección del brazo
     def('jumpingJack', { p: ['delts', 'calves'], s: ['quads', 'glutes'], load: 'none', cam: { az: 70 }, thumb: 0.45,
       keys: [[0, down], [0.1, down], [0.25, air1], [0.4, wide], [0.52, wide], [0.68, air1], [0.84, down], [1, down]] });
   })();
@@ -742,10 +805,11 @@
   function variant(k, base, ov) {
     var b = cloneP(P[base]);
     Object.keys(ov || {}).forEach(function (x) {
-      if ((x === 'A' || x === 'B') && b[x] && ov[x]) Object.keys(ov[x]).forEach(function (y) { if (ov[x][y] === null) delete b[x][y]; else b[x][y] = ov[x][y]; });
+      if ((x === 'A' || x === 'B' || x === 'M') && b[x] && ov[x]) Object.keys(ov[x]).forEach(function (y) { if (ov[x][y] === null) delete b[x][y]; else b[x][y] = ov[x][y]; });
       else if (ov[x] === null) delete b[x];
       else b[x] = ov[x];
     });
+    if (ov && (ov.A || ov.B || ov.keys) && !('M' in ov)) delete b.M; // la postura intermedia solo vale para las A y B con las que se definió
     P[k] = b; return b;
   }
   function eachArm(k, fn) { ['A', 'B'].forEach(function (f) { var a = P[k][f]; if (!a) return; ['arms', 'armsL', 'armsR'].forEach(function (n) { if (a[n]) a[n] = fn(cloneP(a[n]), f, n); }); }); }
@@ -760,7 +824,7 @@
   variant('curlHammer', 'curl', { p: ['brachiorad'], s: ['biceps', 'forearms'] });
   eachArm('curlHammer', function (a) { a.palm = 'neu'; return a; });
   // Con cuerda en polea baja: agarre neutro (martillo) con la cuerda
-  variant('curlRope', 'curlHammer', { rope: true });
+  variant('curlRope', 'curlHammer', { rope: true, A: { arms: { ua: 14, fa: 17, palm: 'neu' } } }); // abajo las manos algo adelantadas: la cuerda no roza los muslos
   // Inverso: agarre prono; braquiorradial y extensores del antebrazo
   variant('curlReverse', 'curl', { p: ['brachiorad'], s: ['biceps', 'forearmExt'] });
   eachArm('curlReverse', function (a) { a.palm = 'pro'; return a; });
@@ -773,8 +837,10 @@
   })();
   // Inclinado: sentado en banco a 45-60°, brazos colgando por detrás del torso; supina al subir
   variant('curlIncline', 'curl', { scene: ['inclineBench'], s: ['brachiorad'], cam: { az: 70, y: 0.75 },
-    A: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { rel: [0.03, HANG + 0.01, 0.12], palm: 'neu', pole: [-1, -0.2, 0.4] } },
-    B: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { rel: [0.1, -0.13, 0.09], palm: 'sup', pole: [-1, -0.6, 0.35] } } });
+    A: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { rel: [0.2, HANG + 0.06, 0.07], palm: 'neu', pole: [-1, -0.2, 0.2] } },
+    B: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { rel: [0.32, -0.04, 0.06], palm: 'sup', pole: [0, -1, 0.35] } } });
+  // a mitad de recorrido la mano describe el arco con el codo fijo bajo el hombro
+  (function (d) { var M = Object.assign({}, d.B, { arms: { rel: [0.27, -0.36, 0.065], palm: 'neu', pole: [0, -1, 0.35] } }); d.keys = [[0, d.A], [0.25, M], [0.5, d.B], [0.75, M], [1, d.A]]; })(P.curlIncline);
   // Araña: boca abajo sobre banco inclinado, brazos colgando en vertical; el codo no se mueve
   variant('curlSpider', 'curl', { scene: ['proneIncline'], s: ['brachiorad'], cam: { az: 60, y: 0.75 },
     A: { hip: [-0.1, 0.88], torso: 45, head: 10, legs: { ik: [-0.45, ANK], fw: 0.14 }, arms: { ua: 22, fa: 24, palm: 'sup' } },
@@ -794,12 +860,12 @@
       var ax = H.clone().sub(S).normalize(), pole = E.clone().sub(S).sub(ax.multiplyScalar(E.clone().sub(S).dot(ax)));
       return Object.assign({}, base, { armsR: { ik: [H.x, H.y, H.z], palm: palm, pole: [pole.x, pole.y, pole.z] } });
     }
-    return [[0, at(4)], [0.1, at(4)], [0.25, at(45)], [0.4, at(85)], [0.5, at(98)], [0.6, at(98)], [0.75, at(55)], [0.9, at(12)], [1, at(4)]];
+    return [[0, at(4)], [0.1, at(4)], [0.25, at(55)], [0.4, at(108)], [0.5, at(124)], [0.6, at(124)], [0.75, at(70)], [0.9, at(14)], [1, at(4)]];
   }
-  P.concentrationCurl.keys = concKeys('sup', -0.18); P.concentrationCurl.A = null; P.concentrationCurl.B = null; P.concentrationCurl.period = 3200; P.concentrationCurl.thumb = 0.5;
+  P.concentrationCurl.keys = concKeys('sup', -0.15); P.concentrationCurl.A = null; P.concentrationCurl.B = null; P.concentrationCurl.period = 3200; P.concentrationCurl.thumb = 0.5;
   // Bayesiano: polea baja detrás; el brazo empieza por detrás del cuerpo (bíceps estirado); un solo brazo
   variant('curlBayesian', 'curl', { side: 'R', load: 'cableR', towerPos: [-1.0, 0.24], anchor: [-0.92, 0.16, 0.24], s: ['brachiorad'], cam: { az: 50 },
-    A: { hip: STAND, torso: 6, legsL: { ik: [0.16, ANK] }, legsR: { ik: [-0.14, ANK] }, legs: null, armsR: { ua: -22, fa: -18, palm: 'sup' }, armsL: RELAX, arms: null },
+    A: { hip: STAND, torso: 6, legsL: { ik: [0.16, ANK] }, legsR: { ik: [-0.14, ANK], fw: 0.08 }, legs: null, armsR: { ua: -22, fa: -18, palm: 'sup' }, armsL: RELAX, arms: null },
     B: { hip: STAND, torso: 6, legsL: { ik: [0.16, ANK] }, legsR: { ik: [-0.14, ANK] }, legs: null, armsR: { ua: -16, fa: 120, palm: 'sup' }, armsL: RELAX, arms: null } });
   // Curl de muñeca: antebrazos sobre los muslos, solo se mueve la muñeca (flexores)
   variant('wristCurl', 'curl', { p: ['forearmFlex'], s: [], scene: ['stool'], cam: { az: 55, y: 0.6, dist: 0.8 },
@@ -825,8 +891,8 @@
   eachArm('pushdownReverse', function (a) { a.palm = 'sup'; return a; });
   // A una mano (agarre supino según ExRx); solo el brazo derecho
   variant('pushdownOneArm', 'pushdown', { side: 'R', load: 'cableR', anchor: [0.72, 2.12, 0.17],
-    A: { armsR: { ua: -2, fa: 105, palm: 'sup' }, armsL: { rel: [0.05, -0.3, 0.1], palm: 'neu' }, arms: null },
-    B: { armsR: { ua: -3, fa: 16, palm: 'sup' }, armsL: { rel: [0.05, -0.3, 0.1], palm: 'neu' }, arms: null } });
+    A: { armsR: { ua: -2, fa: 105, palm: 'sup' }, armsL: { rel: [0.1, -0.3, 0.1], palm: 'neu' }, arms: null },
+    B: { armsR: { ua: -3, fa: 16, palm: 'sup' }, armsL: { rel: [0.1, -0.3, 0.1], palm: 'neu' }, arms: null } });
   // Press de banca agarre cerrado: manos al ancho de hombros, codos pegados; principal el tríceps
   variant('benchClose', 'bench', { p: ['triceps'], s: ['pecs', 'pecsU', 'deltsF'] });
   eachArm('benchClose', function (a) { a.gw = 0.3; a.pole = [0.05, -1, 0.1]; return a; });
@@ -835,11 +901,11 @@
   eachArm('benchJM', function (a, f) { if (f === 'B') a.ik = [-0.34, 0.78]; a.pole = [1, -0.1, 0.15]; return a; });
   // Flexiones diamante: manos juntas bajo el pecho; principal el tríceps
   variant('pushupDiamond', 'pushup', { p: ['triceps'], s: ['pecs', 'deltsF'] });
-  eachArm('pushupDiamond', function (a) { a.gw = 0.07; a.flatDir = [1, 0, -0.45]; a.pole = [-1, 0.2, 0.25]; return a; });
+  eachArm('pushupDiamond', function (a) { a.gw = 0.12; a.flatDir = [1, 0, -0.6]; a.pole = [-1, 0.2, 0.25]; return a; });
   // Fondos en banco: manos en el borde del banco detrás de la cadera, piernas estiradas
   variant('benchDip', 'dip', { p: ['triceps'], s: ['deltsF', 'pecs'], scene: ['dipBench'], cam: { az: 45, y: 0.5 },
-    A: { hip: [0.01, 0.615], torso: -6, legs: { ik: [0.76, ANK], fw: 0.12 }, arms: { ik: [-0.12, 0.47], gw: 0.22, hand: 'flat', flatDir: [1, 0, 0], pole: [-1, 0.2, 0.3] } },
-    B: { hip: [0.0, 0.475], torso: -3, legs: { ik: [0.76, ANK], fw: 0.12 }, arms: { ik: [-0.12, 0.47], gw: 0.22, hand: 'flat', flatDir: [1, 0, 0], pole: [-1, 0.2, 0.3] } } });
+    A: { hip: [0.01, 0.615], torso: -6, legs: { ik: [0.76, ANK], fw: 0.12 }, arms: { ik: [-0.09, 0.47], gw: 0.22, hand: 'flat', flatDir: [1, 0, 0], pole: [-1, 0.2, 0.3] } },
+    B: { hip: [0.0, 0.5], torso: -3, legs: { ik: [0.76, ANK], fw: 0.12 }, arms: { ik: [-0.09, 0.47], gw: 0.22, hand: 'flat', flatDir: [1, 0, 0], pole: [-1, 0.2, 0.3] } } });
   // Fondos en máquina: sentado, empuja los agarres hacia abajo junto a la cadera
   variant('dipMachine', 'dip', { p: ['triceps'], s: ['pecs', 'deltsF'], load: 'grips', stack: true, scene: ['stool'], cam: { az: 40, y: 0.8 },
     A: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { rel: [0.03, -0.33, 0.09], palm: 'neu', pole: [-1, 0.2, 0.3] } },
@@ -874,20 +940,23 @@
     var sc0 = shoAt(base);
     variant('floorPress', 'bench', { scene: ['mat'], smith: false, cam: { y: 0.35, az: 40 },
       A: Object.assign({}, base, { arms: { ik: [sc0.x + 0.01, sc0.y + 0.46], gw: 0.4, palm: 'pro' } }),
-      B: Object.assign({}, base, { arms: { ik: [sc0.x + 0.07, sc0.y + 0.26], gw: 0.4, palm: 'pro', pole: [0.3, -1, 0.6] } }) }); // el codo apenas toca el suelo
+      B: Object.assign({}, base, { arms: { ik: [sc0.x + 0.07, sc0.y + 0.3], gw: 0.4, palm: 'pro', pole: [0, 0.15, 1] } }) }); // el codo apenas toca el suelo
   })();
   // Aperturas inclinadas: banco inclinado; principal el pectoral superior
   variant('flyIncline', 'fly', { p: ['pecsU'], s: ['pecs', 'deltsF'], scene: ['inclineBench'], cam: { az: 50, y: 0.85 },
-    A: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { relC: [0.46, 0.0], gw: 0.12, pole: [0.4, -0.6, 0.5], palm: [0, 0, -1] } },
-    B: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { relC: [0.15, 0.0], gw: 0.54, pole: [0.4, -0.6, 0.5], palm: [0.4, 0.8, -0.3] } } });
+    A: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { relC: [0.55, 0.0], gw: 0.12, pole: [0.4, -0.6, 0.5], palm: [0, 0, -1] } },
+    M: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { relC: [0.4, 0.0], gw: 0.48, pole: [0.4, -0.6, 0.5], palm: [0.2, 0.5, -0.8] } },
+    B: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { relC: [0.1, 0.0], gw: 0.7, pole: [0.4, -0.6, 0.5], palm: [0.4, 0.8, -0.3] } } });
   // Cruce de abajo arriba: poleas bajas; las manos suben de la cadera a la altura del pecho (pectoral superior)
   variant('cableFlyLow', 'cableFly', { p: ['pecsU'], s: ['pecs', 'deltsF'], pulleyY: 0.22,
-    A: { hip: [0, 0.97], torso: 6, arms: { ik: [0.16, 0.95, 0.44], pole: [-0.5, -0.6, 0.6], palm: [0.3, 0.6, -0.7] } },
-    B: { hip: [0, 0.97], torso: 6, arms: { ik: [0.45, 1.3, 0.08], pole: [-0.5, -0.6, 0.6], palm: [0, 0.4, -1] } } });
+    A: { hip: [0, 0.97], torso: 6, arms: { ik: [0.17, 0.96, 0.51], pole: [-0.5, -0.6, 0.6], palm: [0.3, 0.6, -0.7] } },
+    M: { hip: [0, 0.97], torso: 6, arms: { ik: [0.41, 1.09, 0.41], pole: [-0.5, -0.6, 0.6], palm: [0.15, 0.5, -0.85] } },
+    B: { hip: [0, 0.97], torso: 6, arms: { ik: [0.53, 1.28, 0.07], pole: [-0.5, -0.6, 0.6], palm: [0, 0.4, -1] } } });
   // Cruce de arriba abajo: poleas altas; las manos bajan hasta delante de la cadera (pectoral inferior)
   variant('cableFlyHigh', 'cableFly', { p: ['pecs'], s: ['pecsU', 'deltsF'],
-    A: { hip: [0, 0.96], torso: 18, arms: { ik: [0.04, 1.6, 0.62], pole: [-1, 0.35, 0.55], palm: [0.4, -0.2, -1] } },
-    B: { hip: [0, 0.96], torso: 18, arms: { ik: [0.4, 0.94, 0.08], pole: [-0.6, 0.1, 0.9], palm: [0, 0, -1] } } });
+    A: { hip: [0, 0.96], torso: 18, arms: { ik: [0.09, 1.61, 0.66], pole: [-1, 0.35, 0.55], palm: [0.4, -0.2, -1] } },
+    M: { hip: [0, 0.96], torso: 18, arms: { ik: [0.41, 1.16, 0.58], pole: [-0.8, 0.2, 0.75], palm: [0.2, -0.1, -1] } },
+    B: { hip: [0, 0.96], torso: 18, arms: { ik: [0.4, 0.91, 0.08], pole: [-0.6, 0.1, 0.9], palm: [0, 0, -1] } } });
   // Pec deck: sentado, antebrazos verticales en las almohadillas, brazos paralelos al suelo; se juntan delante
   // Peck deck (mariposa de almohadillas): sentado con la espalda apoyada, brazos a la altura de los hombros con los codos a 90°
   // y los antebrazos verticales contra las almohadillas; cierra los codos delante del pecho (aducción horizontal)
@@ -908,20 +977,21 @@
     variant('pushupIncline', 'pushup', { scene: ['handBench'], cam: { y: 0.55, az: 30 },
       A: { hip: inA.hip, torso: inA.torso, arms: { ik: [0.33, 0.5], gw: 0.29, pole: [-1, 0.3, 0.45], hand: 'flat', flatDir: [1, 0, 0.15] } },
       B: { hip: inB.hip, torso: inB.torso, arms: { ik: [0.33, 0.5], gw: 0.29, pole: [-1, 0.3, 0.45], hand: 'flat', flatDir: [1, 0, 0.15] } } });
-    var deA = lineBody([-0.95, 0.56], [0.3, 0.52]), deB = lineBody([-0.95, 0.56], [0.36, 0.28]);
+    var deA = lineBody([-0.95, 0.56], [0.31, 0.6]), deB = lineBody([-0.95, 0.56], [0.36, 0.28]);
     variant('pushupDecline', 'pushup', { p: ['pecsU'], s: ['pecs', 'deltsF', 'triceps'], scene: ['footBench'], cam: { y: 0.45, az: 30 },
       A: { hip: deA.hip, torso: deA.torso, legs: { ik: [-0.95, 0.56], fw: 0.1, foot: 70, pole: [0, -1, 0] } },
       B: { hip: deB.hip, torso: deB.torso, legs: { ik: [-0.95, 0.56], fw: 0.1, foot: 70, pole: [0, -1, 0] } } });
   })();
 
   // ---------------- Hombros ----------------
-  var OHP_LO = [0.135, 0.05], OHP_HI = [0.035, 0.51];
+  var OHP_LO = [0.135, 0.04], OHP_HI = [0.035, 0.51];
   // Press militar sentado (barra o mancuernas): sentado con respaldo
   variant('ohpSeated', 'ohp', { scene: ['seatBack'], cam: { az: 32, y: 0.95 },
     A: { hip: [-0.06, 0.52], torso: -4, legs: { ik: [0.38, ANK], fw: 0.2 }, arms: { relC: OHP_LO, gw: 0.27, pole: [0.4, -1, 0.5], palm: 'pro' } },
     B: { hip: [-0.06, 0.52], torso: -4, legs: { ik: [0.38, ANK], fw: 0.2 }, arms: { relC: OHP_HI, gw: 0.27, pole: [0.4, -1, 0.5], palm: 'pro' } } });
+  P.ohpSeated.eqOv = { dumbbell: { A: { hip: [-0.06, 0.52], torso: -4, legs: { ik: [0.38, ANK], fw: 0.2 }, arms: { relC: [OHP_LO[0] + 0.05, OHP_LO[1] + 0.02], gw: 0.27, pole: [0.4, -1, 0.5], palm: 'pro' } }, B: { hip: [-0.06, 0.52], torso: -4, legs: { ik: [0.38, ANK], fw: 0.2 }, arms: { relC: [OHP_HI[0] + 0.07, OHP_HI[1]], gw: 0.27, pole: [0.4, -1, 0.5], palm: 'pro' } } } }; // con mancuernas las manos iban 6 cm más atrás: el antebrazo rozaba el respaldo y la malla no se recalculaba
   // Press de hombro en máquina: sentado, agarres que suben en vertical
-  variant('ohpMachine', 'ohpSeated', { load: 'grips', machinePos: [-0.75, -0.55, 0] });
+  variant('ohpMachine', 'ohpSeated', { load: 'grips', machinePos: [-0.75, -0.55, 0], A: { arms: { relC: [0.135, 0.075], gw: 0.27, pole: [0.4, -1, 0.5], palm: 'pro' } } }); // abajo algo más alto: el codo no pasa de 155°
   // Press Arnold: empieza con las palmas hacia ti y los codos delante; los codos se abren mientras sube
   (function () {
     var b = { hip: STAND, torso: 0, legs: FEET };
@@ -943,7 +1013,7 @@
   // Press landmine: con un brazo, la barra sale del hombro hacia arriba y delante en diagonal
   variant('landminePress', 'ohp', { side: 'R', load: 'landmine', stack: false, cam: { az: 55 },
     A: { hip: [-0.02, 0.95], torso: 12, legsL: { ik: [0.22, ANK] }, legsR: { ik: [-0.24, ANK] }, legs: null, armsR: { relC: [0.2, -0.03], gw: 0.13, pole: [0.2, -1, 0.4], palm: 'neu' }, armsL: RELAX, arms: null },
-    B: { hip: [-0.02, 0.95], torso: 12, legsL: { ik: [0.22, ANK] }, legsR: { ik: [-0.24, ANK] }, legs: null, armsR: { relC: [0.44, 0.3], gw: 0.06, pole: [0.2, -1, 0.4], palm: 'neu' }, armsL: RELAX, arms: null } });
+    B: { hip: [-0.02, 0.95], torso: 12, legsL: { ik: [0.22, ANK] }, legsR: { ik: [-0.24, ANK] }, legs: null, armsR: { relC: [0.26, 0.54], gw: 0.06, pole: [0.2, -1, 0.4], palm: 'neu', straight: 1 }, armsL: RELAX, arms: null } }); // arriba el brazo termina estirado en diagonal, ~50° sobre la horizontal
   // Pájaros con mancuernas: tronco casi horizontal; los brazos se abren a los lados con el codo algo flexionado
   variant('reverseFlyDb', 'lateralRaise', { p: ['deltsR'], s: ['deltsS', 'traps'], cam: { az: 25 },
     A: { hip: [-0.2, 0.86], torso: 72, head: -24, legs: { ik: [0.0, ANK], fw: 0.15 }, arms: { ua: 6, fa: 14, plane: 'f', palm: 'neu' } },
@@ -961,9 +1031,10 @@
     A: { hip: STAND, torso: 8, legs: FEET, arms: { relC: [0.14, -0.52], gw: 0.2, palm: 'neu' } },
     B: { hip: STAND, torso: 8, legs: FEET, arms: { relC: [0.26, 0.47], gw: 0.44, palm: 'neu', straight: 1 } } });
   // Elevaciones laterales en máquina: sentado, codos flexionados contra las almohadillas, suben hasta la horizontal
-  variant('lateralRaiseMachine', 'lateralRaise', { load: 'none', stack: true, scene: ['stool'], machinePos: [0.75, -0.55, 0], cam: { az: 50, y: 0.9 },
-    A: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { relC: [0.2, -0.33], gw: 0.22, pole: [-0.2, -0.3, 1], palm: 'neu' } },
-    B: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { relC: [0.2, -0.02], gw: 0.54, pole: [-0.2, -0.3, 1], palm: 'neu' } } });
+  variant('lateralRaiseMachine', 'lateralRaise', { load: 'grips', leverPivot: [0.36, 0.93, 0.17], stack: true, scene: ['stool'], machinePos: [0.95, 0, 0], cam: { az: 50, y: 0.9, az2: -160 },
+    // codos a los lados doblados a 90° (antebrazo hacia delante); suben hasta la altura del hombro girando sobre el eje de la máquina
+    A: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { ik: [0.23, 0.65, 0.2], pole: [0, -1, 0.3], palm: 'neu' } },
+    B: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { ik: [0.23, 0.91, 0.45], pole: [-0.2, 0, 1], palm: 'neu' } } });
   // Elevación lateral en polea: un brazo; la polea baja queda del lado contrario y el cable cruza por delante
   variant('lateralRaiseCable', 'lateralRaise', { side: 'R', load: 'cableR', towerPos: [0.3, -0.85], anchor: [0.3, 0.16, -0.78],
     A: { hip: STAND, torso: 0, legs: FEET, armsR: { ua: 8, fa: 14, plane: 'f', palm: 'neu' }, armsL: { rel: [0.05, -0.3, -0.02], palm: 'neu' }, arms: null },
@@ -982,7 +1053,7 @@
       keys: [[0, hi], [0.1, hi], [0.27, md], [0.45, lo], [0.55, lo], [0.78, md], [0.95, hi], [1, hi]], cam: { az: 125, el: 12 } });
   })();
 
-  cam2('woodchop', 40, 12); cam2('pecDeck', 92, 12); cam2('chestPressIncline', 95, 12); cam2('ohpMachine', 92, 10); cam2('lateralRaiseMachine', 100, 12); cam2('reverseFlyMachine', -120, 14);
+  cam2('woodchop', 40, 12); cam2('pecDeck', 92, 12); cam2('chestPressIncline', 95, 12); cam2('ohpMachine', 92, 10); cam2('lateralRaiseMachine', -160, 12); cam2('reverseFlyMachine', -120, 14);
 
   // lote variants_b3.js
 
@@ -996,23 +1067,23 @@
   (function () {
     var b = { hip: [-0.3, 0.74], torso: 85, head: -30, legs: { ik: [-0.16, ANK], fw: 0.15 } };
     var fl = Object.assign({}, b, { arms: { ik: relIk(b, [0.52, -0.03]), gw: 0.27, pole: [-1, 0.5, 0.4], palm: 'pro' } });
-    var ch = Object.assign({}, b, { arms: { ik: relIk(b, [0.17, -0.15]), gw: 0.27, pole: [-1, 0.5, 0.4], palm: 'pro' } }); // la barra toca la parte baja del pecho
+    var ch = Object.assign({}, b, { arms: { ik: relIk(b, [0.16, -0.08]), gw: 0.27, pole: [-1, 0.5, 0.4], palm: 'pro' } }); // la barra toca la parte baja del pecho
     var md = Object.assign({}, b, { arms: { ik: [0.17, 0.46], gw: 0.27, pole: [-1, 0.5, 0.4], palm: 'pro' } });
     variant('pendlayRow', 'row', { A: null, B: null, bakeBar: true, cam: { az: 25 },
       // la barra rodea las rodillas por delante en un ligero arco (las rodillas no se mueven)
-      keys: [[0, fl], [0.12, fl], [0.22, md], [0.32, ch], [0.42, ch], [0.62, md], [0.76, fl], [1, fl]] });
+      keys: [[0, fl], [0.1, fl], [0.23, md], [0.33, ch], [0.42, ch], [0.62, md], [0.76, fl], [1, fl]] });
   })();
   // Remo en T: la barra (anclada detrás) pasa entre las piernas; agarre en V cerrado
   variant('tBarRow', 'row', { load: 'landmine', minePivot: [-1.6, 0.07, 0], mineBoth: true, mineOver: 0.2, minePlateR: 0.115, bakeBar: false, cam: { az: 30 },
-    A: { hip: [-0.22, 0.76], torso: 62, head: -24, legs: { ik: [0.0, ANK], fw: 0.21 }, arms: { relC: [0.5, 0.0], gw: 0.05, palm: 'neu', pole: [-1, 0.6, 0.4] } },
+    A: { hip: [-0.22, 0.76], torso: 62, head: -24, legs: { ik: [0.0, ANK], fw: 0.21 }, arms: { relC: [0.57, -0.02], gw: 0.05, palm: 'neu', pole: [-1, 0.6, 0.4] } },
     B: { hip: [-0.22, 0.76], torso: 62, head: -24, legs: { ik: [0.0, ANK], fw: 0.21 }, arms: { relC: [0.31, -0.05], gw: 0.05, palm: 'neu', pole: [-1, 0.6, 0.4] } } });
   // Remo Meadows: un brazo, la barra anclada en el suelo delante y a un lado; el codo sube alto y hacia atrás
   variant('meadowsRow', 'row', { side: 'R', load: 'landmine', minePivot: [0.55, 0.07, -1.4], cam: { az: 40 },
-    A: { hip: [-0.15, 0.85], torso: 60, head: -20, legsL: { ik: [0.22, ANK] }, legsR: { ik: [-0.18, ANK, 0.16] }, legs: null, armsR: { relC: [0.5, 0.02], gw: 0.2, palm: 'pro', pole: [-1, 0.6, 0.5] }, armsL: { ik: [0.08, 0.68, 0.13], hand: 'flat', flatDir: [1, -0.8, 0], pole: [0, 0.2, -1] }, arms: null },
-    B: { hip: [-0.15, 0.85], torso: 60, head: -20, legsL: { ik: [0.22, ANK] }, legsR: { ik: [-0.18, ANK, 0.16] }, legs: null, armsR: { relC: [0.26, -0.05], gw: 0.32, palm: 'pro', pole: [-1, 0.6, 0.5] }, armsL: { ik: [0.08, 0.68, 0.13], hand: 'flat', flatDir: [1, -0.8, 0], pole: [0, 0.2, -1] }, arms: null } });
+    A: { hip: [-0.15, 0.85], torso: 60, head: -20, legsL: { ik: [0.22, ANK] }, legsR: { ik: [-0.18, ANK, 0.16] }, legs: null, armsR: { relC: [0.5, 0.02], gw: 0.2, palm: 'pro', pole: [-1, 0.6, 0.5] }, armsL: { ik: [0.2, 0.56, 0.16], hand: 'flat', flatDir: [1, -0.8, 0], pole: [0, 0.2, -1] }, arms: null },
+    B: { hip: [-0.15, 0.85], torso: 60, head: -20, legsL: { ik: [0.22, ANK] }, legsR: { ik: [-0.18, ANK, 0.16] }, legs: null, armsR: { relC: [0.26, -0.05], gw: 0.32, palm: 'pro', pole: [-1, 0.6, 0.5] }, armsL: { ik: [0.2, 0.56, 0.16], hand: 'flat', flatDir: [1, -0.8, 0], pole: [0, 0.2, -1] }, arms: null } });
   // Remo invertido: cuerpo recto bajo una barra fija; el pecho sube hasta la barra
   (function () {
-    var lo = lineBody([1.0, ANK], [-0.04, 0.44]), hi = lineBody([1.0, ANK], [-0.02, 0.8]);
+    var lo = lineBody([1.0, ANK], [-0.11, 0.48]), hi = lineBody([1.0, ANK], [-0.12, 0.805]);
     var legs = { ik: [1.0, ANK], fw: 0.1, foot: -72 };
     var arms = { ik: [0.0, 0.97], gw: 0.3, palm: 'pro', pole: [0.2, -1, 0.5] };
     variant('invertedRow', 'row', { load: 'none', scene: ['lowBar'], cam: { az: 40, y: 0.55 },
@@ -1021,13 +1092,13 @@
   // Remo con pecho apoyado (banco inclinado boca abajo): los brazos cuelgan y los codos suben hacia atrás
   (function () {
     var b = { hip: [-0.1, 0.88], torso: 45, head: 10, legs: { ik: [-0.45, ANK], fw: 0.14 } };
-    var s0 = shoAt(b), top = relIk(b, [0.12, -0.12]); // las mancuernas llegan a la altura de las costillas sin llevar el codo demasiado atrás
+    var s0 = shoAt(b), top = relIk(b, [0.17, -0.15]); // las mancuernas llegan a la altura de las costillas sin llevar el codo demasiado atrás
     variant('chestSupportedRow', 'row', { load: 'hands', scene: ['proneBench'], cam: { az: 55, y: 0.75 },
       A: Object.assign({}, b, { arms: { ik: [s0.x + 0.04, s0.y - REACH + 0.014, 0.22], palm: 'neu', pole: [-1, 0.6, 0.4] } }),
       B: Object.assign({}, b, { arms: { ik: [top[0], top[1], 0.34], palm: 'neu', pole: [-1, 0.6, 0.4] } }) });
   })();
   // Jalones: agarre estrecho neutro (V), supino y a una mano
-  variant('pulldownClose', 'pulldown', { handleW: 0.2, s: ['biceps', 'brachiorad', 'deltsR', 'traps'] });
+  variant('pulldownClose', 'pulldown', { handleW: 0.2, s: ['biceps', 'brachiorad', 'deltsR', 'traps'], B: { arms: { relC: [0.25, -0.07], gw: 0.42, pole: [0, -1, 0.6], palm: 'pro' } } }); // el agarre estrecho baja hasta la parte alta del pecho
   eachArm('pulldownClose', function (a) { a.gw = 0.07; a.palm = 'neu'; return a; });
   variant('pulldownUnder', 'pulldown', { s: ['biceps', 'deltsR', 'traps'] });
   eachArm('pulldownUnder', function (a) { a.gw = 0.24; a.palm = 'sup'; return a; });
@@ -1041,12 +1112,12 @@
   // Ski ergómetro: tirón doble desde arriba con flexión de cadera y rodillas
   (function () {
     var up = { hip: [0, 0.97], torso: -2, legs: { ik: [0.0, ANK], fw: 0.14 }, arms: { relC: [0.28, 0.36], gw: 0.17, palm: 'neu', straight: 0.9 } };
-    var dn = { hip: [-0.18, 0.82], torso: 42, head: -12, legs: { ik: [0.0, ANK], fw: 0.14 }, arms: { relC: [0.13, -0.44], gw: 0.2, palm: 'neu' } };
+    var dn = { hip: [-0.18, 0.82], torso: 42, head: -12, legs: { ik: [0.0, ANK], fw: 0.14 }, arms: { relC: [0.15, -0.44], gw: 0.23, palm: 'neu' } }; // asas por fuera de los muslos
     variant('skiErg', 'pushdown', { p: ['lats', 'triceps', 'abs'], s: ['deltsR', 'quads', 'glutes'], load: 'twinCable', twinPos: [[0.62, -0.16], [0.62, 0.16]], pulleyY: 2.05, stack: true, A: null, B: null, period: 1400, cam: { az: 40 },
       keys: [[0, up], [0.38, dn], [0.5, dn], [1, up]] });
   })();
   // Dominadas: agarre neutro, supinas (chin-up) y colgarse de la barra
-  variant('deadHang', 'pullup', { p: ['forearms'], s: ['lats', 'deltsR'], B: { hip: [-0.03, 1.34], torso: 0, head: 0 } });
+  variant('deadHang', 'pullup', { p: ['forearms'], s: ['lats', 'deltsR'], A: { hip: [-0.03, 1.3], arms: { ik: [0.0, 2.22], gw: 0.4, palm: 'pro', straight: 1 } }, B: { hip: [-0.03, 1.315], torso: 0, head: 0, arms: { ik: [0.0, 2.22], gw: 0.4, palm: 'pro', straight: 1 } } }); // cuelga con los brazos estirados
   // Remo sentado a una mano y remo en máquina con pecho apoyado
   variant('seatedRowOneArm', 'seatedRow', { side: 'R', load: 'cableR', anchor: [0.95, 0.8, 0.12],
     A: { armsR: { ik: [0.2, 0.8, 0.12], pole: [-1, -0.4, 0.8], palm: 'neu' }, armsL: { rel: [0.32, -0.3, 0.02], hand: 'flat', flatDir: [1, -0.3, 0] }, arms: null, twist: -10 },
@@ -1068,7 +1139,7 @@
   variant('stiffLeg', 'rdl', { keys: hingeKeys([[-0.02, 0.97, 2, 0.83], [-0.13, 0.95, 35, 0.77], [-0.2, 0.94, 60, 0.645], [-0.25, 0.93, 80, 0.505]], 0.085) });
   // Barra hexagonal: manos a los costados con agarre neutro, más flexión de rodillas y tronco más vertical
   (function () {
-    function pose(h, t) { var b = { hip: h, torso: t, head: -t * 0.3, legs: { ik: [-0.02, ANK], fw: 0.13 } }; var s0 = shoAt(b); return Object.assign(b, { arms: { ik: [s0.x, s0.y - REACH + 0.006], gw: 0.29, palm: 'neu', pole: [-1, 0.2, 0.6] } }); }
+    function pose(h, t) { var b = { hip: h, torso: t, head: -t * 0.3, legs: { ik: [-0.045, ANK], fw: 0.13 } }; /* pies algo atrás: la barra no roza las espinillas */ var s0 = shoAt(b); return Object.assign(b, { arms: { ik: [s0.x, s0.y - REACH + 0.006], gw: 0.29, palm: 'neu', pole: [-1, 0.2, 0.6] } }); }
     var p0 = pose([-0.19, 0.5], 42), p1 = pose([-0.14, 0.68], 30), p2 = pose([-0.06, 0.88], 14), p3 = pose([0, 0.97], 1);
     variant('trapBarDeadlift', 'deadlift', { load: 'hexbar', p: ['quads', 'glutes'], s: ['hams', 'lowback', 'traps', 'forearms', 'adductors'], thumb: 0.05,
       keys: [[0, p0], [0.06, p0], [0.22, p1], [0.36, p2], [0.5, p3], [0.6, p3], [0.74, p2], [0.86, p1], [0.96, p0], [1, p0]] });
@@ -1077,13 +1148,14 @@
   (function () {
     var ft = { ik: [-0.04, ANK], fw: 0.13 };
     function hp(h, t, bar, extra) { return Object.assign({ hip: h, torso: t, head: -t * 0.3, legs: ft, arms: { ik: bar, gw: 0.25, palm: 'pro' } }, extra || {}); }
-    var P0 = hp([-0.34, 0.635], 74, [0.082, 0.225]), P1 = hp([-0.33, 0.84], 74, [0.082, 0.45]), P2 = hp([-0.14, 0.95], 22, [0.05, 0.86]);
-    var P3 = hp([0.0, 1.0], -4, [0.03, 0.91], { shr: 0.05 });
-    var b4 = { hip: [-0.04, 0.94], torso: 4, legs: ft }, P4 = Object.assign({}, b4, { arms: { ik: relIk(b4, [0.14, -0.04]), gw: 0.27, palm: 'pro', pole: [0, 1, 0.8] } });
-    var b5 = { hip: [-0.12, 0.84], torso: 10, head: 0, legs: ft }, P5 = Object.assign({}, b5, { arms: { ik: relIk(b5, [0.165, 0.05]), gw: 0.2, palm: 'pro', pole: [1, -0.3, 0.2] } });
-    var b6 = { hip: STAND, torso: 2, legs: ft }, P6 = Object.assign({}, b6, { arms: { ik: relIk(b6, [0.165, 0.05]), gw: 0.2, palm: 'pro', pole: [1, -0.3, 0.2] } });
-    variant('powerClean', 'deadlift', { p: ['glutes', 'quads', 'traps'], s: ['hams', 'deltsF', 'calves', 'lowback'], bakeBar: true, thumb: 0.5,
-      keys: [[0, P0], [0.06, P0], [0.18, P1], [0.26, P2], [0.3, P3], [0.35, P4], [0.4, P5], [0.5, P6], [0.6, P6], [0.72, P2], [0.86, P1], [0.96, P0], [1, P0]] });
+    var P0 = hp([-0.34, 0.635], 74, [0.082, 0.225]), P1 = hp([-0.33, 0.84], 74, [0.1, 0.45]), P2 = hp([-0.14, 0.95], 22, [0.125, 0.83]); /* la barra pasa pegada por delante de rodillas y muslos (antes los atravesaba y el horneado la apartaba 10-14 cm) */
+    var P3 = hp([0.0, 1.0], -4, [0.11, 0.93], { shr: 0.05 }); P3.arms.pole = [0, 1, 0.8]; // mismo polo que el tirón alto: el codo no da la vuelta al doblarse
+    var b4 = { hip: [-0.04, 0.94], torso: 4, legs: ft }, P4 = Object.assign({}, b4, { arms: { ik: relIk(b4, [0.16, 0.03]), gw: 0.27, palm: 'pro', pole: [0, 1, 0.8] } });
+    var b5 = { hip: [-0.12, 0.84], torso: 10, head: -8, legs: ft }, P5 = Object.assign({}, b5, { arms: { ik: relIk(b5, [0.3, 0.16]), gw: 0.2, palm: 'pro', wrist: -55, pole: [1, -0.5, 0.1] } }); /* rack: codos altos y por delante */
+    var bT = { hip: [-0.08, 0.9], torso: 7, legs: ft }, PT = Object.assign({}, bT, { arms: { ik: relIk(bT, [0.25, 0.05]), gw: 0.22, palm: 'pro', pole: [0.3, 0.1, 1] } }); // giro de codos: pasan por delante antes del rack (sin saltos de antebrazo)
+    var b6 = { hip: STAND, torso: 2, head: -8, legs: ft }, P6 = Object.assign({}, b6, { arms: { ik: relIk(b6, [0.3, 0.16]), gw: 0.2, palm: 'pro', wrist: -55, pole: [1, -0.5, 0.1] } });
+    variant('powerClean', 'deadlift', { cam: { az: 48, el: 8 }, p: ['glutes', 'quads', 'traps'], s: ['hams', 'deltsF', 'calves', 'lowback'], bakeBar: true, thumb: 0.5,
+      keys: [[0, P0], [0.06, P0], [0.18, P1], [0.24, P2], [0.28, P3], [0.385, P4], [0.415, PT], [0.45, P5], [0.5, P6], [0.6, P6], [0.72, P2], [0.86, P1], [0.96, P0], [1, P0]] });
   })();
   // Peso muerto a una pierna: apoyo en la izquierda, la derecha se estira hacia atrás; mancuerna en la mano derecha
   variant('singleLegRdl', 'rdl', { side: 'L', load: 'handR', p: ['glutes', 'hams'], s: ['adductors', 'lowback'], keys: null, cam: { az: 25 },
@@ -1113,20 +1185,20 @@
   (function () {
     var lg = function (y, f) { return { ik: [0.02, y], fw: 0.15, toe: 12, foot: f }; };
     var S = { hip: STAND, torso: 2, legs: lg(ANK, 0), arms: { rel: [0.02, HANG, 0.08], palm: 'neu' } };
-    var D = { hip: [-0.2, 0.6], torso: 32, head: -10, legs: lg(ANK, 0), arms: { rel: [-0.14, -0.48, 0.08], palm: 'neu' } };
-    var J = { hip: [0.0, 1.14], torso: -2, legs: lg(ANK + 0.17, 38), arms: { rel: [0.16, -0.22, 0.1], palm: 'neu' } };
+    var D = { hip: [-0.2, 0.6], torso: 32, head: -10, legs: lg(ANK, 0), arms: { rel: [-0.08, -0.5, 0.08], palm: 'neu' } };
+    var J = { hip: [0.0, 1.24], torso: -2, legs: lg(ANK + 0.27, 40), arms: { rel: [0.3, 0.02, 0.1], palm: 'neu' } };
     var L = { hip: [-0.12, 0.76], torso: 18, legs: lg(ANK, 0), arms: { rel: [0.12, -0.42, 0.08], palm: 'neu' } };
     variant('jumpSquat', 'squat', { load: 'none', scene: [], smith: false, A: null, B: null, p: ['quads', 'glutes'], s: ['calves', 'hams'], thumb: 0.32,
-      keys: [[0, S], [0.18, D], [0.32, J], [0.46, L], [0.62, S], [1, S]] });
+      keys: [[0, S], [0.26, D], [0.44, J], [0.6, L], [0.8, S], [1, S]] });
   })();
   // En pared: espalda apoyada, muslos paralelos al suelo (isométrico)
   variant('wallSit', 'squat', { load: 'none', scene: [], smith: false, boxes: [[-0.285, 1.7, 0, 0.08, 0.9, 1.7, 1]], cam: { az: 40 },
-    A: { hip: [-0.1, 0.5], torso: 0, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { rel: [0.24, -0.29, 0.05], hand: 'flat', flatDir: [1, -0.25, 0] } },
-    B: { hip: [-0.1, 0.505], torso: 0, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { rel: [0.24, -0.285, 0.05], hand: 'flat', flatDir: [1, -0.25, 0] } } });
+    A: { hip: [-0.1, 0.5], torso: 0, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { rel: [0.46, -0.04, 0], palm: 'neu', hand: 'relax', straight: 1 } },
+    B: { hip: [-0.1, 0.505], torso: 0, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { rel: [0.46, -0.03, 0], palm: 'neu', hand: 'relax', straight: 1 } } });
   // Pistol: sentadilla a una pierna (izquierda) con la otra extendida al frente
   variant('pistol', 'squat', { side: 'L', load: 'none', scene: [], smith: false, p: ['quads', 'glutes'], s: ['adductors', 'soleus'], cam: { az: 50 },
-    A: { hip: [0, 0.97], torso: 2, legs: null, legsL: { ik: [0.0, ANK], fw: 0.1 }, legsR: { th: 26, sh: 26, fw: 0.1, foot: -10 }, arms: { rel: [0.45, -0.05, 0], palm: 'pro', straight: 1 } },
-    B: { hip: [-0.22, 0.43], torso: 38, head: -10, legs: null, legsL: { ik: [0.02, ANK], fw: 0.1 }, legsR: { th: 82, sh: 86, fw: 0.1, foot: -5 }, arms: { rel: [0.5, 0.06, 0], palm: 'pro', straight: 1 } } });
+    A: { hip: [0, 0.97], torso: 2, legs: null, legsL: { ik: [0.0, ANK], fw: 0.1 }, legsR: { ik: [0.39, 0.175], fw: 0.17, foot: -10 }, arms: { rel: [0.45, -0.05, 0], palm: 'pro', straight: 1 } },
+    B: { hip: [-0.22, 0.43], torso: 38, head: -10, legs: null, legsL: { ik: [0.02, ANK], fw: 0.1 }, legsR: { ik: [0.63, 0.39], fw: 0.17, foot: -15 }, arms: { rel: [0.5, 0.06, 0], palm: 'pro', straight: 1 } } });
   // Sissy: rodillas muy adelante sobre la punta de los pies, cadera extendida e inclinación hacia atrás
   variant('sissySquat', 'squat', { load: 'none', scene: [], smith: false, p: ['quads'], s: ['abs', 'hipFlex'], cam: { az: 70 },
     A: { hip: STAND, torso: 0, legs: { ball: [0.13, 0.0], foot: 0, fw: 0.12 }, arms: { rel: [0.35, -0.12, 0.05], palm: 'neu', straight: 1 } },
@@ -1138,19 +1210,19 @@
       var base = { torso: t, head: -t * 0.55, legs: { ik: [0.2, (t < -30 ? 0.06 : 0.1) + ANK + (t < -30 ? 0.012 : 0)], fw: 0.16, toe: 15, foot: t < -30 ? -20 : 0 }, arms: { rel: rl, palm: 'neu' } };
       return { A: Object.assign({ hip: [a.x, a.y] }, cloneP(base)), B: Object.assign({ hip: [b.x, b.y] }, cloneP(base)) };
     }
-    var h1 = hk(-38, 0.4, [0.317, -0.227, 0.13]), h2 = hk(-26, 0.42, [0.263, -0.288, 0.13]);
-    variant('hackSquat', 'squat', { load: 'none', stack: false, scene: [], smith: false, backPad: true, hackSled: { at: [0.2, 0.06], tilt: 20 }, machinePos: null, boxes: null, p: ['quads', 'glutes'], s: ['adductors', 'soleus'], A: h1.A, B: h1.B, cam: { az: 38, dist: 1.15, y: 0.85 } });
-    variant('pendulumSquat', 'hackSquat', { cam: { az: 40 }, stack: true, hackSled: false, boxes: [[0.24, 0.1, 0, 0.5, 0.62, 0.08, 1]], machinePos: [-0.75, -0.6, 0], A: h2.A, B: h2.B });
+    var h1 = hk(-38, 0.4, [0.25, -0.04, 0.07]), h2 = hk(-26, 0.42, [0.2, -0.04, 0.07]);
+    variant('hackSquat', 'squat', { load: 'none', stack: false, scene: [], smith: false, backPad: true, yoke: { grips: true }, hackSled: { at: [0.2, 0.06], tilt: 20 }, machinePos: null, boxes: null, p: ['quads', 'glutes'], s: ['adductors', 'soleus'], A: h1.A, B: h1.B, cam: { az: 38, dist: 1.15, y: 0.85 } });
+    variant('pendulumSquat', 'hackSquat', { cam: { az: 40 }, yoke: { pivot: 'auto', grips: true }, stack: true, hackSled: false, boxes: [[0.24, 0.1, 0, 0.5, 0.62, 0.08, 1]], machinePos: [-0.75, -0.6, 0], A: h2.A, B: h2.B });
   })();
   // Salto al cajón: contramovimiento, salto, aterrizaje amortiguado sobre la caja y bajada
   (function () {
     var lg = function (x, y) { return { ik: [x, y], fw: 0.14, foot: 0 }; };
     var S = { hip: [0, 0.97], torso: 2, legs: lg(0.02, ANK), arms: { rel: [0.02, HANG, 0.08], palm: 'neu' } };
-    var C = { hip: [-0.16, 0.72], torso: 30, head: -10, legs: lg(0.02, ANK), arms: { rel: [-0.16, -0.46, 0.08], palm: 'neu' } };
-    var Air = { hip: [0.3, 1.3], torso: 14, legs: lg(0.42, 0.72), arms: { rel: [0.2, -0.15, 0.1], palm: 'neu' } };
+    var C = { hip: [-0.16, 0.72], torso: 30, head: -10, legs: lg(0.02, ANK), arms: { rel: [-0.09, -0.49, 0.08], palm: 'neu' } };
+    var Air = { hip: [0.28, 1.34], torso: 14, legs: lg(0.36, 0.8), arms: { rel: [0.2, -0.15, 0.1], palm: 'neu' } };
     var Ld = { hip: [0.45, 1.1], torso: 28, legs: lg(0.62, 0.5 + ANK), arms: { rel: [0.25, -0.35, 0.08], palm: 'neu' } };
     var T2 = { hip: [0.6, 1.47], torso: 2, legs: lg(0.62, 0.5 + ANK), arms: { rel: [0.02, HANG, 0.08], palm: 'neu' } };
-    var B1 = { hip: [0.3, 1.32], torso: 4, legs: lg(0.3, 0.55), arms: { rel: [0.05, -0.45, 0.1], palm: 'neu' } };
+    var B1 = { hip: [0.28, 1.34], torso: 4, legs: lg(0.27, 0.6), arms: { rel: [0.05, -0.45, 0.1], palm: 'neu' } };
     variant('boxJump', 'squat', { load: 'none', scene: [], smith: false, p: ['quads', 'glutes'], s: ['calves', 'hams'], boxes: [[0.64, 0.5, 0, 0.5, 0.6]], A: null, B: null, thumb: 0.36, cam: { az: 70 },
       keys: [[0, S], [0.12, S], [0.24, C], [0.36, Air], [0.46, Ld], [0.58, T2], [0.7, T2], [0.84, B1], [0.94, S], [1, S]] });
   })();
@@ -1158,14 +1230,14 @@
   variant('zercher', 'squat', { load: 'zercher', scene: [], smith: false, p: ['quads', 'glutes'], s: ['abs', 'traps', 'biceps'],
     A: { arms: { relC: [0.2, -0.1], gw: 0.06, palm: 'sup', pole: [1, -1, 0.4] } }, B: { arms: { relC: [0.2, -0.1], gw: 0.06, palm: 'sup', pole: [1, -1, 0.4] } } });
   // Sentadilla frontal: barra apoyada delante de los hombros con los codos altos; tronco más vertical
-  var RACK = { relC: [0.155, 0.06], gw: 0.2, palm: 'pro', pole: [1, -0.3, 0.2] }; // barra sobre los deltoides y codos por delante, nunca junto a la cabeza
+  var RACK = { relC: [0.2, 0.18], gw: 0.2, palm: 'pro', wrist: -65, wristIk: 1, pole: [1, -0.2, 0.1] }; // rack frontal: barra sobre la clavícula, codos al frente y algo abajo (con la barra baja el codo solo podía ir arriba o afuera: remo al mentón)
   variant('frontSquatBar', 'frontSquat', { load: 'bar', s: ['glutes', 'adductors', 'abs'],
     A: { hip: STAND, torso: 2, arms: RACK }, B: { hip: [-0.15, 0.5], torso: 22, head: -8, arms: RACK } });
   // Thruster: sentadilla frontal y, al subir, la barra sigue hasta arriba en un solo movimiento
   (function () {
     var lg = { ik: [0.02, ANK], fw: 0.16, toe: 15 };
     var R = { hip: STAND, torso: 2, legs: lg, arms: RACK }, Q = { hip: [-0.15, 0.5], torso: 22, head: -8, legs: lg, arms: RACK };
-    var U = { hip: [-0.05, 0.86], torso: 8, legs: lg, arms: { relC: [0.19, 0.12], gw: 0.25, palm: 'pro', pole: [1, 0.5, 0.3] } };
+    var U = { hip: [-0.05, 0.86], torso: 8, legs: lg, arms: { relC: [0.19, 0.12], gw: 0.25, palm: 'pro', pole: [1, 0.25, 0.6] } };
     var P = { hip: STAND, torso: 0, legs: lg, arms: { relC: [0.035, 0.51], gw: 0.25, palm: 'pro', pole: [0.4, -1, 0.5] } };
     variant('thruster', 'frontSquat', { load: 'bar', A: null, B: null, bakeBar: true, p: ['quads', 'deltsF'], s: ['glutes', 'triceps', 'deltsS'], thumb: 0.5,
       keys: [[0, R], [0.08, R], [0.28, Q], [0.36, Q], [0.48, U], [0.58, P], [0.68, P], [0.86, R], [1, R]] });
@@ -1177,7 +1249,7 @@
     var Q = { hip: [-0.18, 0.52], torso: 24, head: -8, legs: lg, arms: { relC: [0.32, -0.04], gw: 0.13, palm: 'neu', pole: [1, -1, 0.5] } };
     var T3 = { hip: STAND, torso: -2, legs: lg, arms: { relC: [0.3, 0.42], gw: 0.13, palm: 'neu', pole: [1, -1, 0.5] } };
     var Cc = { hip: STAND, torso: 0, legs: lg, arms: { relC: [0.32, 0.25], gw: 0.13, palm: 'neu', pole: [1, -1, 0.5] } };
-    variant('wallBall', 'frontSquat', { load: 'medball', flight: [0.46, 0.8, 1.5], A: null, B: null, p: ['quads', 'glutes', 'deltsF'], s: ['triceps', 'abs'], thumb: 0.3,
+    variant('wallBall', 'frontSquat', { load: 'medball', flight: [0.46, 0.8, 1.0], A: null, B: null, p: ['quads', 'glutes', 'deltsF'], s: ['triceps', 'abs'], thumb: 0.3,
       keys: [[0, R], [0.18, Q], [0.26, Q], [0.4, R], [0.46, T3], [0.8, T3], [0.86, Cc], [1, R]] });
   })();
 
@@ -1193,16 +1265,15 @@
   // Zancadas con barra (y en Smith): la barra en la espalda en vez de mancuerna
   variant('lungeBar', 'lunge', { load: 'back' });
   P.lungeBar.keys.forEach(function (q) { q[1] = cloneP(q[1]); q[1].arms = { bar: 'back' }; });
-  variant('lungeSmith', 'lungeBar', { smith: true });
   // Zancada alterna (caminando): primero adelanta la derecha y luego la izquierda
   (function () {
     var hold = HANGD;
     function st(lx, rx, ly, ry, lf, rf, hip, tor) { return { hip: hip, torso: tor || 0, legsL: { ball: [lx, ly], foot: lf }, legsR: { ball: [rx, ry], foot: rf }, arms: hold }; }
     var stand = st(0.13, 0.13, 0, 0, 0, 0, [0, 0.97]);
-    var rLift = st(0.13, 0.42, 0, 0.2, 0, 0, [0.08, 0.96]), rPlant = st(0.13, 0.91, 0.012, 0, 30, 0, [0.33, 0.9]), rBot = st(0.13, 0.91, 0.016, 0, 55, 0, [0.35, 0.5], 5);
-    var lLift = st(0.42, 0.13, 0.2, 0, 0, 0, [0.08, 0.96]), lPlant = st(0.91, 0.13, 0, 0.012, 0, 30, [0.33, 0.9]), lBot = st(0.91, 0.13, 0, 0.016, 0, 55, [0.35, 0.5], 5);
+    var rLift = st(0.13, 0.42, 0, 0.2, 0, 0, [0.11, 0.945]), rPlant = st(0.13, 0.91, 0.012, 0, 30, 0, [0.34, 0.855]), rBot = st(0.13, 0.91, 0.016, 0, 55, 0, [0.35, 0.5], 5);
+    var lLift = st(0.42, 0.13, 0.2, 0, 0, 0, [0.11, 0.945]), lPlant = st(0.91, 0.13, 0, 0.012, 0, 30, [0.34, 0.855]), lBot = st(0.91, 0.13, 0, 0.016, 0, 55, [0.35, 0.5], 5);
     variant('lungeAlt', 'lunge', { side: null, load: 'hands', thumb: 0.24,
-      keys: [[0, stand], [0.06, rLift], [0.14, rPlant], [0.24, rBot], [0.3, rPlant], [0.38, rLift], [0.46, stand], [0.52, stand], [0.58, lLift], [0.66, lPlant], [0.76, lBot], [0.82, lPlant], [0.9, lLift], [0.98, stand], [1, stand]] });
+      keys: [[0, stand], [0.06, rLift], [0.13, rPlant], [0.22, rBot], [0.31, rPlant], [0.38, rLift], [0.46, stand], [0.52, stand], [0.58, lLift], [0.65, lPlant], [0.74, lBot], [0.83, lPlant], [0.9, lLift], [0.98, stand], [1, stand]] });
   })();
   // Zancada hacia atrás: la pierna izquierda da el paso atrás; trabaja la delantera (derecha)
   (function () {
@@ -1214,7 +1285,7 @@
   (function () {
     var arms = { relC: [0.25, -0.03], gw: 0.045, palm: [0, 0.6, -1], pole: [0, -1, 0.5] };
     function st(rz, hip, tor) { return { hip: hip, torso: tor || 0, legsL: { ik: [0.0, ANK, 0.11], fw: 0.11 }, legsR: { ik: [0.04, ANK, rz], fw: 0.11, toe: 18 }, arms: arms }; }
-    var stand = st(0.11, [0, 0.97, 0]), step = st(0.62, [-0.02, 0.92, 0.12]), bot = st(0.62, [-0.2, 0.62, 0.36], 32);
+    var stand = st(0.11, [0, 0.97, 0]), step = st(1.0, [-0.02, 0.9, 0.24]), bot = st(1.0, [-0.2, 0.6, 0.7], 32);
     variant('lateralLunge', 'lunge', { load: 'goblet', p: ['quads', 'glutes', 'adductors'], s: ['hams'], cam: { az: 80 },
       keys: [[0, stand], [0.1, stand], [0.24, step], [0.42, bot], [0.52, bot], [0.7, step], [0.86, stand], [1, stand]] });
   })();
@@ -1222,7 +1293,7 @@
   (function () {
     var H = 0.42;
     function st(lx, ly, rx, ry, hip, tor) { return { hip: hip, torso: tor || 0, legsL: { ik: [lx, ly], fw: 0.11, foot: 0 }, legsR: { ik: [rx, ry], fw: 0.11, foot: 0 }, arms: HANGD }; }
-    var S = st(0.0, ANK, 0.0, ANK, [0, 0.97]), R1 = st(0.0, ANK, 0.42, H + ANK, [0.05, 0.95], 8), U = st(0.0, ANK + 0.12, 0.42, H + ANK, [0.36, 1.32], 6);
+    var S = st(0.0, ANK, 0.0, ANK, [0, 0.97]), R1 = st(0.0, ANK, 0.42, H + ANK, [0.05, 0.95], 8), U = st(-0.06, ANK + 0.1, 0.42, H + ANK, [0.36, 1.32], 6);
     var T4 = st(0.42, H + ANK, 0.42, H + ANK, [0.42, H + 0.97]), D1 = st(0.0, ANK, 0.42, H + ANK, [0.16, 1.12], 10);
     var R0 = st(0.0, ANK, 0.08, H + ANK + 0.04, [0.02, 0.96], 4), L1 = st(0.28, H + ANK + 0.05, 0.42, H + ANK, [0.4, H + 0.93], 4), L2 = st(0.06, H + ANK + 0.03, 0.42, H + ANK, [0.33, 1.27], 9);
     variant('stepUp', 'lunge', { load: 'hands', boxes: [[0.46, H, 0, 0.42, 0.6]], p: ['glutes', 'quads'], s: ['adductors', 'soleus'], cam: { az: 60 },
@@ -1270,7 +1341,7 @@
   })();
   // Hip thrust a una pierna: apoyada la derecha; la izquierda flexionada en el aire
   // pierna libre con la rodilla a 90º y fija respecto a la pelvis: el muslo gira lo mismo que el tronco (47º)
-  variant('hipThrustSingle', 'hipThrust', { side: 'R', A: { legs: null, legsR: P.hipThrust.A.legs, legsL: { th: 124, sh: 34, fw: 0.15 }, arms: { ik: [-0.07, 0.48], gw: 0.13, palm: 'pro', pole: [-0.3, 1, 0.5] } }, B: { legs: null, legsR: P.hipThrust.B.legs, legsL: { th: 171, sh: 81, fw: 0.15 }, arms: { ik: [-0.1, 0.82], gw: 0.13, palm: 'pro', pole: [-0.3, 1, 0.5] } } });
+  variant('hipThrustSingle', 'hipThrust', { side: 'R', A: { legs: null, legsR: P.hipThrust.A.legs, legsL: { th: 124, sh: 34, fw: 0.15 }, arms: { ik: [-0.06, 0.46], gw: 0.13, palm: 'pro', pole: [-0.3, 1, 0.5] } }, B: { legs: null, legsR: P.hipThrust.B.legs, legsL: { th: 171, sh: 81, fw: 0.15 }, arms: { ik: [-0.06, 0.77], gw: 0.13, palm: 'pro', pole: [-0.3, 1, 0.5] } } });
 
   // ---------------- Pantorrilla y cadera ----------------
   // Elevación de puntas (tibial): espalda contra la pared, talones en el suelo y las puntas suben
@@ -1284,7 +1355,7 @@
   (function () {
     var b = { hip: [-0.08, 0.55], torso: -6, armsL: null, armsR: null, legsL: null, legsR: null, arms: { ik: [0.02, 0.52], gw: 0.27, palm: 'neu' } };
     var cl = Object.assign({ legs: { ik: [0.37, 0.15, 0.11], fw: 0.1, pole: [1, 0.25, 0.05] } }, b), op = Object.assign({ legs: { ik: [0.29, 0.15, 0.35], fw: 0.1, pole: [0.8, 0.25, 0.6] } }, b);
-    variant('abductionMachine', 'abduction', { side: null, load: 'none', stack: true, scene: ['seatBack'], machinePos: [-0.7, -0.6, 0], kneePads: 'out', A: cl, B: op, cam: { az: 60 } });
+    variant('abductionMachine', 'abduction', { side: null, load: 'none', fixedGrips: true, stack: true, scene: ['seatBack'], machinePos: [-0.7, -0.6, 0], kneePads: 'out', A: cl, B: op, cam: { az: 60 } });
     variant('adductionMachine', 'abductionMachine', { p: ['adductors'], s: [], kneePads: 'in', A: op, B: cl });
     cam2('abductionMachine', 90, 16); cam2('legCurlSeated', 92, 14); cam2('wallSit', 2, 8); cam2('hackSquat', 95, 12); cam2('pendulumSquat', 95, 12); cam2('tibialisRaise', 80, 8); cam2('legPressHoriz', -70, 30); cam2('legPressSingle', -70, 30); cam2('calfPress', -70, 30); cam2('ballLegCurl', -55, 20); cam2('adductionMachine', 90, 16);
   })();
@@ -1300,8 +1371,8 @@
       A: { hip: [0, 0.133], torso: -90, head: 0 }, B: { hip: [0, 0.133], torso: -14, head: 6 } });
     // Abdominales en V (V-up): brazos por detrás de la cabeza y piernas estiradas; suben a la vez hasta tocar las espinillas
     variant('vUp', 'legRaise', { p: ['abs', 'hipFlex'], s: ['obliques', 'quads'],
-      A: sup({ legs: { th: 86, sh: 87, footRel: 25 }, arms: { ua: 266, fa: 266, palm: [0, 1, 0] } }),
-      B: { hip: [0, 0.145], torso: -42, head: 8, legs: { th: 134, sh: 135, footRel: 25 }, arms: { ua: 128, fa: 130, palm: [0, 1, 0] } } });
+      A: sup({ legs: { th: 86, sh: 87, footRel: 25 }, arms: { ua: 266, fa: 266, palm: 'neu' } }),
+      B: { hip: [0, 0.145], torso: -42, head: 8, legs: { th: 134, sh: 135, footRel: 25 }, arms: { ua: 128, fa: 130, palm: 'neu' } } }); // neutra: la palma fija hacia arriba giraba de golpe al pasar el brazo por la vertical
     // Dead bug: brazos al techo y caderas/rodillas a 90º; baja brazo y pierna contrarios sin despegar la zona lumbar
     (function () {
       var TT = { th: 180, sh: 92, footRel: 10 }, EXT = { th: 102, sh: 102, footRel: 10 }, UP = { ua: 178, fa: 178, palm: [0, 0, 1] }, OV = { ua: 252, fa: 252, palm: [0, 0, 1] };
@@ -1373,13 +1444,13 @@
       variant('sidePlank', 'plank', { side: 'R', p: ['obliques'], s: ['abs', 'gluteMed', 'deltsS'], scene: [], cam: { az: 15, el: 12, y: 0.32 }, A: sp(75.5, 0.1), B: sp(76.2, 0.098) });
     })();
     // Plancha con peso: un disco sobre la parte alta de la espalda
-    variant('plankWeighted', 'plank', { backPlate: [0.3, 0.014], cam: { y: 0.3, az: 10, el: 6 } });
+    variant('plankWeighted', 'plank', { backPlate: [0.3, 0.014], cam: { y: 0.3, az: 10, el: 6 }, A: { shr: -0.042 }, B: { shr: -0.042 } });
     // Escaladores: plancha alta con los brazos estirados; las rodillas van al pecho alternando rápido
     (function () {
-      var arms = P.pushup.A.arms, back = { ik: [-0.92, 0.207], fw: 0.1, foot: 65, pole: [0.6, -1, 0] }, fr = { ik: [-0.2, 0.17], fw: 0.1, foot: 40, pole: [1, 0.12, 0] };
+      var arms = P.pushup.A.arms, back = { ik: [-0.92, 0.207], fw: 0.1, foot: 65, pole: [0.6, -1, 0] }, fr = { ik: [-0.2, 0.23], fw: 0.1, foot: 40, pole: [1, 0.12, 0] };
       var r = { hip: [-0.08, 0.44], torso: 70, legsL: back, legsR: fr, arms: arms }, l = { hip: [-0.08, 0.44], torso: 70, legsL: fr, legsR: back, arms: arms };
       // el cambio de piernas es un pequeño salto: los dos pies despegan al cruzarse
-      var sw = { ik: [-0.5, 0.36], fw: 0.1, foot: 50, pole: [1, -0.05, 0] }, m = { hip: [-0.08, 0.44], torso: 70, legsL: sw, legsR: sw, arms: arms };
+      var sw = { ik: [-0.56, 0.32], fw: 0.1, foot: 50, pole: [1, 0.35, 0] }, m = { hip: [-0.08, 0.45], torso: 70, legsL: sw, legsR: sw, arms: arms };
       variant('mountainClimber', 'pushup', { p: ['abs', 'hipFlex'], s: ['deltsF', 'quads', 'obliques'], A: null, B: null, period: 900, thumb: 0.0,
         keys: [[0, r], [0.25, m], [0.5, l], [0.75, m], [1, r]] });
     })();
@@ -1392,16 +1463,16 @@
     function lh(x, y, z, st, dir) { return { ik: [x, y, z], hand: 'flat', flatDir: dir || [-0.8, 0, 0.6], pole: [0, -1, 0.3], straight: st ? 1 : 0, palm: 'neu' }; }
     function tg(hip, tor, tw, lL, lR, aL, head) { return { hip: hip, torso: tor, twist: tw, head: head || 0, legsL: lL, legsR: lR, armsL: aL, armsR: KB }; }
     var RB = { ik: [0.42, ANK, 0.14], fw: 0.14, foot: 0 };
-    var P1 = tg([0, 0.145], -90, 0, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -88 }, RB, lh(-0.28, 0.075, 0.46, 1, [0.5, 0, 1]));
-    var P2 = tg([0, 0.145], -58, 22, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -88 }, RB, Object.assign(lh(-0.24, 0.075, 0.42, 0, [0.4, 0, 1]), { pole: [-0.4, -0.15, 1] }), 8);
-    var P3 = tg([0, 0.145], -32, 28, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -88 }, RB, lh(-0.32, 0.075, 0.4, 1), 8);
-    var P4 = tg([0.08, 0.45], -72, 26, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -70 }, RB, lh(-0.36, 0.075, 0.4, 1), 10);
-    var P4b = tg([0.0, 0.43], -70, 22, { ik: [0.0, 0.13, 0.11], fw: 0.14, foot: 20, pole: [0.9, 0.3, 0.6] }, RB, lh(-0.4, 0.075, 0.4, 1), 10);
+    var P1 = tg([0, 0.145], -90, 0, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -88 }, RB, Object.assign(lh(-0.28, 0.095, 0.46, 1, [0.5, 0, 1]), { pole: [-0.4, -0.15, 1] })); // mismo polo que P2: al doblar el codo no baja al suelo
+    var P2 = tg([0, 0.145], -58, 22, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -88 }, RB, Object.assign(lh(-0.24, 0.095, 0.42, 0, [0.4, 0, 1]), { pole: [-0.4, -0.15, 1] }), 8);
+    var P3 = tg([0, 0.145], -32, 28, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -88 }, RB, lh(-0.32, 0.095, 0.4, 1, [-0.2, 0, 1]), 8);
+    var P4 = tg([0.08, 0.45], -72, 26, { ik: [0.84, ANK, 0.3], fw: 0.14, foot: -70 }, RB, lh(-0.36, 0.095, 0.4, 1), 10);
+    var P4b = tg([0.0, 0.43], -70, 22, { ik: [0.0, 0.13, 0.11], fw: 0.14, foot: 20, pole: [0.9, 0.3, 0.6] }, RB, lh(-0.4, 0.095, 0.4, 1), 10);
     var P6 = tg([-0.1, 0.55], 0, 0, { ik: [-0.52, 0.11, 0.13], fw: 0.14, foot: 90, pole: [0.2, -1, 0] }, RB, lh(-0.1, 0.6, 0.28, 0, [0, -1, 0.1]));
     var P6b = tg([0.14, 0.84], 6, 0, { ik: [-0.38, ANK + 0.04, 0.13], fw: 0.14, foot: 45, pole: [0.2, -1, 0] }, RB, lh(0.15, 0.74, 0.25, 0, [0, -1, 0.1]));
     var P7 = tg([0.4, 0.97], 0, 0, { ik: [0.42, ANK, 0.13], fw: 0.14, foot: 0 }, { ik: [0.42, ANK, 0.13], fw: 0.14, foot: 0 }, lh(0.42, 0.87, 0.24, 0, [0, -1, 0.1]));
-    variant('turkishGetUp', 'swing', { load: 'kb', kbHand: ['R', 'rack'], scene: ['mat'], p: ['deltsF', 'abs', 'glutes'], s: ['obliques', 'deltsS', 'triceps', 'quads'], A: null, B: null, thumb: 0.32, period: 9000, cam: { az: 25, y: 0.6 },
-      keys: [[0, P1], [0.06, P1], [0.14, P2], [0.22, P3], [0.3, P4], [0.37, P4b], [0.45, P6], [0.52, P6b], [0.58, P7], [0.64, P7], [0.7, P6b], [0.76, P6], [0.83, P4b], [0.88, P4], [0.93, P3], [0.97, P2], [1, P1]] });
+    variant('turkishGetUp', 'swing', { load: 'kb', kbHand: ['R', 'rack'], scene: ['mat'], p: ['deltsF', 'abs', 'glutes'], s: ['obliques', 'deltsS', 'triceps', 'quads'], A: null, B: null, thumb: 0.32, period: 9000, cam: { az: 25, dist: 1.1 },
+      keys: [[0, P1], [0.06, P1], [0.14, P2], [0.22, P3], [0.3, P4], [0.37, P4b], [0.45, P6], [0.52, P6b], [0.58, P7], [0.64, P7], [0.69, P6b], [0.74, P6], [0.79, P4b], [0.84, P4], [0.89, P3], [0.94, P2], [1, P1]] });
   })();
 
   // lote variants_b6.js
@@ -1436,14 +1507,15 @@
     variant('kbSwingOne', 'swing', { side: 'R', both: ['glutes', 'hams', 'lowback'], kbHand: ['R', 'hang'], A: null, B: null, s: ['delts', 'lowback', 'abs', 'forearms'], period: 1700, thumb: 0.5,
       keys: [[0, H], [0.2, M], [0.42, T], [0.52, T], [0.72, M], [0.92, H], [1, H]] });
     // Cargada con kettlebell: desde la pasada entre las piernas, la pesa sube pegada al cuerpo y gira alrededor de la mano hasta la posición de rack
-    var C1 = kp([-0.08, 0.93], 16, [0.14, 0.92, 0.06], [0.2, -1, 0.3], 0.25), C2 = kp(STAND, 0, (function () { var b = { hip: STAND, torso: 0, legs: lg }; var r = relIk(b, [0.15, -0.1]); return [r[0], r[1], 0.1]; })(), [0.3, -1, 0.15], 1, 0);
+    var Mk = kp([-0.18, 0.84], 38, [0.08, 0.5, 0.0], [-0.6, -0.6, 0.3], 0); // a medio camino la pesa va por delante de los muslos, no a través
+    var C1 = kp([-0.08, 0.93], 16, [0.14, 0.92, 0.06], [0.2, -1, 0.3], 0.25), C2 = kp(STAND, 0, (function () { var b = { hip: STAND, torso: 0, legs: lg }; var r = relIk(b, [0.2, 0.02]); return [r[0], r[1], 0.06]; })(), [1, -1, -0.3], 1, 0);
     variant('kbClean', 'swing', { side: 'R', both: ['glutes', 'hams', 'abs'], kbHand: ['R', 'hang'], A: null, B: null, p: ['glutes', 'hams', 'deltsF'], s: ['biceps', 'forearms', 'traps', 'abs'], period: 2200, thumb: 0.45,
-      keys: [[0, H], [0.08, H], [0.24, C1], [0.36, C2], [0.56, C2], [0.7, C1], [0.88, H], [1, H]] });
+      keys: [[0, H], [0.08, H], [0.16, Mk], [0.24, C1], [0.36, C2], [0.56, C2], [0.7, C1], [0.78, kp([-0.12, 0.88], 28, [0.2, 0.62, 0.03], [-0.6, -0.6, 0.3], 0)] /* bajada por delante de los muslos */, [0.88, H], [1, H]] });
     // Arrancada con kettlebell: desde la pasada, tirón alto pegado al cuerpo y bloqueo por encima de la cabeza con la pesa sobre el antebrazo
     var S0 = kp([-0.03, 0.96], 4, [0.3, 0.9, 0.05], [-0.3, -1, 0.3], 0.1);
-    var S1 = kp([-0.05, 0.95], 10, [0.22, 1.12, 0.1], [0.2, -1, 0.6], 0.4), S2 = kp(STAND, -1, (function () { var b = { hip: STAND, torso: -1, legs: lg }; var r = relIk(b, [0.02, 0.52]); return [r[0], r[1], 0.17]; })(), [0, -1, 0.5], 1, 0);
+    var S1 = kp([-0.05, 0.95], 10, [0.22, 1.12, 0.1], [0.2, -1, 0.6], 0.4), S2 = kp(STAND, -1, (function () { var b = { hip: STAND, torso: -1, legs: lg }; var r = relIk(b, [0.02, 0.52]); return [r[0], r[1], 0.17]; })(), [0.4, -1, 0.5], 1, 0); S2.armsR.palm = 'pro'; // arriba con la palma al frente: con palma neutra el antebrazo se retorcía en el codo
     variant('kbSnatch', 'swing', { side: 'R', both: ['glutes', 'hams', 'abs'], kbHand: ['R', 'hang'], A: null, B: null, p: ['glutes', 'hams', 'delts'], s: ['traps', 'triceps', 'forearms', 'abs'], period: 2300, thumb: 0.45,
-      keys: [[0, H], [0.08, H], [0.17, S0], [0.25, S1], [0.36, S2], [0.54, S2], [0.65, S1], [0.74, S0], [0.88, H], [1, H]] });
+      keys: [[0, H], [0.08, H], [0.125, Mk], [0.17, S0], [0.25, S1], [0.36, S2], [0.54, S2], [0.65, S1], [0.74, S0], [0.88, H], [1, H]] });
   })();
   // Pull-through en polea: de espaldas a la polea baja, cuerda entre las piernas; bisagra de cadera y extensión con glúteos
   variant('pullThrough', 'swing', { load: 'facePull', rope: true, stack: true, towerPos: [-1.05, 0], anchor: [-0.97, 0.16, 0], kbHand: null, p: ['glutes', 'hams'], s: ['lowback', 'adductors'], cam: { az: 40 },
@@ -1456,21 +1528,22 @@
     // las piernas se definen por separado en todas las fases para poder abrir la tijera del envión sin mezclar modos
     function sep(p, L, R) { var q = cloneP(p); delete q.legs; q.legsL = L || cloneP(ft); q.legsR = R || cloneP(ft); return q; }
     // salida desde el suelo con la espalda a ~60° (cadera por encima de las rodillas) y primer tirón manteniendo ese ángulo
-    var C0 = sep({ hip: [-0.26, 0.575], torso: 63, head: -19, arms: { ik: [0.082, 0.225], gw: 0.25, palm: 'pro' } }), C1 = sep({ hip: [-0.28, 0.76], torso: 60, head: -18, arms: { ik: [0.075, 0.45], gw: 0.25, palm: 'pro' } }), C2 = sep(K[3][1]), C3 = sep(K[4][1]), C4 = sep(K[5][1]), C5 = sep(K[6][1]), C6 = sep(K[7][1]);
+    var C0 = sep({ hip: [-0.26, 0.575], torso: 63, head: -19, arms: { ik: [0.082, 0.225], gw: 0.25, palm: 'pro' } }), C1 = sep({ hip: [-0.28, 0.76], torso: 60, head: -18, arms: { ik: [0.075, 0.45], gw: 0.25, palm: 'pro' } }), C2 = sep(K[3][1]), C3 = sep(K[4][1]), C4 = sep(K[5][1]), C5 = sep(K[7][1]), C6 = sep(K[8][1]), CT = sep(K[6][1]);
     function rackAt(base, rc, pole, st) { var q = cloneP(base); q.arms = { ik: relIk(base, rc), gw: 0.25, palm: 'pro', pole: pole || [0.4, -1, 0.5], straight: st ? 1 : 0 }; return q; }
     var stand = sep({ hip: STAND, torso: 0 });
     // Cargada y press: cargada de potencia a los hombros y press estricto por encima de la cabeza
     var Pm = rackAt(stand, [0.11, 0.3]), Pt = rackAt(stand, [0.03, 0.5], null, true);
+    var Md = rackAt(stand, [0.25, -0.22], [0.25, -1, 0.6]); // al soltar el rack: la barra baja por delante del pecho con los codos doblados (el codo no se estira de golpe)
     variant('cleanPress', 'deadlift', { cam: { az: 68, el: 8 }, p: ['glutes', 'quads', 'delts'], s: ['traps', 'triceps', 'hams', 'abs'], bakeBar: true, thumb: 0.57, period: 6200,
-      keys: [[0, C0], [0.05, C0], [0.14, C1], [0.2, C2], [0.23, C3], [0.27, C4], [0.31, C5], [0.37, C6], [0.43, C6], [0.5, Pm], [0.57, Pt], [0.63, Pt], [0.7, Pm], [0.77, C6], [0.84, C2], [0.92, C1], [1, C0]] });
+      keys: [[0, C0], [0.05, C0], [0.14, C1], [0.19, C2], [0.215, C3], [0.245, mixVal(C3, C4, 0.15)], [0.275, mixVal(C3, C4, 0.45)], [0.325, C4], [0.36, CT], [0.395, C5], [0.43, C6], [0.46, C6], [0.52, Pm], [0.57, Pt], [0.63, Pt], [0.7, Pm], [0.77, C6], [0.8, Md], [0.835, mixVal(Md, C2, 0.5)], [0.87, C2], [0.92, C1], [1, C0]] });
     // Envión: cargada, flexión corta de rodillas, impulso y recepción en tijera con la barra bloqueada; junta los pies y baja
-    var dip = rackAt(sep({ hip: [-0.03, 0.9], torso: 2 }), [0.19, 0.06], [1, 0.5, 0.3]), drive = rackAt(sep({ hip: [0, 0.99], torso: 0 }), [0.12, 0.3]);
+    var dip = rackAt(sep({ hip: [-0.03, 0.9], torso: 2 }), [0.3, 0.16], [1, -0.5, 0.1]); dip.arms.wrist = -55; var drive = rackAt(sep({ hip: [0, 0.99], torso: 0 }), [0.21, 0.28]) /* la barra sube por delante de la cara */;
     var spL = { ik: [0.36, ANK], fw: 0.13 }, spR = { ik: [-0.5, 0.15], fw: 0.13, foot: 38 };
     var split = rackAt(sep({ hip: [-0.05, 0.8], torso: 0 }, spL, spR), [0.0, 0.52], null, true);
     var rec1 = rackAt(sep({ hip: [-0.1, 0.92], torso: 0 }, { ik: [0.12, ANK], fw: 0.13 }, spR), [0.0, 0.52], null, true);
     var lock = rackAt(sep({ hip: [0.0, 0.97], torso: 0 }, { ik: [0.12, ANK], fw: 0.13 }, { ik: [0.1, ANK], fw: 0.13 }), [0.02, 0.52], null, true);
     variant('cleanJerk', 'deadlift', { cam: { az: 68, el: 8 }, p: ['glutes', 'quads', 'delts'], s: ['traps', 'triceps', 'hams', 'abs'], bakeBar: true, thumb: 0.58, period: 7000,
-      keys: [[0, C0], [0.05, C0], [0.13, C1], [0.18, C2], [0.21, C3], [0.25, C4], [0.29, C5], [0.34, C6], [0.4, C6], [0.46, dip], [0.5, drive], [0.55, split], [0.6, split], [0.66, rec1], [0.72, lock], [0.76, lock], [0.83, C6], [0.89, C2], [0.95, C1], [1, C0]] });
+      keys: [[0, C0], [0.05, C0], [0.13, C1], [0.172, C2], [0.19, C3], [0.215, mixVal(C3, C4, 0.15)], [0.24, mixVal(C3, C4, 0.45)], [0.275, C4], [0.312, CT], [0.34, C5], [0.365, C6], [0.4, C6], [0.46, dip], [0.5, drive], [0.527, mixVal(drive, split, 0.5)], [0.56, split], [0.6, split], [0.66, rec1], [0.72, lock], [0.76, lock], [0.82, C6], [0.85, Md], [0.875, mixVal(Md, C2, 0.45)], [0.93, C2], [0.965, C1], [1, C0]] });
   })();
   // Arrancada: agarre ancho, tirón desde el suelo, triple extensión, tirón por debajo y recepción en sentadilla con la barra bloqueada encima de la cabeza
   (function () {
@@ -1483,7 +1556,7 @@
     var S5 = over({ hip: [-0.2, 0.46], torso: 24, head: -4, legs: lc }, [-0.12, 0.49]), S6 = over({ hip: STAND, torso: 0, legs: lp }, [-0.03, 0.51]);
     var D1 = sp([-0.03, 0.95], 5, [0.05, 0.8]);
     variant('snatch', 'deadlift', { p: ['glutes', 'quads', 'traps'], s: ['hams', 'delts', 'triceps', 'lowback', 'abs'], bakeBar: true, thumb: 0.5, period: 6500, cam: { az: 68, el: 8 },
-      keys: [[0, S0], [0.05, S0], [0.15, S1], [0.22, S2], [0.26, S3], [0.31, S4], [0.38, S5], [0.45, S5], [0.56, S6], [0.64, S6], [0.74, D1], [0.86, S1], [0.95, S0], [1, S0]] });
+      keys: [[0, S0], [0.05, S0], [0.15, S1], [0.22, S2], [0.245, S3], [0.33, S4], [0.39, S5], [0.45, S5], [0.56, S6], [0.64, S6], [0.74, D1], [0.86, S1], [0.95, S0], [1, S0]] });
   })();
 
   // ---------------- Peso corporal: burpee, flexión con palmada, caminata del oso ----------------
@@ -1495,16 +1568,18 @@
     var B0 = { hip: STAND, torso: 0, legs: LS, arms: hd(0.03, 0.9, 0.22, [0, -1, 0.05], [-0.2, 0, -1]) };
     var B1 = { hip: [-0.08, 0.44], torso: 72, head: -18, legs: { ik: [0, ANK], fw: 0.15, pole: [1, -0.3, 0.25] }, arms: floor(0.31, 0.24) };
     var B2 = { hip: [-0.08, 0.4], torso: 69, head: -8, legs: LP, arms: floor(0.33) }, B3 = { hip: [-0.03, 0.25], torso: 82, head: -6, legs: LP, arms: floor(0.33) };
-    var BJ = { hip: [-0.1, 0.52], torso: 84, head: -14, legs: { ik: [-0.45, 0.22], fw: 0.12, foot: 50, pole: [1, 0.2, 0.2] }, arms: floor(0.31, 0.26) }; // salto de pies: los pies despegan del suelo
+    var BJ = { hip: [-0.1, 0.52], torso: 82, head: -14, legs: { ik: [-0.92, 0.38], fw: 0.12, foot: 40, pole: [0, -1, 0.1] }, arms: floor(0.31, 0.26) };
+    var BK = { hip: [-0.1, 0.61], torso: 92, head: -20, legs: { ik: [-0.48, 0.42], fw: 0.12, foot: 30, pole: [1, -0.5, 0.1] }, arms: floor(0.305, 0.26) }; // pies recogidos en el aire, rodillas lejos del suelo // salto de pies: los pies despegan del suelo
     var Bu0 = { hip: [-0.06, 0.72], torso: 34, head: -6, legs: { ik: [0, ANK], fw: 0.15, pole: [1, -0.1, 0.25] } }, Bu = Object.assign({ arms: at(Bu0, 0.15, -1, 0.22, [0.15, -1, 0], [-0.3, 0, -1]) }, Bu0); // se incorpora con las manos despegando del suelo
     // mano a 0,48 m del hombro en la dirección indicada (siempre alcanzable)
     function at(b, dx, dy, gw, dir, palm) { var s0 = shoAt(b), n = Math.hypot(dx, dy); return hd(s0.x + dx / n * 0.48, s0.y + dy / n * 0.48, gw, dir, palm); }
     var Bd0 = { hip: [-0.07, 0.72], torso: 40, head: -10, legs: { ik: [0, ANK], fw: 0.15, pole: [1, -0.1, 0.25] } }, Bd = Object.assign({ arms: at(Bd0, 0.25, -1, 0.23, [0.3, -1, 0], [-0.3, 0, -1]) }, Bd0); // bajando: las manos van al suelo a la vez que el cuerpo
     var Br0 = { hip: [-0.09, 0.6], torso: 56, head: -12, legs: { ik: [0, ANK], fw: 0.15, pole: [1, -0.2, 0.25] } }, Br = Object.assign({ arms: at(Br0, 0.2, -1, 0.23, [0.3, -1, 0], [-0.3, 0, -1]) }, Br0);
+    var Bm0 = { hip: [-0.03, 0.92], torso: 12, head: -2, legs: { ik: [0, ANK], fw: 0.14, pole: [1, 0, 0.2] } }, Bm = Object.assign({ arms: at(Bm0, 1, 0.6, 0.2, [0.3, 1, 0], [0, -1, 0]) }, Bm0); // los brazos suben por delante, estirados (el codo no se cierra al pasar junto al hombro)
     var Ba = { hip: STAND, torso: 0, legs: LS, arms: hd(0.04, 1.42, 0.69, [0, 0.1, 1], [0, -1, 0]) }; // al bajar, los brazos estirados abren por los lados
     var B6 = { hip: [0, 1.07], torso: -2, legs: { ik: [0, ANK + 0.1], fw: 0.12, foot: 32, pole: [1, 0.1, 0.2] }, arms: hd(0.08, 1.98, 0.05, [0.15, 1, 0], [0, 0, -1]) };
     variant('burpee', 'pushup', { p: ['quads', 'pecs', 'glutes'], s: ['triceps', 'deltsF', 'abs', 'calves', 'hams'], A: null, B: null, liftAt: null, period: 3200, thumb: 0.36, cam: { az: 35, y: 1.0, dist: 1.2 },
-      keys: [[0, B0], [0.07, B0], [0.12, Bd], [0.16, B1], [0.21, BJ], [0.27, B2], [0.36, B3], [0.45, B2], [0.5, BJ], [0.56, B1], [0.585, Br], [0.61, Bu], [0.67, B6], [0.73, Ba], [0.8, B0], [1, B0]] });
+      keys: [[0, B0], [0.07, B0], [0.115, Bd], [0.15, B1], [0.19, BK], [0.23, BJ], [0.285, B2], [0.36, B3], [0.45, B2], [0.5, BJ], [0.54, BK], [0.575, B1], [0.6, Br], [0.61, Bu], [0.64, Bm], [0.675, B6], [0.715, B6], [0.765, Ba], [0.83, B0], [1, B0]] });
     // Flexión con palmada: bajada controlada, empuje explosivo que despega las manos, palmada delante del pecho y recepción
     var CT = { hip: [-0.08, 0.45], torso: 75, legs: LP, arms: floor(0.33) }, CB = { hip: [-0.03, 0.315], torso: 85, legs: LP, arms: floor(0.33) };
     var CA = { hip: [-0.06, 0.56], torso: 69, legs: LP, arms: hd(0.24, 0.42, 0.03, [1, 0.4, 0], [0, 0, -1]) };
@@ -1527,23 +1602,24 @@
     function dh(x, y, gw, pole, st) { return { ik: [x, y], gw: gw, palm: 'neu', pole: pole || [-1, 0.3, 0.45], straight: st ? 1 : 0 }; }
     var LP = { ik: [-0.92, 0.207], fw: 0.11, foot: 65, pole: [0.6, -1, 0.15] }, LQ = { ik: [0, ANK], fw: 0.17, pole: [1, -0.3, 0.25] };
     var Dq = { hip: [-0.11, 0.5], torso: 72, head: -16, legs: LQ, arms: dh(0.3, 0.1, 0.2) };                 // cuclillas con las manos en las mancuernas
-    var Dj = { hip: [-0.1, 0.535], torso: 82, head: -14, legs: { ik: [-0.6, 0.3], fw: 0.12, foot: 50, pole: [1, 0.2, 0.2] }, arms: dh(0.31, 0.1, 0.2) };
+    var Dj = { hip: [-0.1, 0.56], torso: 80, head: -14, legs: { ik: [-0.93, 0.42], fw: 0.12, foot: 40, pole: [0.8, -0.8, 0.12] }, arms: dh(0.31, 0.1, 0.2) };
+    var Dk = { hip: [-0.12, 0.66], torso: 96, head: -20, legs: { ik: [-0.38, 0.38], fw: 0.12, foot: 30, pole: [1, -0.5, 0.1] }, arms: dh(0.305, 0.1, 0.2) }; // pies recogidos en el aire, rodillas bajo la cadera
     var Dp = { hip: [-0.08, 0.46], torso: 68, head: -8, legs: LP, arms: dh(0.33, 0.1, 0.2) };                // plancha sobre las mancuernas
     var Dc = { hip: [-0.03, 0.24], torso: 84, head: -6, legs: LP, arms: dh(0.33, 0.1, 0.2) };                // pecho al suelo
     var Dh = { hip: [-0.25, 0.68], torso: 62, head: -18, legs: LQ, arms: dh(0.0, 0.42, 0.27, [-1, 0.2, 0.4], true) };   // bisagra: las mancuernas por fuera de las piernas, a la altura de las rodillas
     var Dt = { hip: [-0.08, 0.9], torso: 14, head: -4, legs: LQ, arms: dh(0.26, 0.86, 0.21, [-0.6, -1, 0.4]) };                 // las mancuernas pasan por delante de los muslos
     var Dd = { hip: [-0.02, 0.95], torso: 6, head: 0, legs: LQ, arms: dh(0.26, 1.17, 0.21, [0.2, -1, 0.6]) };   // impulso de cadera: suben pegadas al cuerpo
     var stand = { hip: STAND, torso: 0, legs: LQ }, Do = Object.assign({}, stand, { arms: { ik: relIk(stand, [0.02, 0.52]), gw: 0.22, palm: 'neu', pole: [0, -1, 0.5], straight: 1 } });
-    variant('devilPress', 'pushup', { load: 'hands', p: ['glutes', 'delts', 'quads'], s: ['pecs', 'triceps', 'hams', 'abs', 'traps'], A: null, B: null, liftAt: null, period: 5200, thumb: 0.62, cam: { az: 35, y: 0.95, dist: 1.2 },
-      keys: [[0, Dq], [0.08, Dj], [0.15, Dp], [0.24, Dc], [0.33, Dp], [0.4, Dj], [0.47, Dq], [0.54, Dh], [0.59, Dt], [0.64, Dd], [0.7, Do], [0.76, Do], [0.82, Dd], [0.87, Dt], [0.93, Dh], [1, Dq]] });
+    variant('devilPress', 'pushup', { load: 'hands', noHang: true, p: ['glutes', 'delts', 'quads'], s: ['pecs', 'triceps', 'hams', 'abs', 'traps'], A: null, B: null, liftAt: null, period: 5200, thumb: 0.62, cam: { az: 35, y: 0.95, dist: 1.2 },
+      keys: [[0, Dq], [0.04, Dk], [0.08, Dj], [0.15, Dp], [0.24, Dc], [0.33, Dp], [0.385, Dj], [0.435, Dk], [0.475, Dq], [0.54, Dh], [0.59, Dt], [0.635, Dd], [0.67, mixVal(Dd, Do, 0.5)], [0.71, Do], [0.75, Do], [0.79, mixVal(Do, Dd, 0.5)], [0.825, Dd], [0.87, Dt], [0.92, Dh], [0.96, mixVal(Dh, Dq, 0.5)], [1, Dq]] });
     // Man maker: flexión sobre las mancuernas, remo con cada brazo, pies adelante, cargada a los hombros, sentadilla frontal y press (thruster)
     var row = function (side) { var q = cloneP(Dp); q.arms = null; var up = dh(0.12, 0.36, 0.2, [-1, 0.6, 0.6]); q['arms' + side] = up; q['arms' + (side === 'R' ? 'L' : 'R')] = dh(0.33, 0.1, 0.2); q.twist = side === 'R' ? 6 : -6; return q; };
     var both = function (p) { var q = cloneP(p); if (q.twist == null) q.twist = 0; if (!q.arms) { delete q.arms; return q; } var a = q.arms; delete q.arms; q.armsL = cloneP(a); q.armsR = cloneP(a); if (q.twist == null) q.twist = 0; return q; };
-    var rack = function (b) { var q = cloneP(b), r = relIk(b, [0.19, 0.03]); q.arms = dh(r[0], r[1], 0.2, [0.4, -1, 0.3]); return q; };
+    var rack = function (b) { var q = cloneP(b), r = relIk(b, [0.25, 0.03]); q.arms = dh(r[0], r[1], 0.2, [0.4, -1, 0.3]); return q; };
     var Mr = rack(stand), Mfs = rack({ hip: [-0.17, 0.52], torso: 18, head: -4, legs: LQ });
     var Mm = { hip: [0, 0.99], torso: 0, legs: LQ, arms: dh.apply(null, relIk(stand, [0.08, 0.3]).concat([0.21, [0.3, -1, 0.5]])) };
-    var seq = [[0, Dp], [0.07, Dc], [0.14, Dp], [0.2, row('R')], [0.26, Dp], [0.32, row('L')], [0.38, Dp], [0.44, Dj], [0.5, Dq], [0.57, Dd], [0.62, Mr], [0.69, Mfs], [0.75, Mm], [0.8, Do], [0.85, Do], [0.9, Mr], [0.95, Dq], [1, Dp]];
-    variant('manMaker', 'pushup', { load: 'hands', p: ['pecs', 'lats', 'quads', 'delts'], s: ['triceps', 'biceps', 'glutes', 'abs', 'deltsR'], A: null, B: null, liftAt: null, period: 9000, thumb: 0.2, cam: { az: 35, y: 0.95, dist: 1.2 },
+    var seq = [[0, Dp], [0.07, Dc], [0.14, Dp], [0.2, row('R')], [0.26, Dp], [0.32, row('L')], [0.38, Dp], [0.415, Dj], [0.465, Dk], [0.5, Dq], [0.522, Dh], [0.556, Dt], [0.588, Dd], [0.62, Mr], [0.665, Mfs], [0.73, Mm], [0.765, Do], [0.795, Do], [0.83, Mr], [0.87, Dh], [0.905, Dq], [0.93, Dk], [0.965, Dj], [1, Dp]];
+    variant('manMaker', 'pushup', { load: 'hands', noHang: true, p: ['pecs', 'lats', 'quads', 'delts'], s: ['triceps', 'biceps', 'glutes', 'abs', 'deltsR'], A: null, B: null, liftAt: null, period: 9000, thumb: 0.2, cam: { az: 35, y: 0.95, dist: 1.2 },
       keys: seq.map(function (k) { return [k[0], both(k[1])]; }) });
   })();
 
@@ -1563,13 +1639,13 @@
   variant('pullupAssisted', 'pullup', { kneePlatform: [0.5, 0.3], stack: true, machinePos: [0.75, -0.55, 0],
     A: { legs: { th: 2, sh: -86, fw: 0.1, foot: 75 } }, B: { legs: { th: 2, sh: -86, fw: 0.1, foot: 75 } } });
   // Fondos lastrados: disco colgado del cinturón por delante de los muslos
-  variant('dipWeighted', 'dip', { beltPlate: true, B: { hip: [-0.05, 1.17], torso: 15 } }); // bajada hasta ~90° de codo: el hombro no se hiperextiende
+  variant('dipWeighted', 'dip', { beltPlate: true, B: { hip: [-0.05, 1.215], torso: 15 } }); // bajada hasta ~90° de codo: el hombro no se hiperextiende
   // Flexiones lastradas: disco sobre la parte alta de la espalda
   variant('pushupWeighted', 'pushup', { backPlate: [0.3, 0.014] });
   // Hip thrust con mancuerna: la mancuerna atravesada sobre el pliegue de la cadera, sujeta por los extremos
-  variant('hipThrustDb', 'hipThrust', { load: 'hip', A: { arms: { ik: [-0.02, 0.44], gw: 0.13, palm: 'pro', pole: [-0.3, 1, 0.5] } }, B: { arms: { ik: [-0.06, 0.79], gw: 0.13, palm: 'pro', pole: [-0.3, 1, 0.5] } } });
+  variant('hipThrustDb', 'hipThrust', { load: 'hip', A: { arms: { ik: [-0.062, 0.43], gw: 0.13, palm: 'pro', pole: [-0.3, 1, 0.5] } }, B: { arms: { ik: [-0.078, 0.743], gw: 0.13, palm: 'pro', pole: [-0.3, 1, 0.5] } } });
   // Hip thrust en máquina: almohadilla sobre la cadera unida a palancas que giran detrás del respaldo
-  variant('hipThrustMachine', 'hipThrust', { load: 'none', stack: false, hipPad: [0.62, 0.3], A: { arms: { ik: [-0.02, 0.45], gw: 0.3, palm: 'pro', pole: [-0.3, 1, 0.5] } }, B: { arms: { ik: [-0.06, 0.8], gw: 0.3, palm: 'pro', pole: [-0.3, 1, 0.5] } } });
+  variant('hipThrustMachine', 'hipThrust', { load: 'none', stack: false, hipPad: [0.62, 0.3], A: { arms: { ik: [-0.02, 0.48], gw: 0.54, palm: 'pro', pole: [-0.3, 1, 0.5] } }, B: { arms: { ik: [-0.08, 0.76], gw: 0.54, palm: 'pro', pole: [-0.3, 1, 0.5] } } });
   // Patada de glúteo en máquina: pecho apoyado, manos en las asas y la almohadilla detrás de la pierna que empuja
   variant('gluteKickbackMachine', 'gluteKickback', { load: 'none', scene: [], roller: 'back', stack: true, machinePos: [0.85, -0.6, 0],
     boxes: [[0.52, 0.995, 0.34, 0.05, 0.05, 0, 1], [0.52, 0.995, -0.34, 0.05, 0.05, 0, 1], [0.5, 1.012, 0, 0.03, 0.72, 0.03, 1]],
@@ -1578,16 +1654,17 @@
   variant('legCurlDb', 'legCurl', { load: 'feetDb', stack: false, machinePos: null, scene: [], boxes: [[0.1, 0.43, 0, 1.0, 0.32]],
     A: { legs: { th: -90, sh: -100, footRel: 25, footFlip: true, fw: 0.06 } }, B: { legs: { th: -94, sh: -205, footRel: 25, footFlip: true, fw: 0.06 } } });
   // Elevación de talones con mancuerna (a una pierna): mancuerna en la mano del lado que trabaja, la otra mano en un apoyo
-  variant('calfDbSingle', 'calf', { side: 'R', load: 'handR', boxes: [[0.44, 1.3, 0.34, 0.06, 0.06, 0, 1]],
-    A: { legsR: P.calf.A.legs, legsL: { th: -12, sh: -80, fw: 0.09, foot: 30 }, legs: null, armsR: { rel: [0.02, HANG, 0.06], palm: 'neu' }, armsL: { ik: [0.4, 1.28, 0.34], palm: 'neu', pole: [-0.3, -1, 0.5] }, arms: null },
-    B: { legsR: P.calf.B.legs, legsL: { th: -12, sh: -80, fw: 0.09, foot: 30 }, legs: null, armsR: { rel: [0.02, HANG, 0.06], palm: 'neu' }, armsL: { ik: [0.4, 1.28, 0.34], palm: 'neu', pole: [-0.3, -1, 0.5] }, arms: null } });
+  variant('calfDbSingle', 'calf', { side: 'R', load: 'handR', boxes: [[0.44, 1.3, -0.34, 0.06, 0.06, 0, 1]],
+    A: { legsR: P.calf.A.legs, legsL: { th: -12, sh: -80, fw: 0.09, foot: 30 }, legs: null, armsR: { rel: [0.02, HANG, 0.06], palm: 'neu' }, armsL: { ik: [0.33, 1.28, 0.34], palm: 'neu', pole: [-0.3, -1, 0.5] }, arms: null },
+    B: { legsR: P.calf.B.legs, legsL: { th: -12, sh: -80, fw: 0.09, foot: 30 }, legs: null, armsR: { rel: [0.02, HANG, 0.06], palm: 'neu' }, armsL: { ik: [0.33, 1.28, 0.34], palm: 'neu', pole: [-0.3, -1, 0.5] }, arms: null } });
+  P.calfDbSingle.stack = false; P.calfDbSingle.eqOv = { machine: function (d) { return Object.assign(P.calf.eqOv.machine(d), { stack: true }); } }; // cloneP no copia funciones: sin esto la versión de máquina perdía el yugo y la de mancuerna mostraba una torre suelta
   // Abducción con banda: mini banda en los tobillos, manos en la cadera; la pierna derecha se separa sin inclinar el tronco
   variant('bandAbduction', 'abduction', { load: 'none', stack: false, scene: [], ankleBand: true, cam: { az: 80 },
     A: { armsL: null, armsR: null, arms: { ik: [0.04, 1.03], gw: 0.22, palm: 'neu', pole: [-0.2, 0, 1] } }, B: { armsL: null, armsR: null, arms: { ik: [0.04, 1.03], gw: 0.22, palm: 'neu', pole: [-0.2, 0, 1] }, legsR: { th: 38, sh: 38, plane: 'f' } } });
   // Aperturas en máquina con brazos estirados (pec deck de asas): codos apenas flexionados, las asas verticales se juntan delante del pecho
   variant('pecDeckFly', 'pecDeck', { pecPads: false, pecHandles: true,
-    A: { arms: { relC: [-0.04, -0.03], gw: 0.66, pole: [-0.3, -1, 0.1], palm: 'neu', straight: 0.85 } },
-    B: { arms: { relC: [0.48, -0.03], gw: 0.075, pole: [-0.3, -1, 0.1], palm: 'neu', straight: 0.85 } } });
+    A: { arms: { relC: [-0.04, -0.03], gw: 0.66, pole: [-0.3, -1, 0.1], palm: [1, 0, -0.2], straight: 0.85 } }, // palma hacia delante con los brazos abiertos
+    B: { arms: { relC: [0.48, -0.03], gw: 0.075, pole: [-0.3, -1, 0.1], palm: [0.2, 0, -1], straight: 0.85 } } }); // y hacia dentro al juntar las manos
   cam2('pecDeckFly', 92, 12);
   // ---------------- Dominadas diferenciadas ----------------
   (function () {
@@ -1616,7 +1693,7 @@
   // Elevación de piernas / rodillas en paralelas (silla del capitán): antebrazos en las almohadillas, espalda contra el respaldo
   (function () {
     var cc = { hip: [-0.03, 1.12], torso: -3, head: 0, arms: { ua: 0, fa: 90, palm: 'neu' } };
-    var sc = { scene: [], p: ['hipFlex', 'abs'], s: ['obliques', 'quads'], cam: { az: 40 },
+    var sc = { scene: [], p: ['hipFlex', 'abs'], s: ['obliques', 'quads'], cam: { az: 40, az2: 130 }, // vista 2 de frente por el otro lado: el respaldo no tapa
       boxes: [[0.1, 1.243, 0.21, 0.36, 0.09, 0.05], [0.1, 1.243, -0.21, 0.36, 0.09, 0.05], [-0.205, 1.55, 0, 0.05, 0.34, 0.52], [0.27, 1.33, 0.21, 0.03, 0.03, 0.12, 1], [0.27, 1.33, -0.21, 0.03, 0.03, 0.12, 1],
         [-0.25, 1.6, 0.3, 0.06, 0.06, 0, 1], [-0.25, 1.6, -0.3, 0.06, 0.06, 0, 1], [0.0, 1.21, 0.3, 0.5, 0.05, 0.04, 1], [0.0, 1.21, -0.3, 0.5, 0.05, 0.04, 1]] };
     variant('captainLegRaise', 'hangLeg', Object.assign({}, sc, { A: Object.assign({ legs: { th: 3, sh: 2, footRel: 20 } }, cc), B: Object.assign({ legs: { th: 90, sh: 90, footRel: 20 } }, cc) }));
@@ -1624,8 +1701,8 @@
   })();
   // Flexión lateral con mancuerna: de pie, la mancuerna en la mano derecha; el tronco se inclina hacia ella y sube hasta pasar algo del centro
   variant('sideBendDb', 'lateralRaise', { load: 'handR', side: 'L', p: ['obliques'], s: ['abs', 'lowback'], stack: false, cam: { az: 85, el: 8 },
-    A: { hip: STAND, torso: 0, lean: -7, legs: { ik: [0, ANK], fw: 0.14 }, armsR: { rel: [0.02, HANG, 0.06], palm: 'neu' }, armsL: { rel: [0.09, -0.3, -0.04], palm: 'neu', pole: [-1, 0, 0.3] }, arms: null },
-    B: { hip: STAND, torso: 0, lean: 28, legs: { ik: [0, ANK], fw: 0.14 }, armsR: { rel: [0.02, HANG, 0.06], palm: 'neu' }, armsL: { rel: [0.09, -0.3, -0.04], palm: 'neu', pole: [-1, 0, 0.3] }, arms: null } });
+    A: { hip: STAND, torso: 0, lean: -7, legs: { ik: [0, ANK], fw: 0.14 }, armsR: { rel: [0.02, HANG, 0.06], palm: 'neu' }, armsL: { rel: [0.04, -0.34, 0.1], palm: 'neu', pole: [-1, 0, 0.6] }, arms: null },
+    B: { hip: STAND, torso: 0, lean: 28, legs: { ik: [0, ANK], fw: 0.14 }, armsR: { rel: [0.02, HANG + 0.07, 0.06], palm: 'neu' }, armsL: { rel: [0.04, -0.34, 0.1], palm: 'neu', pole: [-1, 0, 0.6] }, arms: null } });
 
   // lote variants_b8.js
   // ================= Lote 8 (Hevy): pecho, hombros y empujes =================
@@ -1648,7 +1725,7 @@
     var ST = { hip: STAND, torso: 0, legs: { ik: [0, ANK], fw: 0.15 } };
     // Press con disco (Svend): el disco apretado entre las palmas delante del pecho y empuje al frente
     variant('svendPress', 'frontRaise', { load: 'plate', plateAtHands: 'squeeze', p: ['pecs'], s: ['deltsF', 'triceps'],
-      A: Object.assign({}, ST, { arms: { relC: [0.37, -0.13], gw: 0.022, palm: [0, 0, -1], pole: [-0.5, -1, 0.3] } }), B: Object.assign({}, ST, { arms: { relC: [0.5, -0.11], gw: 0.022, palm: [0, 0, -1], pole: [-0.5, -1, 0.3] } }) });
+      A: Object.assign({}, ST, { arms: { relC: [0.39, -0.13], gw: 0.022, palm: [0, 0, -1], pole: [-0.5, -1, 0.3] } }), B: Object.assign({}, ST, { arms: { relC: [0.62, -0.1], gw: 0.022, palm: [0, 0, -1], pole: [-0.5, -1, 0.3], straight: 1 } }) });
     // Press de pecho con banda: la banda rodea la espalda por detrás de los hombros
     variant('bandChestPress', 'frontRaise', { load: 'none', bands: [['backL', 'handL'], ['backR', 'handR']], p: ['pecs'], s: ['deltsF', 'triceps'],
       A: Object.assign({}, ST, { arms: { relC: [0.15, -0.13], gw: 0.21, palm: 'neu', pole: [-1, -0.4, 0.4] } }), B: Object.assign({}, ST, { arms: { relC: [0.52, -0.1], gw: 0.17, palm: 'neu', pole: [-1, -0.4, 0.4] } }) });
@@ -1658,12 +1735,12 @@
     variant('chestPressConverge', 'chestPress', { B: { arms: { ik: [0.32, 0.9], gw: 0.1, pole: [-1, -0.5, 0.45], palm: [0, 0, -1] } } });
     // ---- Aperturas ----
     // Con banda: anclada detrás a la altura de los hombros; abrir y cerrar con los codos apenas flexionados
-    variant('bandFly', 'cableFly', { load: 'none', stack: false, twinPos: null, bands: [[[-0.6, 1.36, -0.55], 'handL'], [[-0.6, 1.36, 0.55], 'handR']], s: ['pecsU', 'deltsF'],
+    variant('bandFly', 'cableFly', { load: 'none', stack: false, twinPos: null, bands: [[[-0.6, 1.36, -0.55], 'handL'], [[-0.6, 1.36, 0.55], 'handR']], boxes: [[-0.64, 1.6, -0.55, 0.07, 0.07, 0, 1], [-0.64, 1.6, 0.55, 0.07, 0.07, 0, 1]], /* postes donde se ata cada banda */ s: ['pecsU', 'deltsF'],
       A: Object.assign({}, ST, { legsL: null, legsR: null, arms: { relC: [0.0, -0.03], gw: 0.6, palm: [0.4, 0, -1], pole: [-0.4, -1, 0.3], straight: 0.85 } }),
       B: Object.assign({}, ST, { legsL: null, legsR: null, arms: { relC: [0.5, -0.05], gw: 0.07, palm: [0, 0, -1], pole: [-0.4, -1, 0.3], straight: 0.85 } }) });
     // Aperturas en banco declinado: manos sobre el pecho que abren en arco
-    variant('flyDecline', 'decline', { load: 'hands', p: ['pecs'], s: ['deltsF'],
-      A: { arms: { relC: [0.52, -0.05], gw: 0.1, palm: [0, 0, -1], pole: [0.2, -0.3, 1] } }, B: { arms: { relC: [0.15, -0.05], gw: 0.56, palm: [0, 1, -0.3], pole: [0.2, -0.3, 1] } } });
+    variant('flyDecline', 'decline', { load: 'hands', p: ['pecs'], s: ['deltsF'], M: Object.assign({}, P.decline.A, { arms: { relC: [0.4, -0.05], gw: 0.47, palm: [0, 0.6, -0.8], pole: [0.2, -0.3, 1] } }),
+      A: { arms: { relC: [0.56, -0.05], gw: 0.1, palm: [0, 0, -1], pole: [0.2, -0.3, 1] } }, B: { arms: { relC: [0.1, -0.05], gw: 0.67, palm: [0, 1, -0.3], pole: [0.2, -0.3, 1] } } });
     // En TRX: inclinado hacia delante con el cuerpo recto; los brazos se abren y el cuerpo baja, se cierran y sube
     var TRXA = [1.15, 2.35, 0];
     variant('trxFly', 'cableFly', { load: 'none', stack: false, twinPos: null, trx: TRXA, p: ['pecs'], s: ['deltsF', 'abs'], cam: { az: 40 },
@@ -1675,8 +1752,8 @@
       B: { hip: [-0.04, 0.52], torso: 2, legsL: null, legsR: null, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.44, 0.92, 0.07], pole: [-0.6, 0.1, 0.9], palm: [0, 0, -1] } } });
     // Cruce de polea a una mano: polea alta a la derecha; la mano cruza por delante del cuerpo
     variant('cableFlyOne', 'cableFly', { side: 'R', load: 'cableR', twinPos: null, towerPos: [0.05, 0.95], anchor: [0.05, 2.05, 0.88], cam: { az: 120 },
-      A: { armsR: { ik: [0.12, 1.42, 0.62], pole: [-1, 0.35, 0.55], palm: [0.4, -0.1, -1] }, armsL: { ik: [0.06, 1.03, -0.22], palm: 'neu', pole: [-0.3, 0, -1] }, arms: null },
-      B: { armsR: { ik: [0.44, 1.02, -0.06], pole: [-0.6, 0.1, 0.9], palm: [0, 0, -1] }, armsL: { ik: [0.06, 1.03, -0.22], palm: 'neu', pole: [-0.3, 0, -1] }, arms: null } });
+      A: { armsR: { ik: [0.12, 1.42, 0.62], pole: [-1, 0.35, 0.55], palm: [0.4, -0.1, -1] }, armsL: { ik: [0.04, 1.0, 0.24], palm: 'neu', pole: [-0.6, 0, 1] }, arms: null },
+      B: { armsR: { ik: [0.44, 1.02, -0.06], pole: [-0.6, 0.1, 0.9], palm: [0, 0, -1] }, armsL: { ik: [0.04, 1.0, 0.24], palm: 'neu', pole: [-0.6, 0, 1] }, arms: null } });
     // Estiramiento de pectoral en el marco de una puerta: antebrazo derecho vertical apoyado, el tronco gira hacia el otro lado
     variant('pecStretch', 'frontRaise', { side: 'R', load: 'none', stack: false, p: ['pecs'], s: ['deltsF'], boxes: [[0.07, 2.1, 0.47, 0.06, 0.1, 0, 1]], cam: { az: 70 },
       A: Object.assign({}, ST, { twist: 6, armsR: { ik: [-0.03, 1.66, 0.45], palm: [1, 0, 0], pole: [-0.3, -1, 0.6] }, armsL: { rel: [0.03, HANG, 0.05], palm: 'neu' }, arms: null }),
@@ -1685,7 +1762,7 @@
     (function () {
       function aw(up, fwd, gw) { return { arms: { relC: [fwd, up], gw: gw, palm: 'sup', pole: [0, 1, 0.4], straight: 0.85 } }; }
       var b0 = P.fly.A, base = { hip: b0.hip, torso: b0.torso, legs: b0.legs };
-      variant('aroundWorldDb', 'fly', { A: null, B: null, s: ['deltsF', 'lats'], period: 4200,
+      variant('aroundWorldDb', 'fly', { M: null, A: null, B: null, s: ['deltsF', 'lats'], period: 4200,
         keys: [[0, Object.assign({}, base, aw(-0.44, 0.12, 0.26))], [0.25, Object.assign({}, base, aw(0.02, 0.1, 0.62))], [0.5, Object.assign({}, base, aw(0.5, 0.12, 0.2))], [0.75, Object.assign({}, base, aw(0.02, 0.1, 0.62))], [1, Object.assign({}, base, aw(-0.44, 0.12, 0.26))]] });
     })();
     // ---- Hombro ----
@@ -1700,8 +1777,8 @@
       B: { hip: [-0.13, 0.94], torso: -10, head: 4, legs: { ik: [0.12, ANK], fw: 0.12 }, arms: { relC: [0.18, 0.5], gw: 0.14, palm: 'pro', straight: 0.95 } } });
     // Estiramiento de deltoides: el brazo derecho cruza por delante del pecho y la mano izquierda lo sujeta por encima del codo
     variant('deltStretch', 'frontRaise', { side: 'R', load: 'none', stack: false, p: ['deltsR'], s: ['deltsS', 'traps'], cam: { az: 50 },
-      A: Object.assign({}, ST, { armsR: { ik: [0.16, 1.32, -0.44], palm: [0, 0, -1], pole: [0.6, -0.3, 0], straight: 1 }, armsL: { ik: [0.24, 1.3, -0.02], palm: [0, 0, 1], pole: [0, -1, -0.3] }, arms: null }),
-      B: Object.assign({}, ST, { armsR: { ik: [0.14, 1.32, -0.47], palm: [0, 0, -1], pole: [0.6, -0.3, 0], straight: 1 }, armsL: { ik: [0.22, 1.3, -0.01], palm: [0, 0, 1], pole: [0, -1, -0.3] }, arms: null }) });
+      A: Object.assign({}, ST, { armsR: { ik: [0.3, 1.36, -0.22], palm: [0, 0, -1], pole: [1, -0.2, 0.3] }, armsL: { ik: [0.24, 1.3, 0.06], palm: [0, 0, 1], pole: [0, -1, -0.3] }, arms: null }),
+      B: Object.assign({}, ST, { armsR: { ik: [0.28, 1.36, -0.25], palm: [0, 0, -1], pole: [1, -0.2, 0.3] }, armsL: { ik: [0.24, 1.3, 0.06], palm: [0, 0, 1], pole: [0, -1, -0.3] }, arms: null }) });
     // Separación de banda: brazos estirados delante a la altura de los hombros; la banda se abre hasta tocar el pecho
     variant('bandPullApart', 'frontRaise', { load: 'none', bands: [['handL', 'handR']], p: ['deltsR'], s: ['traps', 'deltsS'],
       A: Object.assign({}, ST, { arms: { relC: [0.52, -0.06], gw: 0.15, palm: 'pro', straight: 0.95 } }), B: Object.assign({}, ST, { arms: { relC: [0.12, -0.06], gw: 0.6, palm: 'pro', straight: 0.95 } }) });
@@ -1725,19 +1802,19 @@
       var lo = Object.assign({ hip: [-0.08, 0.76], torso: 42, head: 12, twist: -40 }, lg(false), hands(0.3, 0.68, 0.3));
       var md = Object.assign({ hip: [-0.02, 0.9], torso: 14, head: 0, twist: 0 }, lg(false), hands(0.42, 1.18, -0.1));
       var hi = Object.assign({ hip: [0, 0.95], torso: 0, head: -10, twist: 38 }, lg(true), hands(0.34, 1.6, -0.3));
-      variant('woodchopLowHigh', 'woodchop', { anchor: [0.1, 0.16, 0.88], keys: [[0, lo], [0.1, lo], [0.27, md], [0.45, hi], [0.55, hi], [0.78, md], [0.95, lo], [1, lo]] });
+      variant('woodchopLowHigh', 'woodchop', { towerPos: [0.1, 1.02], anchor: [0.1, 0.16, 0.9], keys: [[0, lo], [0.1, lo], [0.27, md], [0.45, hi], [0.55, hi], [0.78, md], [0.95, lo], [1, lo]] });
       cam2('woodchopLowHigh', 40, 12);
     })();
     // Rotación de tronco en máquina: sentado con las piernas fijas; gira el tronco a un lado sujetando las asas
-    variant('torsoRotationMachine', 'lateralRaise', { load: 'grips', stack: true, scene: ['seatBack'], machinePos: [-0.75, -0.55, 0], p: ['obliques'], s: ['abs'], cam: { az: 60, y: 0.9 },
-      A: { hip: [-0.06, 0.52], torso: -2, twist: 0, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.4, -0.14], gw: 0.2, palm: 'neu', pole: [-1, -0.4, 0.4] } },
-      B: { hip: [-0.06, 0.52], torso: -2, twist: 20, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.4, -0.14], gw: 0.2, palm: 'neu', pole: [-1, -0.4, 0.4] } } });
+    variant('torsoRotationMachine', 'lateralRaise', { load: 'grips', leverFrame: 'overhead', stack: true, scene: ['stool'], machinePos: [-0.75, -0.55, 0], p: ['obliques'], s: ['abs'], cam: { az: 60, y: 0.9 },
+      A: { hip: [-0.06, 0.52], torso: -2, twist: -26, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.44, -0.12], gw: 0.2, palm: 'neu', pole: [-1, -0.4, 0.4] } },
+      B: { hip: [-0.06, 0.52], torso: -2, twist: 26, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.44, -0.12], gw: 0.2, palm: 'neu', pole: [-1, -0.4, 0.4] } } });
     // ---- Por encima de la cabeza ----
     // Flexiones en pino (contra la pared) y pino: el cuerpo entero invertido (giro de 180º); las manos fijas en el suelo
     (function () {
       function hs(hipY, st, hx, pl) { return { hip: [0, hipY], torso: 0, head: 6, roll: [180, 0, 2.07, 0], legs: { th: 0, sh: 0, fw: 0.08, foot: 20 }, arms: { ik: [hx == null ? 0.02 : hx, 1.95], gw: 0.27, palm: [0, -1, 0], pole: pl || [0.4, -1, 0.5], straight: st, hand: 'flat', flatDir: [1, 0, 0.1] } }; }
       var W = [[-0.22, 2.6, 0, 0.08, 1.4, 2.6, 1]];
-      variant('hspu', 'ohp', { load: 'none', stack: false, p: ['deltsF', 'triceps'], s: ['deltsS', 'traps', 'abs'], boxes: W, A: hs(0.97, 1, 0.05), B: hs(1.22, 0, -0.06, [-0.3, -1, 1.2]), cam: { az: 55, y: 1.0 } });
+      variant('hspu', 'ohp', { load: 'none', stack: false, p: ['deltsF', 'triceps'], s: ['deltsS', 'traps', 'abs'], boxes: W, A: hs(0.97, 1, 0.05), B: hs(1.22, 0, -0.05, [-0.3, -1, 1.0]), cam: { az: 55, y: 1.0 } });
       variant('handstand', 'ohp', { load: 'none', stack: false, p: ['deltsF', 'abs'], s: ['triceps', 'traps', 'forearms'], boxes: W, A: hs(0.97, 1), B: hs(0.985, 1), cam: { az: 55, y: 1.0 } });
     })();
     // Press de hombro con kettlebell (a una mano): desde la posición de rack hasta el bloqueo arriba; la otra mano en la cadera
@@ -1746,25 +1823,25 @@
       var free = { ik: [0.04, 1.03, 0.22], palm: 'neu', pole: [-0.2, 0, 1] };
       variant('kbPress', 'ohp', { side: 'R', load: 'kb', kbHand: ['R', 'rack'], stack: false, p: ['deltsF'], s: ['triceps', 'deltsS', 'abs'],
         A: Object.assign({}, b, { armsR: { ik: [rk[0], rk[1], 0.1], palm: 'neu', pole: [0.3, -1, 0.15] }, armsL: free, arms: null, kbRack: 1 }),
-        B: Object.assign({}, b, { armsR: { ik: [up[0], up[1], 0.17], palm: 'neu', pole: [0, -1, 0.5], straight: 1 }, armsL: free, arms: null, kbRack: 1 }) });
+        B: Object.assign({}, b, { armsR: { ik: [up[0], up[1], 0.17], palm: 'pro', pole: [0.4, -1, 0.5], straight: 1 }, armsL: free, arms: null, kbRack: 1 }) });
     })();
     // Olímpicos derivados: arrancada colgante, arrancada de potencia, envión en tijera y press bajo la barra
     (function () {
       var S = P.snatch.keys, D1 = S[10][1], S2 = S[3][1], S3 = S[4][1], S4 = S[5][1], S5 = S[6][1], S6 = S[8][1];
-      variant('hangSnatch', 'snatch', { keys: [[0, D1], [0.08, D1], [0.16, S2], [0.21, S3], [0.27, S4], [0.35, S5], [0.42, S5], [0.55, S6], [0.64, S6], [0.82, D1], [1, D1]] });
+      variant('hangSnatch', 'snatch', { keys: [[0, D1], [0.08, D1], [0.16, S2], [0.195, S3], [0.28, S4], [0.36, S5], [0.42, S5], [0.55, S6], [0.64, S6], [0.82, D1], [1, D1]] });
       var p5 = cloneP(S5); p5.hip = [-0.12, 0.74]; p5.torso = 12; p5.legs = { ik: [-0.02, ANK], fw: 0.18, toe: 15 };
       var s0 = shoAt(p5); p5.arms = cloneP(S6.arms); p5.arms.ik = relIk(p5, [-0.06, 0.5]);
       variant('powerSnatch', 'snatch', { keys: S.map(function (k) { return [k[0], k[1] === S5 ? p5 : k[1]]; }) });
-      var C = P.cleanJerk.keys, C6 = C[7][1], dip = C[9][1], drv = C[10][1], spl = C[11][1], rec = C[13][1], lck = C[14][1];
-      variant('splitJerk', 'cleanJerk', { thumb: 0.32, period: 4200, keys: [[0, C6], [0.1, C6], [0.2, dip], [0.26, drv], [0.33, spl], [0.42, spl], [0.52, rec], [0.62, lck], [0.7, lck], [0.85, C6], [1, C6]] });
+      var C = P.cleanJerk.keys, C6 = C[10][1], dip = C[12][1], drv = C[13][1], spl = C[15][1], rec = C[17][1], lck = C[18][1]; // índices de cleanJerk: al añadir claves allí, revisar estos
+      variant('splitJerk', 'cleanJerk', { thumb: 0.32, period: 4200, keys: [[0, C6], [0.1, C6], [0.2, dip], [0.26, drv], [0.33, spl], [0.42, spl], [0.52, rec], [0.6, lck], [0.66, lck], [0.85, C6], [1, C6]] });
       variant('pressUnder', 'snatch', { s: ['deltsF', 'triceps', 'traps'], thumb: 0.5, period: 3600, keys: (function () { var U = Object.assign({}, S6, { hip: [S6.hip[0], S6.hip[1] - 0.035] }); return [[0, U], [0.1, U], [0.45, S5], [0.55, S5], [0.9, U], [0.95, U], [1, U]]; })() });
     })();
     // ---- Flexiones ----
     var PU = P.pushup;
     function pu(k, A, B, ov) { variant(k, 'pushup', Object.assign({ A: A, B: B }, ov || {})); }
     // A una mano: pies muy abiertos, la mano bajo el pecho y la otra a la espalda
-    pu('pushupOneArm', { hip: [-0.08, 0.47], torso: 75, twist: 8, legs: { ik: [-0.92, 0.207], fw: 0.3, foot: 65, pole: [0, -1, 0] }, armsR: { ik: [0.33, 0.06, 0.07], pole: [-1, 0.3, 0.6], hand: 'flat', flatDir: [1, 0, 0.15] }, armsL: { relC: [-0.08, -0.4], gw: 0.12, palm: [0, 1, 0], pole: [0, 1, 0.3] }, arms: null },
-      { hip: [-0.03, 0.315], torso: 85, twist: 12, legs: { ik: [-0.92, 0.207], fw: 0.3, foot: 65, pole: [0, -1, 0] }, armsR: { ik: [0.33, 0.06, 0.07], pole: [-1, 0.3, 0.6], hand: 'flat', flatDir: [1, 0, 0.15] }, armsL: { relC: [-0.08, -0.4], gw: 0.12, palm: [0, 1, 0], pole: [0, 1, 0.3] }, arms: null },
+    pu('pushupOneArm', { hip: [-0.08, 0.47], torso: 75, twist: 8, legs: { ik: [-0.92, 0.207], fw: 0.3, foot: 65, pole: [0, -1, 0] }, armsR: { ik: [0.33, 0.06, 0.07], pole: [-1, 0.3, 0.6], hand: 'flat', flatDir: [1, 0, 0.15] }, armsL: { relC: [0.0, -0.4], gw: 0.12, palm: [0, 1, 0], pole: [0, 1, 0.3] }, arms: null },
+      { hip: [-0.03, 0.315], torso: 85, twist: 12, legs: { ik: [-0.92, 0.207], fw: 0.3, foot: 65, pole: [0, -1, 0] }, armsR: { ik: [0.33, 0.06, 0.07], pole: [-1, 0.3, 0.6], hand: 'flat', flatDir: [1, 0, 0.15] }, armsL: { relC: [0.0, -0.4], gw: 0.12, palm: [0, 1, 0], pole: [0, 1, 0.3] }, arms: null },
       { side: 'R', both: ['abs', 'obliques'], s: ['triceps', 'deltsF', 'abs', 'obliques'] });
     // Agarre cerrado: manos bajo los hombros y codos pegados al cuerpo
     pu('pushupClose', cloneP(PU.A), cloneP(PU.B), { p: ['triceps', 'pecs'], s: ['deltsF', 'abs'] }); arms('pushupClose', function () { return { gw: 0.17, pole: [-1, 0.15, 0.12] }; });
@@ -1773,8 +1850,8 @@
     // En anillas: las manos sobre las anillas a unos centímetros del suelo
     pu('pushupRings', { hip: [-0.08, 0.535], torso: 71, legs: cloneP(PU.A.legs), arms: { ik: [0.33, 0.16], gw: 0.27, pole: [-1, 0.3, 0.45], palm: [0, 0, -1] } }, { hip: [-0.03, 0.385], torso: 82, legs: cloneP(PU.A.legs), arms: { ik: [0.33, 0.16], gw: 0.27, pole: [-1, 0.3, 0.45], palm: [0, 0, -1] } }, { rings: 2.4 });
     // En pica: cadera alta en V invertida; la cabeza baja hacia el suelo entre las manos
-    pu('pikePushup', { hip: [-0.22, 0.78], torso: 124, head: 20, legs: { ik: [-0.68, ANK], fw: 0.12, foot: 25, pole: [0, -1, 0.15] }, arms: { ik: [0.3, 0.06], gw: 0.27, pole: [-1, 0.3, 0.45], hand: 'flat', flatDir: [1, 0, 0.15] } },
-      { hip: [-0.2, 0.74], torso: 134, head: 24, legs: { ik: [-0.68, ANK], fw: 0.12, foot: 25, pole: [0, -1, 0.15] }, arms: { ik: [0.3, 0.06], gw: 0.27, pole: [-1, 0.3, 0.45], hand: 'flat', flatDir: [1, 0, 0.15] } }, { p: ['deltsF', 'triceps'], s: ['pecsU', 'traps'], cam: { az: 30, y: 0.5 } });
+    pu('pikePushup', { hip: [-0.19, 0.81], torso: 128, head: 20, legs: { ik: [-0.68, ANK], fw: 0.12, foot: 25, pole: [0, -1, 0.15] }, arms: { ik: [0.3, 0.06], gw: 0.27, pole: [-1, 0.3, 0.45], hand: 'flat', flatDir: [1, 0, 0.15] } },
+      { hip: [-0.1, 0.75], torso: 136, head: 24, legs: { ik: [-0.68, ANK], fw: 0.12, foot: 25, pole: [0, -1, 0.15] }, arms: { ik: [0.3, 0.06], gw: 0.27, pole: [-1, 0.3, 0.45], hand: 'flat', flatDir: [1, 0, 0.15] } }, { p: ['deltsF', 'triceps'], s: ['pecsU', 'traps'], cam: { az: 30, y: 0.5 } });
     // Perro boca abajo: cadera alta, piernas y brazos estirados, talones hacia el suelo (se mantiene respirando)
     pu('downDog', { hip: [-0.22, 0.85], torso: 128, head: 30, legs: { ik: [-0.68, ANK], fw: 0.12, foot: 12, pole: [0, -1, 0.15] }, arms: { ik: [0.38, 0.06], gw: 0.27, pole: [-1, 0.3, 0.45], hand: 'flat', flatDir: [1, 0, 0.15], straight: 1 } },
       { hip: [-0.24, 0.87], torso: 126, head: 30, legs: { ik: [-0.68, ANK], fw: 0.12, foot: 12, pole: [0, -1, 0.15] }, arms: { ik: [0.38, 0.06], gw: 0.27, pole: [-1, 0.3, 0.45], hand: 'flat', flatDir: [1, 0, 0.15], straight: 1 } }, { p: ['hams', 'calves'], s: ['deltsF', 'lats'], cam: { az: 30, y: 0.5 } });
@@ -1800,6 +1877,7 @@
     variant('curlPlate', 'curl', { load: 'plate', plateAtHands: 'grip', A: st({ arms: hp(0.22, -0.44, 0.16, 'neu') }), B: st({ arms: hp(0.32, -0.04, 0.16, 'neu') }) });
     // Curl con kettlebell: las dos manos en el asa
     variant('curlKb', 'curl', { load: 'kb', A: st({ arms: hp(0.12, -0.5, 0.05, 'sup') }), B: st({ arms: hp(0.3, -0.06, 0.05, 'sup') }) });
+    P.curl.eqOv = Object.assign({}, P.curl.eqOv, { kettlebell: function () { return { load: 'kb', A: P.curlKb.A, B: P.curlKb.B }; } }); // curl con kettlebell = las dos manos en el asa, como curlKb
     // Concentrado con agarre inverso (prono): braquiorradial
     variant('concentrationCurlRev', 'concentrationCurl', { p: ['brachiorad'], s: ['biceps', 'forearmExt'] });
     P.concentrationCurlRev.keys = concKeys('pro', -0.18); // prono: la mancuerna va atravesada, necesita más hueco entre las piernas
@@ -1822,7 +1900,11 @@
       keys: [[0, st({ arms: { ua: 2, fa: 4, palm: 'sup' } })], [0.38, st({ arms: { ua: 10, fa: 144, palm: 'sup' } })], [0.48, st({ arms: { ua: 10, fa: 144, palm: 'pro' } })], [0.9, st({ arms: { ua: 2, fa: 4, palm: 'pro' } })], [1, st({ arms: { ua: 2, fa: 4, palm: 'sup' } })]] });
     // Curl de muñeca por detrás con barra: la barra cuelga detrás de los glúteos; solo se mueven las muñecas
     variant('wristCurlBehind', 'curl', { p: ['forearmFlex'], s: ['forearms'], cam: { az: -130, el: 10 },
-      A: st({ arms: { rel: [-0.07, HANG + 0.02, 0.0], palm: 'pro', wrist: 0 } }), B: st({ arms: { rel: [-0.07, HANG + 0.02, 0.0], palm: 'pro', wrist: 55 } }) });
+      A: st({ arms: { rel: [-0.07, HANG + 0.02, 0.0], palm: 'pro', wrist: 0 } }), B: st({ arms: { rel: [-0.07, HANG + 0.02, 0.0], palm: 'pro', wrist: 48 } }) });
+    // Sentadilla hack con barra: la barra cuelga detrás de las piernas con los brazos estirados; tronco casi vertical
+    var HSA = { rel: [-0.09, HANG + 0.02, 0.0], palm: 'pro' };
+    variant('hackSquatBar', 'deadlift', { keys: null, p: ['quads'], s: ['glutes', 'adductors', 'hams', 'forearms', 'traps'], thumb: 0.45, cam: { az: -150, el: 10 },
+      A: { hip: STAND, torso: 6, legs: { ik: [0.04, ANK], fw: 0.15 }, arms: HSA }, B: { hip: [-0.2, 0.5], torso: 28, head: -10, legs: { ik: [0.04, ANK], fw: 0.15 }, arms: HSA } });
     // Rodillo de muñecas: brazos estirados al frente; las muñecas giran alternando y la cuerda se enrolla
     variant('wristRoller', 'curl', { load: 'none', stack: false, wristRoller: true, p: ['forearmFlex', 'forearmExt'], s: ['deltsF'], A: null, B: null, period: 1400, cam: { az: 60 },
       keys: [[0, st({ armsR: { relC: [0.5, -0.05], gw: 0.2, palm: 'pro', straight: 0.95, wrist: 35 }, armsL: { relC: [0.5, -0.05], gw: 0.2, palm: 'pro', straight: 0.95, wrist: -30 } })],
@@ -1837,21 +1919,21 @@
         keys: [[0, F0], [0.25, R0], [0.5, B0], [0.75, L0], [1, F0]] });
     })();
     // Extensión de tríceps en TRX: de espaldas al anclaje, inclinado hacia delante; las manos van a la frente y se extienden
-    variant('trxTriceps', 'ohExt', { load: 'none', stack: false, trx: [-1.05, 2.35, 0], cam: { az: 40 },
-      A: { hip: [-0.1, 0.93], torso: 24, head: -6, legs: { ik: [-0.3, ANK], fw: 0.12, foot: 15 }, arms: { relC: [0.5, 0.14], gw: 0.12, palm: 'pro', straight: 0.95 } },
-      B: { hip: [-0.04, 0.87], torso: 33, head: -6, legs: { ik: [-0.3, ANK], fw: 0.12, foot: 25 }, arms: { relC: [0.19, 0.24], gw: 0.1, palm: 'pro', pole: [1, 0.8, 0.2] } } });
+    variant('trxTriceps', 'ohExt', { load: 'none', stack: false, trx: [-1.05, 2.35, 0], cam: { az: 10 } /* de lado: las correas se ven pasar sobre la cabeza hasta las manos */,
+      A: { hip: [-0.1, 0.93], torso: 24, head: -6, legs: { ik: [-0.3, ANK], fw: 0.12, foot: 15 }, arms: { relC: [0.5, 0.2], gw: 0.27, palm: 'pro', straight: 0.95, pole: [0.2, 1, 0.15] } }, // manos al ancho de hombros: las correas pasan junto a la cabeza, no por ella
+      B: { hip: [-0.04, 0.87], torso: 33, head: -6, legs: { ik: [-0.3, ANK], fw: 0.12, foot: 25 }, arms: { relC: [0.17, 0.36], gw: 0.27, palm: 'pro', pole: [0.2, 1, 0.15] } } }); // manos a la frente y por fuera de la cabeza: la correa pasa junto a las orejas
     // Press (extensión) de tríceps sentado con mancuerna
-    variant('ohExtSeated', 'ohExt', { scene: ['stool'], stack: false, A: { hip: [-0.04, 0.52], legs: { ik: [0.36, ANK], fw: 0.16 } }, B: { hip: [-0.04, 0.52], legs: { ik: [0.36, ANK], fw: 0.16 } } });
+    variant('ohExtSeated', 'ohExt', { scene: ['stool'], stack: false, A: { hip: [-0.04, 0.52], legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { relC: [-0.17, 0.47], gw: 0.03, pole: [0.15, 1, 0.45], palm: 'pro' } }, B: { hip: [-0.04, 0.52], legs: { ik: [0.36, ANK], fw: 0.16 } } });
     // ---- Fondos ----
-    variant('dipTriceps', 'dip', { p: ['triceps'], s: ['pecs', 'deltsF'], A: { torso: 3 }, B: { hip: [-0.04, 1.16], torso: 5 } });
+    variant('dipTriceps', 'dip', { p: ['triceps'], s: ['pecs', 'deltsF'], A: { torso: 3 }, B: { hip: [-0.04, 1.21], torso: 5 } });
     variant('dipTricepsWeighted', 'dipTriceps', { beltPlate: true });
     variant('dipAssisted', 'dip', { kneePlatform: [0.55, 0.35], stack: true, machinePos: [0.8, -0.6, 0], A: { legs: { th: 2, sh: -86, fw: 0.1, foot: 75 } }, B: { legs: { th: 2, sh: -86, fw: 0.1, foot: 75 } } });
-    variant('dipTricepsAssisted', 'dipAssisted', { p: ['triceps'], s: ['pecs', 'deltsF'], A: { torso: 3 }, B: { hip: [-0.04, 1.16], torso: 5 } });
+    variant('dipTricepsAssisted', 'dipAssisted', { p: ['triceps'], s: ['pecs', 'deltsF'], A: { torso: 3 }, B: { hip: [-0.04, 1.215], torso: 5 } });
     variant('dipRings', 'dip', { scene: [], rings: 2.7, s: ['triceps', 'deltsF', 'abs'] });
     // Fondos en el suelo: sentado con las manos detrás; la cadera sube un poco y los codos se doblan hacia atrás
     variant('floorDip', 'dip', { p: ['triceps'], s: ['deltsF'], scene: ['mat'], cam: { az: 45, y: 0.4 },
-      A: { hip: [0.04, 0.24], torso: -20, legs: { ik: [0.5, ANK], fw: 0.13 }, arms: { ik: [-0.2, 0.092], gw: 0.22, hand: 'flat', flatDir: [0.25, 0, 0.97], pole: [-1, 0.2, 0.3], straight: 1 } },
-      B: { hip: [-0.02, 0.17], torso: -18, legs: { ik: [0.5, ANK], fw: 0.13 }, arms: { ik: [-0.2, 0.092], gw: 0.22, hand: 'flat', flatDir: [0.25, 0, 0.97], pole: [-1, 0.2, 0.3] } } });
+      A: { hip: [0.05, 0.27], torso: -18, legs: { ik: [0.5, ANK], fw: 0.13 }, arms: { ik: [-0.11, 0.092], gw: 0.22, hand: 'flat', flatDir: [0.25, 0, 0.97], pole: [-1, 0.2, 0.3] } },
+      B: { hip: [0.0, 0.15], torso: -24, legs: { ik: [0.5, ANK], fw: 0.13 }, arms: { ik: [-0.11, 0.092], gw: 0.22, hand: 'flat', flatDir: [0.25, 0, 0.97], pole: [-1, 0.2, 0.3] } } });
   })();
   // Remo al mentón con mancuernas: las mancuernas suben por delante y algo separadas del cuerpo
   variant('uprightRowDb', 'uprightRow', { load: 'hands', A: { arms: { rel: [0.1, HANG, 0.0], pole: [-0.2, 0.6, 1.4], palm: 'pro' } }, B: { arms: { rel: [0.2, -0.08, 0.04], pole: [-0.5, 0.75, 1.5], palm: 'pro' } } });
@@ -1875,9 +1957,9 @@
     variant('straightArmPulldownRope', 'straightArmPulldown', { load: 'facePull', rope: true, anchor: [0.72, 2.12, 0] });
     eachArm('straightArmPulldownRope', function (a) { a.gw = 0.07; a.palm = 'neu'; return a; });
     // Pullover en máquina: sentado, los brazos bajan en arco desde detrás de la cabeza hasta delante del tronco
-    variant('pulloverMachine', 'pulldown', { load: 'grips', scene: ['seatBack'], machinePos: [-0.75, -0.55, 0], p: ['lats'], s: ['pecs', 'triceps'], cam: { az: 50 },
-      A: { hip: [-0.06, 0.52], torso: -6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [-0.05, 0.5], gw: 0.22, palm: 'neu', pole: [-0.5, 1, 0.3], straight: 0.8 } },
-      B: { hip: [-0.06, 0.52], torso: -6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.42, -0.12], gw: 0.22, palm: 'neu', pole: [-0.5, -1, 0.3], straight: 0.8 } } });
+    variant('pulloverMachine', 'pulldown', { load: 'grips', leverPivot: [-0.14, 0.92, 0.5], scene: ['seatBack'], machinePos: [-0.75, -0.55, 0], p: ['lats'], s: ['pecs', 'triceps'], cam: { az: 50 },
+      A: { hip: [-0.06, 0.52], torso: -6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [-0.05, 0.5], gw: 0.22, palm: 'pro', pole: [-0.5, 1, 0.3], straight: 0.8 } },
+      B: { hip: [-0.06, 0.52], torso: -6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.17, -0.46], gw: 0.22, palm: 'pro', pole: [-0.5, -1, 0.3], straight: 0.8 } } }); // los brazos bajan hasta los muslos
     // Remo alto isolateral en máquina: agarres arriba y delante; tira hacia abajo y atrás hasta el pecho
     variant('highRowMachine', 'pulldown', { load: 'grips', scene: ['seatBack'], machinePos: [0.8, -0.6, 0], s: ['traps', 'biceps', 'deltsR'], cam: { az: 40 },
       A: { hip: [-0.06, 0.52], torso: 7, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.42, 0.34], gw: 0.25, palm: 'neu', pole: [-1, -0.5, 0.4] } },
@@ -1885,27 +1967,28 @@
     // ---- Dominadas ----
     var PA = P.pullup.A, PB = P.pullup.B;
     // Gironda (al esternón): el cuerpo se inclina atrás y el esternón llega a la barra
-    variant('pullupSternum', 'pullup', { B: { hip: [0.14, 1.62], torso: -34, head: 12 } });
+    variant('pullupSternum', 'pullup', { B: { hip: [0.2, 1.92], torso: -34, head: 12 } }); // el esternón llega a la barra
     // Con banda: la banda cuelga de la barra y pasa bajo los pies
-    variant('pullupBand', 'pullup', { bands: [[[0, 2.2, -0.05], 'footL'], [[0, 2.2, 0.05], 'footR']], A: { legs: { rel: [-0.02, -0.86], fw: 0.06 } }, B: { legs: { rel: [-0.02, -0.86], fw: 0.06 } } });
+    variant('pullupBand', 'pullup', { bands: [[[0.03, 2.2, -0.05], 'chest'], [[0.03, 2.2, 0.05], 'chest'], ['chest', 'kneeL'], ['chest', 'kneeR']], /* la banda cuelga por delante del pecho hasta las rodillas */ A: { legs: { th: 40, sh: -30, fw: 0.06, foot: 20 } }, B: { legs: { th: 40, sh: -30, fw: 0.06, foot: 20 } } });
     // Con kipping: balanceo arco-hueco y golpe de cadera que lleva la barbilla sobre la barra
     (function () {
       var arms = cloneP(PA.arms), arch = { hip: [-0.14, 1.33], torso: 12, head: -6, legs: { rel: [-0.3, -0.78], fw: 0.06 }, arms: arms };
-      var hollow = { hip: [0.1, 1.36], torso: -14, head: 4, legs: { rel: [0.18, -0.82], fw: 0.06 }, arms: arms }, top = cloneP(PB); top.hip = [-0.11, top.hip[1]];
-      variant('kippingPullup', 'pullup', { A: null, B: null, period: 2400, thumb: 0.5, keys: [[0, PA], [0.12, arch], [0.27, hollow], [0.42, top], [0.52, top], [0.66, hollow], [0.8, arch], [1, PA]] });
+      var hollow = { hip: [0.06, 1.32], torso: -14, head: 0, legs: { rel: [0.18, -0.82], fw: 0.06 }, arms: arms }, top = cloneP(PB); top.hip = [-0.11, top.hip[1]];
+      var down = cloneP(top); down.hip = [-0.14, top.hip[1] - 0.08]; /* baja antes de volver al hueco: la cabeza no cruza la barra */ var rise = cloneP(top); rise.hip = [-0.14, top.hip[1] - 0.08];
+      variant('kippingPullup', 'pullup', { A: null, B: null, period: 2400, thumb: 0.5, keys: [[0, PA], [0.12, arch], [0.27, hollow], [0.35, rise], [0.42, top], [0.52, top], [0.6, down], [0.68, hollow], [0.8, arch], [1, PA]] });
     })();
-    variant('pullupRings', 'pullup', { rings: 2.95 }); eachArm('pullupRings', function (a) { a.gw = 0.24; a.palm = 'neu'; a.ik = [0, 2.14]; return a; });
+    variant('pullupRings', 'pullup', { rings: 2.95, B: { hip: [-0.07, 1.86] } }); eachArm('pullupRings', function (a) { a.gw = 0.24; a.palm = 'neu'; a.ik = [0, 2.31]; return a; }); // anillas a la altura de la barra: abajo el brazo queda estirado
     // Escapulares: colgado con los brazos estirados; solo bajan y se juntan las escápulas (el cuerpo sube unos centímetros)
     variant('scapPullup', 'pullup', { s: ['lats', 'deltsR'], p: ['traps'], A: { hip: PA.hip, shr: 0.04 }, B: { hip: [PA.hip[0], PA.hip[1] + 0.05], torso: -3, shr: -0.03 } });
     eachArm('scapPullup', function (a) { a.straight = 1; return a; });
     // Negativas: arriba de un salto y bajada muy lenta
     var PBh = Object.assign({}, PB, { hip: [PB.hip[0] - 0.06, PB.hip[1]], torso: -14 });
-    variant('negativePullup', 'pullup', { A: null, B: null, period: 5000, thumb: 0.2, keys: [[0, PBh], [0.08, PBh], [0.82, Object.assign({}, PA, { hip: [PA.hip[0] - 0.07, PA.hip[1] + 0.075], torso: -6 })], [0.9, Object.assign({}, PA, { hip: [PA.hip[0] - 0.07, PA.hip[1] + 0.075], torso: -6 })], [1, PBh]] });
+    variant('negativePullup', 'pullup', { A: null, B: null, period: 5000, thumb: 0.2, keys: [[0, PBh], [0.08, PBh], [0.82, Object.assign({}, PA, { hip: [PA.hip[0] - 0.07, PA.hip[1] + 0.01], torso: -6 })], [0.9, Object.assign({}, PA, { hip: [PA.hip[0] - 0.07, PA.hip[1] + 0.01], torso: -6 })], [1, PBh]] });
     // Muscle up: tirón explosivo, transición con el pecho por encima de la barra, fondo y extensión de brazos
     (function () {
       var arms = { ik: [0.0, 2.22], gw: 0.36, palm: 'pro', pole: [0.2, -1, 0.7] };
-      var pull = { hip: [-0.17, 1.7], torso: -12, head: 8, legs: { rel: [-0.15, -0.82], fw: 0.06 }, arms: arms };
-      var tr = { hip: [-0.35, 1.9], torso: 34, head: -10, legs: { rel: [-0.2, -0.82], fw: 0.06 }, arms: Object.assign({}, arms, { pole: [-1, 0.5, 0.4] }) };
+      var pull = { hip: [-0.17, 1.7], torso: -12, head: -6, legs: { rel: [-0.15, -0.82], fw: 0.06 }, arms: arms };
+      var tr = { hip: [-0.39, 1.9], torso: 34, head: -10, legs: { rel: [-0.2, -0.82], fw: 0.06 }, arms: Object.assign({}, arms, { pole: [-1, 0.5, 0.4] }) };
       var dip = { hip: [-0.34, 1.98], torso: 26, head: -10, legs: { rel: [-0.18, -0.84], fw: 0.06 }, arms: Object.assign({}, arms, { pole: [-1, 0.5, 0.4] }) };
       var sup = { hip: [-0.14, 2.28], torso: 8, head: 0, legs: { rel: [-0.12, -0.86], fw: 0.06 }, arms: Object.assign({}, arms, { pole: [-1, 0.5, 0.4] }) };
       variant('muscleUp', 'pullup', { p: ['lats', 'triceps'], s: ['pecs', 'biceps', 'deltsF', 'abs'], A: null, B: null, period: 4200, thumb: 0.5, cam: { az: 40, y: 1.6 },
@@ -1918,13 +2001,14 @@
       function cl(hipY, tor, l, r, fl, fr) { return { hip: [-0.13, hipY], torso: tor, head: -14, armsL: { ik: [l[0], l[1], -l[2]], palm: [1, 0, 0], pole: [-0.5, -1, -0.3] }, armsR: { ik: [r[0], r[1], r[2]], palm: [1, 0, 0], pole: [-0.5, -1, 0.3] }, legsL: { ik: [fl[0], fl[1], -fl[2]], fw: 0.15, foot: 0, pole: [0.5, 0, -1] }, legsR: { ik: [fr[0], fr[1], fr[2]], fw: 0.15, foot: 0, pole: [0.5, 0, 1] } }; }
       var A = cl(1.1, -4, [0.14, 1.93, -0.25], [0.17, 1.74, 0.25], [0.03, 0.52, -0.2], [0.03, 0.37, 0.2]);
       var B = cl(1.24, -4, [0.14, 1.93, -0.25], [0.14, 2.06, 0.22], [0.03, 0.52, -0.2], [0.03, 0.77, 0.15]);
+      var M = cl(1.17, -4, [0.14, 1.93, -0.25], [0.08, 1.9, 0.24], [0.03, 0.52, -0.2], [-0.08, 0.76, 0.12]); // el pie sale hacia atrás para pasar por encima de la presa
       variant('climbing', 'pullup', { scene: [], boxes: bx, p: ['lats', 'forearms'], s: ['biceps', 'quads', 'calves', 'deltsR'], A: null, B: null, period: 3600, cam: { az: 35, el: 8, y: 1.3 },
-        keys: [[0, A], [0.4, B], [0.6, B], [1, A]] });
+        keys: [[0, A], [0.2, M], [0.4, B], [0.6, B], [0.8, M], [1, A]] });
     })();
     // ---- Remos ----
     var CS = P.chestSupportedRow;
     // Encogimiento Kelso: boca abajo en el banco inclinado, brazos estirados; solo se juntan las escápulas
-    variant('kelsoShrug', 'chestSupportedRow', { p: ['trapsM'], s: ['deltsR'], load: 'bar', A: { arms: { ik: CS.A.arms.ik.slice(0, 2), gw: 0.26, palm: 'pro', straight: 1 } }, B: { arms: { ik: [CS.A.arms.ik[0] - 0.03, CS.A.arms.ik[1] + 0.05], gw: 0.26, palm: 'pro', straight: 1 } } });
+    variant('kelsoShrug', 'chestSupportedRow', { p: ['trapsM'], s: ['deltsR'], load: 'bar', A: { shr: -0.01, arms: { ik: CS.A.arms.ik.slice(0, 2), gw: 0.26, palm: 'pro', straight: 1 } }, B: { shr: 0.06, arms: { ik: [CS.A.arms.ik[0] - 0.03, CS.A.arms.ik[1] + 0.05], gw: 0.26, palm: 'pro', straight: 1 } } }); // los omóplatos se juntan y suben: la barra sube ~7 cm con los brazos rectos
     // Pájaros con pecho apoyado: brazos que se abren a los lados con los codos casi rectos
     variant('reverseFlyChest', 'chestSupportedRow', { p: ['deltsR'], s: ['traps', 'deltsS'], A: { arms: { ua: 6, fa: 12, plane: 'f', palm: 'neu' } }, B: { arms: { ua: 76, fa: 88, plane: 'f', palm: [0, -1, 0] } } });
     // Remo bajo en TRX: inclinado hacia atrás de cara al anclaje; el pecho sube hasta las manos con los codos atrás
@@ -1933,8 +2017,8 @@
       B: { hip: [-0.15, 0.91], torso: -14, head: 4, legs: { ik: [0.14, ANK], fw: 0.12 }, arms: { relC: [0.18, -0.04], gw: 0.2, palm: 'neu', pole: [-1, -0.5, 0.4] } } });
     // Remo gorila con kettlebells: bisagra con las rodillas flexionadas; rema una mientras la otra apoya en el suelo
     (function () {
-      var b = { hip: [-0.2, 0.62], torso: 66, head: -24, legs: { ik: [0, ANK], fw: 0.32, toe: 14 } };
-      var low = { ik: [0.13, 0.3, 0.1], palm: 'neu', pole: [-1, 0.5, 0.4] }, up = { ik: [-0.04, 0.55, 0.14], palm: 'neu', pole: [-1, 0.6, 0.4] };
+      var b = { hip: [-0.2, 0.62], torso: 66, head: -24, legs: { ik: [0, ANK], fw: 0.58, toe: 18 } };
+      var low = { ik: [0.13, 0.3, 0.14], palm: 'neu', pole: [-1, 0.5, 0.4] }, up = { ik: [-0.04, 0.55, 0.09], palm: 'neu', pole: [-1, 0.6, 0.1] }; /* la pesa sube entre los muslos */
       variant('gorillaRow', 'row', { load: 'kb2', A: null, B: null, period: 3200, s: ['deltsR', 'biceps', 'glutes'],
         keys: [[0, Object.assign({ armsL: low, armsR: low }, b)], [0.25, Object.assign({ armsL: low, armsR: up }, b)], [0.5, Object.assign({ armsL: low, armsR: low }, b)], [0.75, Object.assign({ armsL: up, armsR: low }, b)], [1, Object.assign({ armsL: low, armsR: low }, b)]] });
     })();
@@ -1942,7 +2026,7 @@
     variant('rowDb', 'row', { load: 'hands' }); eachArm('rowDb', function (a) { a.gw = 0.2; a.palm = 'neu'; return a; });
     // ---- Remo sentado ----
     var SRM = P.seatedRowMachine;
-    variant('lowRowMachine', 'seatedRowMachine', { A: { arms: { relC: [0.46, -0.24], gw: 0.19, palm: 'neu', pole: [-1, -0.45, 0.6] } }, B: { arms: { relC: [0.12, -0.32], gw: 0.21, palm: 'neu', pole: [-1, -0.45, 0.6] } } });
+    variant('lowRowMachine', 'seatedRowMachine', { A: { arms: { relC: [0.46, -0.24], gw: 0.19, palm: 'neu', pole: [-1, -0.45, 0.6] } }, B: { arms: { relC: [0.12, -0.26], gw: 0.21, palm: 'neu', pole: [-1, -0.45, 0.6] } } });
     variant('seatedRowWide', 'seatedRow', { handleW: 0.7, s: ['deltsR', 'traps', 'biceps'] }); eachArm('seatedRowWide', function (a) { a.gw = 0.3; a.palm = 'pro'; return a; });
     variant('seatedRowBar', 'seatedRow', { handleW: 0.5 }); eachArm('seatedRowBar', function (a) { a.gw = 0.2; a.palm = 'pro'; return a; });
     // Pájaro a una mano en polea: polea a la altura del hombro en el lado contrario; el brazo estirado abre hacia atrás
@@ -1958,19 +2042,20 @@
     variant('singleLegRdlBar', 'singleLegRdl', { load: 'bar' });
     eachArm('singleLegRdlBar', function (a) { return { rel: [0.04, HANG, 0.08], palm: 'pro' }; });
     // Hiperextensión inversa: tumbado boca abajo con la cadera en el borde; las piernas estiradas suben atrás
-    variant('reverseHyper', 'hyperext', { scene: [], boxes: [[0.41, 0.86, 0, 0.62, 0.42]], p: ['glutes', 'hams'], s: ['lowback'], cam: { az: 30 },
-      A: { hip: [-0.02, 1.03], torso: 90, head: -10, legs: { th: -4, sh: -4, fw: 0.1, foot: 30 }, arms: { ik: [0.66, 0.9], gw: 0.2, palm: 'pro' } },
-      B: { hip: [-0.02, 1.03], torso: 90, head: -10, legs: { th: -88, sh: -88, fw: 0.1, foot: 70 }, arms: { ik: [0.66, 0.9], gw: 0.2, palm: 'pro' } } });
+    variant('reverseHyper', 'hyperext', { scene: [], legLever: true, boxes: [[0.41, 0.86, 0, 0.62, 0.42]], fixedGrips: true /* asas fijas con poste donde cierran las manos */, p: ['glutes', 'hams'], s: ['lowback'], cam: { az: 30 },
+      A: { hip: [-0.02, 1.03], torso: 90, head: -10, legs: { th: -4, sh: -4, fw: 0.1, foot: 30 }, arms: { ik: [0.8, 0.82], gw: 0.26, palm: 'neu', pole: [0, -0.3, 1] } },
+      B: { hip: [-0.02, 1.03], torso: 90, head: -10, legs: { th: -88, sh: -88, fw: 0.1, foot: 70 }, arms: { ik: [0.8, 0.82], gw: 0.26, palm: 'neu', pole: [0, -0.3, 1] } } });
     // ---- Peso muerto y tirones ----
     variant('bandDeadlift', 'deadlift', { load: 'none', bands: [['footL', 'handL'], ['footR', 'handR']] });
-    variant('deadliftSmith', 'deadlift', { smith: true });
-    var K = P.powerClean.keys, C0 = K[0][1], C1 = K[2][1], C2 = K[3][1], C3 = K[4][1], C4 = K[5][1], C5 = K[6][1], C6 = K[7][1];
+    variant('deadliftSmith', 'deadlift', { smith: true, cam: Object.assign({}, P.deadlift.cam, { az: 60 }) });
+    var K = P.powerClean.keys, C0 = K[0][1], C1 = K[2][1], C2 = K[3][1], C3 = K[4][1], C4 = K[5][1], CT = K[6][1], C5 = K[7][1], C6 = K[8][1];
     // Cargada (en sentadilla): recepción en sentadilla frontal profunda
-    var cq = { hip: [-0.15, 0.5], torso: 22, head: -8, legs: { ik: [-0.04, ANK], fw: 0.16, toe: 15 } }; cq.arms = { ik: relIk(cq, [0.165, 0.05]), gw: 0.2, palm: 'pro', pole: [1, -0.3, 0.2] };
-    variant('squatClean', 'powerClean', { keys: [[0, C0], [0.06, C0], [0.16, C1], [0.23, C2], [0.27, C3], [0.32, C4], [0.4, cq], [0.48, cq], [0.6, C6], [0.68, C6], [0.78, C2], [0.9, C1], [1, C0]] });
-    variant('hangClean', 'powerClean', { keys: [[0, C2], [0.08, C2], [0.15, C3], [0.21, C4], [0.28, C5], [0.38, C6], [0.5, C6], [0.7, C2], [1, C2]] });
-    var jump = cloneP(C3); jump.hip = [0.0, 1.06]; jump.arms = cloneP(C3.arms); jump.arms.ik = [C3.arms.ik[0], C3.arms.ik[1] + 0.07]; jump.legs = { ik: [-0.04, ANK + 0.08], fw: 0.13, foot: 30 }; jump.shr = 0.06;
-    variant('jumpShrug', 'powerClean', { s: ['quads', 'calves', 'glutes'], p: ['traps'], keys: (function () { var st = cloneP(C3); st.arms = cloneP(C3.arms); st.shr = 0; st.torso = 0; st.hip = [-0.02, 0.98]; return [[0, st], [0.12, st], [0.32, C2], [0.38, C2], [0.52, jump], [0.66, st], [1, st]]; })(), thumb: 0.52 });
+    var cq = { hip: [-0.15, 0.5], torso: 22, head: -8, legs: { ik: [-0.04, ANK], fw: 0.16, toe: 15 } }; cq.arms = { ik: relIk(cq, [0.3, 0.16]), gw: 0.2, palm: 'pro', wrist: -55, pole: [1, -0.5, 0.1] };
+    variant('squatClean', 'powerClean', { keys: [[0, C0], [0.06, C0], [0.16, C1], [0.22, C2], [0.25, C3], [0.272, mixVal(C3, C4, 0.15)], [0.298, mixVal(C3, C4, 0.45)], [0.335, C4], [0.36, CT], [0.42, cq], [0.48, cq], [0.6, C6], [0.68, C6], [0.78, C2], [0.9, C1], [1, C0]] });
+    var Mh = cloneP(mixVal(C6, C2, 0.45)); if (Mh.arms) Mh.arms.pole = [1, -0.2, 0.6]; // al bajar del rack los codos van por delante
+    variant('hangClean', 'powerClean', { keys: [[0, C2], [0.08, C2], [0.14, C3], [0.215, C4], [0.255, CT], [0.3, C5], [0.38, C6], [0.5, C6], [0.6, Mh], [0.7, C2], [1, C2]] });
+    var jump = cloneP(C3); jump.hip = [0.0, 1.11]; jump.arms = cloneP(C3.arms); jump.arms.ik = [C3.arms.ik[0], C3.arms.ik[1] + 0.12]; jump.legs = { ik: [-0.04, ANK + 0.13], fw: 0.13, foot: 30 }; jump.shr = 0.06;
+    variant('jumpShrug', 'powerClean', { s: ['quads', 'calves', 'glutes'], p: ['traps'], keys: (function () { var st = cloneP(C3); st.arms = cloneP(C3.arms); st.shr = 0; st.torso = 0; st.hip = [-0.02, 0.98]; return [[0, st], [0.12, st], [0.32, C2], [0.38, C2], [0.52, jump], [0.66, st], [1, st]].map(function (k) { var q = cloneP(k[1]); q.arms = Object.assign({}, q.arms, { straight: 1 }); return [k[0], q]; }); })() /* brazos rectos todo el ciclo: el encogimiento lo hacen los trapecios */, thumb: 0.52 });
     var hp = cloneP(C3); hp.arms = { ik: relIk(C3, [0.16, -0.06]), gw: 0.22, palm: 'pro', pole: [0, 1, 0.8] };
     variant('highPull', 'powerClean', { p: ['traps', 'deltsS'], s: ['glutes', 'hams', 'quads'], keys: [[0, C0], [0.06, C0], [0.18, C1], [0.26, C2], [0.32, C3], [0.4, hp], [0.5, hp], [0.62, C2], [0.8, C1], [1, C0]] });
     variant('cleanPull', 'powerClean', { p: ['glutes', 'hams', 'traps'], s: ['quads', 'lowback'], keys: [[0, C0], [0.08, C0], [0.22, C1], [0.32, C2], [0.4, C3], [0.5, C3], [0.62, C2], [0.82, C1], [1, C0]] });
@@ -1988,8 +2073,9 @@
     variant('squatPause', 'squat', { A: null, B: null, period: 4200, keys: [[0, SA], [0.3, SB], [0.58, SB], [0.84, SA], [1, SA]] });
     // Con cinturón en máquina: el peso cuelga del cinturón entre las piernas; los brazos libres al frente
     var PL = { ik: [0.02, ANK], fw: 0.3, toe: 22 };
-    variant('beltSquat', 'squatBW', { beltPlate: true, s: ['glutes', 'adductors'], 
-      A: { hip: [STAND[0], STAND[1] - 0.03], torso: 4, legs: PL }, B: { hip: [-0.2, 0.6], torso: 30, head: -14, legs: PL } });
+    var BSH = 0.14, PLB = { ball: [0.13, BSH], foot: 0, fw: 0.3, toe: 22 }; // de pie sobre dos plataformas: el disco cuelga por el hueco sin tocar el suelo
+    variant('beltSquat', 'squatBW', { beltPlate: true, s: ['glutes', 'adductors'], boxes: [[0.06, BSH, -0.31, 0.38, 0.2], [0.06, BSH, 0.31, 0.38, 0.2]], 
+      A: { hip: [STAND[0], STAND[1] - 0.03 + BSH], torso: 4, legs: PLB }, B: { hip: [-0.2, 0.6 + BSH], torso: 30, head: -14, legs: PLB } });
     // Sumo: pies muy abiertos y puntas hacia fuera, tronco más vertical
     var SUMO = { ik: [0.02, ANK], fw: 0.3, toe: 30 };
     var GOB = P.frontSquat.A.arms;
@@ -2013,7 +2099,7 @@
     // Pistol asistida: agarrada a las asas del TRX
     variant('pistolAssisted', 'pistol', { trx: [1.05, 2.35, 0], A: { arms: { relC: [0.42, 0.06], gw: 0.18, palm: 'neu', straight: 0.9 } }, B: { arms: { relC: [0.44, 0.14], gw: 0.18, palm: 'neu', straight: 0.95 } } });
     // Sissy con peso: un disco abrazado contra el pecho
-    variant('sissySquatWeighted', 'sissySquat', { load: 'plate', plateAtHands: 'grip', A: { arms: { relC: [0.27, -0.04], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] } }, B: { arms: { relC: [0.27, -0.04], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] } } });
+    variant('sissySquatWeighted', 'sissySquat', { load: 'plate', plateAtHands: 'grip', cam: { az: 15 }, A: { arms: { relC: [0.27, -0.04], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] } }, B: { hip: [0.18, 0.46], torso: -50, head: 16, legs: { ball: [0.13, 0.0], foot: 58, fw: 0.12 }, arms: { relC: [0.27, -0.04], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] } } });
     // Sentadilla con remo: de cara a la polea; abajo con los brazos estirados, al subir rema hacia el abdomen
     variant('squatRow', 'facePull', { pulleyY: 0.9, p: ['quads', 'lats'], s: ['glutes', 'deltsR', 'biceps'], A: null, B: null, period: 3600, cam: { az: 30 },
       keys: (function () {
@@ -2040,6 +2126,7 @@
     // ---- Zancadas ----
     var RK = P.reverseLunge.keys;
     variant('splitSquat', 'reverseLunge', { keys: [[0, RK[3][1]], [0.42, RK[4][1]], [0.55, RK[4][1]], [1, RK[3][1]]] });
+    variant('lungeSmith', 'splitSquat', { load: 'back', smith: true, keys: P.splitSquat.keys.map(function (k) { var q = cloneP(k[1]); q.arms = { bar: 'back' }; delete q.armsL; delete q.armsR; return [k[0], q]; }) }); // en la Smith la barra solo sube y baja: zancada fija (los pies no se mueven) y la rodilla de atrás baja hasta casi el suelo
     variant('reverseLungeBW', 'reverseLunge', { load: 'none' });
     variant('reverseLungeBar', 'reverseLunge', { load: 'back' }); kmap('reverseLungeBar', function () { return { bar: 'back' }; });
     variant('lungeBW', 'lunge', { load: 'none' });
@@ -2070,7 +2157,7 @@
     // ---- Gemelos ----
     variant('calfBar', 'calf', { load: 'back', A: { arms: BACK }, B: { arms: BACK } });
     variant('calfSingleBW', 'calfDbSingle', { load: 'none', A: { armsR: { rel: [0.02, HANG, 0.05], palm: 'neu' } }, B: { armsR: { rel: [0.02, HANG, 0.05], palm: 'neu' } } });
-    variant('calfSingleBar', 'calfDbSingle', { load: 'back', boxes: null, A: { armsR: BACK, armsL: BACK }, B: { armsR: BACK, armsL: BACK } });
+    variant('calfSingleBar', 'calfDbSingle', { load: 'back', boxes: null, A: { arms: BACK, armsR: null, armsL: null }, B: { arms: BACK, armsR: null, armsL: null } }); // la barra a la espalda solo se lee en arms
     // ---- Glúteos ----
     // sin carga: las manos apoyadas sobre la cadera (no sujetan nada en el aire)
     variant('hipThrustBW', 'hipThrust', { load: 'none', A: { arms: { ik: [-0.06, 0.42], gw: 0.2, palm: [0, -1, 0], pole: [-1, 0.2, 1] } }, B: { arms: { ik: [0.02, 0.71], gw: 0.2, palm: [0, -1, 0], pole: [-1, 0.2, 1] } } });
@@ -2099,7 +2186,7 @@
     })();
     (function () {
       var lg = { ik: [0.04, ANK], fw: 0.16 }, A = P.landminePress.A, B = P.landminePress.B;
-      var R = Object.assign({}, A, { legs: lg, legsL: null, legsR: null, hip: [-0.02, 0.95], torso: 12 }), Q = Object.assign({}, R, { hip: [-0.17, 0.76], torso: 8, head: -4 }), U = Object.assign({}, B, { legs: lg, legsL: null, legsR: null, hip: [-0.02, 0.95], torso: 12, armsR: Object.assign({}, B.armsR, { relC: [0.41, 0.27] }) });
+      var R = Object.assign({}, A, { legs: lg, legsL: null, legsR: null, hip: [-0.02, 0.95], torso: 12 }), Q = Object.assign({}, R, { hip: [-0.17, 0.76], torso: 8, head: -4 }), U = Object.assign({}, B, { legs: lg, legsL: null, legsR: null, hip: [-0.02, 0.95], torso: 12, armsR: Object.assign({}, B.armsR, { relC: [0.28, 0.54], straight: 1 }) });
       variant('landmineSquatPress', 'landminePress', { p: ['quads', 'deltsF'], s: ['glutes', 'triceps', 'pecs'], A: null, B: null, period: 3600, thumb: 0.5,
         keys: [[0, R], [0.08, R], [0.3, Q], [0.38, Q], [0.58, R], [0.72, U], [0.8, U], [1, R]] });
     })();
@@ -2113,14 +2200,16 @@
     var PLATE = { relC: [0.26, -0.03], gw: 0.17, palm: 'neu', pole: [0, -1, 0.25] };
     // ---- Abdominales tumbado ----
     variant('crunchWeighted', 'crunch', { load: 'plate', plateAtHands: 'grip', stack: false, machinePos: null, A: { arms: PLATE }, B: { arms: PLATE } });
-    variant('sitUpWeighted', 'sitUp', { load: 'plate', plateAtHands: 'grip', A: { arms: PLATE }, B: { arms: PLATE } });
+    var PLS = Object.assign({}, PLATE, { relC: [0.23, 0.02] }); // el disco más pegado al pecho: al subir no toca los muslos
+    variant('sitUpWeighted', 'sitUp', { load: 'plate', plateAtHands: 'grip', A: { arms: PLS }, B: { arms: PLS } });
     variant('crunchOblique', 'crunch', { p: ['obliques'], s: ['abs'], stack: false, machinePos: null, A: null, B: null, period: 3600,
       keys: [[0, CA], [0.22, Object.assign({}, CB, { twist: 24, torso: -70 })], [0.42, CA], [0.5, CA], [0.72, Object.assign({}, CB, { twist: -24, torso: -70 })], [0.92, CA], [1, CA]] });
     // Toques de talón: hombros despegados; inclinación lateral para tocar un talón y luego el otro
     (function () {
-      var arm = { ua: 95, fa: 95, palm: [0, 0, 1] }, b = { hip: CA.hip, torso: -68, head: 10, legs: CA.legs };
+      var reach = { ik: [0.22, 0.12, 0.23], palm: 'neu' }, trail = { ik: [0.02, 0.12, 0.3], palm: 'neu' }, b = { hip: CA.hip, torso: -62, head: 10, legs: { ik: [0.34, ANK], fw: 0.13 }, arms: null };
+      var sR = Object.assign({ lean: 20, armsR: reach, armsL: trail }, b), sL = Object.assign({ lean: -20, armsR: trail, armsL: reach }, b);
       variant('heelTouch', 'crunch', { p: ['obliques'], s: ['abs'], stack: false, machinePos: null, A: null, B: null, period: 1800, cam: { y: 0.35, az: 60 },
-        keys: [[0, Object.assign({ lean: 16, arms: arm }, b)], [0.5, Object.assign({ lean: -16, arms: arm }, b)], [1, Object.assign({ lean: 16, arms: arm }, b)]] });
+        keys: [[0, sR], [0.5, sL], [1, sR]] });
     })();
     variant('russianTwistBW', 'russianTwist', { load: 'none' });
     // Rodillas al pecho tumbado: las rodillas dobladas suben hasta encima de la cadera
@@ -2132,8 +2221,8 @@
       variant('scissorKick', 'legRaise', { p: ['hipFlex', 'abs'], s: ['quads', 'adductors'], A: null, B: null, period: 1400, keys: [[0, fl(98, 138)], [0.5, fl(138, 98)], [1, fl(98, 138)]] });
     })();
     // Toques de pies: piernas verticales; los hombros se despegan y las manos suben a las puntas
-    variant('toeTouch', 'legRaise', { p: ['abs'], s: ['hipFlex'], A: { torso: -90, head: 0, legs: { th: 176, sh: 177, footRel: 25 }, arms: { ua: 168, fa: 168, palm: [0, 1, 0] } },
-      B: { torso: -60, head: 14, legs: { th: 176, sh: 177, footRel: 25 }, arms: { ua: 158, fa: 158, palm: [0, 1, 0] } } });
+    variant('toeTouch', 'legRaise', { p: ['abs'], s: ['hipFlex'], A: { torso: -90, head: 0, legs: { th: 176, sh: 177, footRel: 25 }, arms: { relC: [0.41, 0.39], gw: 0.17, palm: 'neu', pole: [0, -1, 0] } },
+      B: { torso: -30, head: 14, legs: { th: 176, sh: 177, footRel: 25 }, arms: { relC: [0.43, 0.41], gw: 0.17, palm: 'neu', pole: [0, -1, 0] } } });
     // Balanceo hueco: posición de hollow que se mece de los hombros a la zona lumbar
     variant('hollowRock', 'hollowHold', { period: 1600,
       A: { hip: [0, 0.15], torso: -70, head: 8, legs: { th: 104, sh: 105, footRel: 25 }, arms: { ua: 236, fa: 238, palm: [0, 1, 0] } },
@@ -2145,19 +2234,20 @@
     // ---- Cuello ----
     variant('neckFlexion', 'crunch', { p: ['neck'], s: [], stack: false, machinePos: null, cam: { y: 0.3, az: 60 }, period: 2600,
       A: { torso: -90, head: 10, arms: { ua: 88, fa: 88, palm: [0, -1, 0] } }, B: { torso: -90, head: -38, arms: { ua: 88, fa: 88, palm: [0, -1, 0] } } });
-    variant('neckFlexionWeighted', 'neckFlexion', { load: 'plate', plateAtHands: 'grip', B: { torso: -90, head: -28 },
-      A: { arms: { relC: [0.28, 0.32], gw: 0.17, palm: 'neu', pole: [0, 1, 0.5] } }, B: { arms: { relC: [0.28, 0.32], gw: 0.17, palm: 'neu', pole: [0, 1, 0.5] } } });
+    var nfA = { temple: 1, templeF: 0.22, templeW: 0.15, palm: 'neu', pole: [0, 1, 0.5] };
+    variant('neckFlexionWeighted', 'neckFlexion', { load: 'plate', plateAtHands: 'forehead',
+      A: { torso: -90, head: 10, arms: nfA }, B: { torso: -90, head: -28, arms: nfA } });
     variant('neckExtension', 'superman', { p: ['neck'], s: ['trapsU'], cam: { y: 0.3, az: 55 }, period: 2600,
       A: { torso: 89, head: -2, legs: P.superman.A.legs, arms: P.superman.A.arms }, B: { torso: 89, head: -32, legs: P.superman.A.legs, arms: P.superman.A.arms } });
     // ---- Barra: dragon flag, L-sit y front lever ----
     (function () {
       // cuerpo rígido apoyado en los hombros sobre el banco; las manos agarran el banco detrás de la cabeza
       var SH = [-0.45, 0.65], L = 0.36;
-      function df(a) { var r = a * Math.PI / 180; return { hip: [SH[0] + L * Math.cos(r), SH[1] + L * Math.sin(r)], torso: -90 - a, head: 6 + a * 0.75, legs: { th: 90 + a, sh: 91 + a, footRel: 25, fw: 0.08 }, arms: { ik: [-0.6, 0.43], gw: 0.175, palm: 'neu', pole: [0, 1, 0.3] } }; }
+      function df(a) { var r = a * Math.PI / 180; return { hip: [SH[0] + L * Math.cos(r), SH[1] + L * Math.sin(r)], torso: -90 - a, head: 6 + a * 0.75, legs: { th: 90 + a, sh: 91 + a, footRel: 25, fw: 0.08 }, arms: { ik: [-0.6, 0.47], gw: 0.17, palm: [0, -0.7, -0.7], pole: [0, 1, 0.3] } }; } // puños cerrados sobre la arista del banco: el agarre queda en la esquina, no en el aire
       variant('dragonFlag', 'bench', { load: 'none', scene: [], boxes: [[-0.05, 0.45, 0, 1.25, 0.3]], p: ['abs'], s: ['hipFlex', 'obliques', 'lats'], A: null, B: null, period: 4200, thumb: 0.3, cam: { az: 70, y: 0.6 },
         keys: [[0, df(55)], [0.12, df(55)], [0.55, df(14)], [0.64, df(14)], [1, df(55)]] });
     })();
-    variant('lSit', 'legRaise', { p: ['hipFlex', 'abs'], s: ['triceps', 'quads'], boxes: [[0.0, 0.26, 0.26, 0.3, 0.05], [0.0, 0.26, -0.26, 0.3, 0.05]], scene: [], cam: { az: 60, y: 0.4 },
+    variant('lSit', 'legRaise', { p: ['hipFlex', 'abs'], s: ['triceps', 'quads'], boxes: [[0.0, 0.26, 0.26, 0.3, 0.05, 0, 1], [0.0, 0.26, -0.26, 0.3, 0.05, 0, 1]], scene: [], cam: { az: 60, y: 0.4 },
       A: { hip: [-0.02, 0.425], torso: 0, head: 0, legs: { th: 90, sh: 91, footRel: 25, fw: 0.08 }, arms: { ik: [0.0, 0.27], gw: 0.26, hand: 'flat', flatDir: [1, 0, 0], straight: 1 } },
       B: { hip: [-0.02, 0.43], torso: -2, head: 0, legs: { th: 92, sh: 93, footRel: 25, fw: 0.08 }, arms: { ik: [0.0, 0.27], gw: 0.26, hand: 'flat', flatDir: [1, 0, 0], straight: 1 } } });
     (function () {
@@ -2174,7 +2264,7 @@
       function q(o) { return Object.assign({ hip: hip, torso: tor, head: -14, legsL: knee, legsR: knee, armsL: sup, armsR: sup }, o); }
       // Hidrante: la rodilla derecha se abre hacia el lado sin girar el tronco
       variant('fireHydrant', 'plank', { side: 'R', p: ['gluteMed'], s: ['glutes'], cam: { az: 50, y: 0.4 },
-        A: q({ legsR: { ik: [-0.72, 0.1, 0.11], fw: 0.11, foot: 30, pole: [0, -1, 0] } }), B: q({ legsR: { ik: [-0.66, 0.25, 0.22], fw: 0.11, foot: 30, pole: [0, -1, 0.6] } }) });
+        A: q({ legsR: { ik: [-0.72, 0.1, 0.11], fw: 0.11, foot: 30, pole: [0, -1, 0] } }), B: q({ legsR: { ik: [-0.7, 0.42, 0.44], fw: 0.11, foot: 30, pole: [0, -0.2, 1] } }) });
       // Patada de glúteo (burro): la rodilla doblada a 90º sube hasta que el muslo queda horizontal
       variant('donkeyKick', 'plank', { side: 'R', p: ['glutes'], s: ['hams'], cam: { az: 20, y: 0.4 },
         A: q({}), B: q({ legsR: { th: -92, sh: -182, fw: 0.11, footRel: 60 } }) });
@@ -2188,20 +2278,21 @@
       function up(o) { return Object.assign({}, PA, o); }
       // Toques de hombro: desde arriba, una mano toca el hombro contrario
       var S3 = Object.assign({}, arms, { ik: [arms.ik[0], arms.ik[1], arms.gw / 2] }); delete S3.gw;
-      var tR = { armsL: S3, armsR: { ik: [0.3, 0.36, -0.1], palm: 'pro', pole: [-0.3, -1, 0.4], hand: 'flat', flatDir: [0.3, 0, -1] }, arms: null, twist: 0 };
-      var tL = { armsR: S3, armsL: { ik: [0.3, 0.36, -0.1], palm: 'pro', pole: [-0.3, -1, 0.4], hand: 'flat', flatDir: [0.3, 0, -1] }, arms: null, twist: 0 };
+      var tR = { armsL: S3, armsR: { ik: [0.4, 0.52, -0.12], palm: 'pro', pole: [0.6, -1, 0], hand: 'flat', flatDir: [0.3, 0, -1] }, arms: null, twist: 0 };
+      var tL = { armsR: S3, armsL: { ik: [0.4, 0.52, -0.12], palm: 'pro', pole: [0.6, -1, 0], hand: 'flat', flatDir: [0.3, 0, -1] }, arms: null, twist: 0 };
       var b0 = { armsL: arms, armsR: arms, arms: null }; var t0 = null;
       t0 = { armsL: S3, armsR: S3, arms: null };
       variant('shoulderTap', 'pushup', { p: ['abs', 'deltsF'], s: ['obliques', 'triceps', 'pecs'], A: null, B: null, liftAt: null, period: 2000, thumb: 0.25, cam: { az: 50, y: 0.4 },
         keys: [[0, up(t0)], [0.2, up(tR)], [0.4, up(t0)], [0.5, up(t0)], [0.7, up(tL)], [0.9, up(t0)], [1, up(t0)]] });
       // Remo renegado: en plancha sobre mancuernas, rema con un brazo y luego con el otro
       var DA = { ik: [0.33, 0.11], gw: 0.29, palm: 'neu', pole: [-1, 0.3, 0.45] }; b0 = { armsL: DA, armsR: DA, arms: null };
+      var upR = function (o) { var q = up(o); q.hip = [q.hip[0], q.hip[1] + 0.05]; return q; }; // manos sobre las mancuernas (5 cm más altas): el cuerpo sube igual y los brazos de apoyo quedan rectos
       var rR = { armsL: DA, armsR: { ik: [0.05, 0.36], gw: 0.29, palm: 'neu', pole: [-1, 0.6, 0.2] }, arms: null, twist: -6 };
       var rL = { armsR: DA, armsL: { ik: [0.05, 0.36], gw: 0.29, palm: 'neu', pole: [-1, 0.6, 0.2] }, arms: null, twist: 6 };
-      variant('renegadeRow', 'pushup', { load: 'hands', p: ['lats', 'abs'], s: ['deltsR', 'biceps', 'obliques'], A: null, B: null, liftAt: null, period: 2800, thumb: 0.25, cam: { az: 40, y: 0.4 },
-        keys: [[0, up(b0)], [0.25, up(rR)], [0.5, up(b0)], [0.75, up(rL)], [1, up(b0)]] });
+      variant('renegadeRow', 'pushup', { load: 'hands', noHang: true, p: ['lats', 'abs'], s: ['deltsR', 'biceps', 'obliques'], A: null, B: null, liftAt: null, period: 2800, thumb: 0.25, cam: { az: 40, y: 0.4 },
+        keys: [[0, upR(b0)], [0.25, upR(rR)], [0.5, upR(b0)], [0.75, upR(rL)], [1, upR(b0)]] });
       // Spiderman: la rodilla derecha va hacia el codo derecho por fuera
-      var LP = PA.legs, sp = { legsL: LP, legsR: { ik: [-0.58, 0.22, 0.02], fw: 0.1, foot: 20, pole: [0.5, 0, 0.8] }, legs: null }, s0 = { legsL: LP, legsR: Object.assign({}, LP), legs: null };
+      var LP = Object.assign({}, PA.legs, { ik: PA.legs.ik.slice(0, 2).concat(PA.legs.fw) }), sp = { legsL: LP, legsR: { ik: [-0.58, 0.22, 0.02], fw: 0.1, foot: 20, pole: [0.5, 0, 0.8] }, legs: null }, s0 = { legsL: LP, legsR: Object.assign({}, LP), legs: null };
       var spL = { legsR: LP, legsL: { ik: [-0.58, 0.22, 0.02], fw: 0.1, foot: 20, pole: [0.5, 0, 0.8] }, legs: null }, s0L = s0;
       variant('spiderman', 'pushup', { p: ['abs', 'obliques', 'hipFlex'], s: ['deltsF', 'pecs'], A: null, B: null, liftAt: null, period: 2400, thumb: 0.25, cam: { az: 60, y: 0.4 },
         keys: [[0, up(s0)], [0.25, up(sp)], [0.5, up(s0)], [0.75, up(spL)], [1, up(s0L)]] });
@@ -2298,12 +2389,12 @@
     P.seatedRowOneArm.towerPos = [1.02, 0.12];
     // Press de pecho en polea: de pie entre las dos torres, cables desde atrás a la altura del pecho; empuja al frente
     variant('cablePress', 'cableFly', { p: ['pecs'], s: ['deltsF', 'triceps', 'pecsU'], pulleyY: 1.3,
-      A: { arms: { relC: [0.1, -0.06], gw: 0.42, palm: 'pro', pole: [-1, -0.3, 0.6] } },
-      B: { arms: { relC: [0.5, -0.02], gw: 0.22, palm: 'pro', straight: 0.95, pole: [-1, -0.3, 0.6] } } });
+      A: { arms: { relC: [0.15, -0.06], gw: 0.42, palm: 'pro', pole: [-1, -0.3, 0.6] } },
+      B: { arms: { relC: [0.62, -0.02], gw: 0.26, palm: 'pro', straight: 1, pole: [-1, -0.3, 0.6] } } });
     // Press de hombro en Smith: sentado en el banco con respaldo, la barra guiada por la Smith (sin torre de discos)
-    variant('ohpSmith', 'ohpSeated', { smith: true, stack: false });
+    variant('ohpSmith', 'ohpSeated', { smith: true, stack: false, A: { arms: { relC: [0.135, 0.075], gw: 0.27, pole: [0.4, -1, 0.5], palm: 'pro' } } }); // abajo algo más alto: el codo no pasa de 155°
     // Patada de tríceps en polea: de cara a la máquina, polea baja al frente
-    P.kickback.towerPos = [0.95, 0.15]; P.kickback.anchor = [0.88, 0.16, 0.15];
+    P.kickback.towerPos = [0.95, 0.15]; P.kickback.anchor = [0.88, 0.16, 0.15]; P.kickback.eqOv = Object.assign({}, P.kickback.eqOv, { cable: { load: 'cableR' } }); // el cable va a la mano que trabaja (antes terminaba en un asa suelta)
     // Escalada: las dos vistas desde la espalda del escalador (de frente lo tapa la pared)
     P.climbing.cam = Object.assign({}, P.climbing.cam, { az: -60 }); cam2('climbing', -120, 12);
     // Hip thrust en Smith: la barra guiada por la Smith sobre la cadera (sin torre de discos)
@@ -2447,7 +2538,7 @@
     var DF = 0.035;
     var dk = hingeKeys([[-0.33, 0.65, 74, 0.225], [-0.35, 0.78, 77, 0.34], [-0.33, 0.88, 75, 0.5], [-0.3, 0.95, 63, 0.63], [-0.27, 1.03, 56, 0.75], [-0.11, 1.03, 27, 0.87], [-0.02, 1.02, 2, 0.88]], 0.082);
     dk.forEach(function (k) { k[1].legs = { ik: [-0.04, ANK + DF], fw: 0.11 }; });
-    variant('deadliftDeficit', 'deadlift', { cam: Object.assign({}, P.deadlift.cam, { dist: 1.3, y: 0.5 }), boxes: [[-0.02, DF, 0, 0.42, 0.62]], keys: dk });
+    variant('deadliftDeficit', 'deadlift', { cam: Object.assign({}, P.deadlift.cam, { y: 0.5 }), boxes: [[-0.02, DF, 0, 0.42, 0.62]], keys: dk });
 
     // Remo Kroc: de pie, mano libre en un soporte, tronco algo más alto que el remo con mancuerna; recorrido largo con un leve giro del tronco arriba
     var kLegs = { legsL: { ik: [0.18, ANK, 0.16] }, legsR: { ik: [-0.34, ANK, 0.24] }, legs: null }, kSup = { ik: [0.5, 0.72, 0.22], hand: 'flat', flatDir: [1, 0, 0] };
@@ -2457,9 +2548,9 @@
 
     // Elevación lateral inclinada: agarrado a un poste con la mano izquierda, el cuerpo recto se inclina hacia la derecha y el brazo derecho sube de lado
     var lnLegs = { legs: FEET }, post = { ik: [0.04, 1.18, 0.47], palm: 'neu', pole: [0, -1, -0.3] };
-    variant('lateralLeanAway', 'lateralRaise', { side: 'R', load: 'handR', both: [], boxes: [[0.04, 1.7, -0.58, 0.05, 0.05]], cam: { az: 20, dist: 1.45 },
-      A: Object.assign({ hip: [0, 0.96, 0.08], torso: 0, lean: 20, arms: null, armsL: post, armsR: { ua: 8, fa: 12, plane: 'f', palm: [0, 0, -1] } }, lnLegs),
-      B: Object.assign({ hip: [0, 0.96, 0.08], torso: 0, lean: 20, arms: null, armsL: post, armsR: { ua: 78, fa: 92, plane: 'f', palm: [0, -1, -0.15] } }, lnLegs) });
+    variant('lateralLeanAway', 'lateralRaise', { side: 'R', load: 'handR', both: [], boxes: [[0.04, 1.7, -0.58, 0.032, 0.032]], cam: { az: 20, dist: 1.45 },
+      A: Object.assign({ hip: [0, 0.96, 0.08], torso: 0, lean: 20, arms: null, armsL: post, armsR: { ua: 6, fa: 46, plane: 'f', palm: [0, 0, -1] } }, lnLegs),
+      B: Object.assign({ hip: [0, 0.96, 0.08], torso: 0, lean: 20, arms: null, armsL: post, armsR: { ua: 78, fa: 112, plane: 'f', palm: [0, -1, -0.15] } }, lnLegs) });
 
     // Talones sentado con mancuerna: sentado en un banco, la punta de los pies sobre un disco y una mancuerna atravesada sobre las rodillas
     function sc(foot, ky) {
@@ -2485,6 +2576,39 @@
       M = su([0, ANK + 0.05, -0.02], [0.02, H + ANK, Z], [-0.03, 1.08, 0.26], 8, -6), U = su([0.04, H + ANK + 0.01, -0.21], [0.02, H + ANK, Z], [0, H + 0.96, 0.33], 2, -3), RU = su([0, ANK, 0.11], [0.02, H + ANK + 0.07, 0.14], [-0.03, 0.95, 0.02], 6, -2);
     variant('lateralStepUp', 'stepUp', { load: 'none', boxes: [[0.02, H, Z + 0.01, 0.42, 0.44]], cam: { az: 80 }, p: ['quads', 'glutes'], s: ['adductors', 'soleus'],
       keys: [[0, S], [0.05, RU], [0.12, R1], [0.28, M], [0.42, U], [0.52, U], [0.66, M], [0.8, R1], [0.88, RU], [0.95, S], [1, S]] });
+  })();
+  // plancha: escápulas separadas empujando el suelo (el pecho sube); va al final para que las variantes de 'plank' no lo hereden
+  P.plank.A.shr = P.plank.B.shr = -0.042;
+  // presses: en la postura más alta la mano llega al alcance del brazo (codo a ~10-15°; antes se quedaba a 45-60°)
+  (function () {
+    function armOf(p) { return p.arms || p.armsR; }
+    function dist(p) { var a = armOf(p); if (!a) return 0; if (a.relC) return Math.hypot(a.relC[0], a.relC[1], (a.gw || 0) - SHO_W); if (!a.ik) return 0; var s = solve(p).sho.R; return Math.hypot(a.ik[0] - s.x, a.ik[1] - s.y, (a.gw || 0) - s.z); }
+    function lockPose(p) {
+      var a = armOf(p);
+      if (a.relC) { var rz = (a.gw || 0) - SHO_W, rr = REACH * REACH - rz * rz, rxy = Math.hypot(a.relC[0], a.relC[1]); if (rr <= 0 || rxy < 1e-4 || Math.sqrt(rr) <= rxy) return p; var kc = Math.sqrt(rr) / rxy, qc = cloneP(p), nc = Object.assign({}, a, { relC: [a.relC[0] * kc, a.relC[1] * kc] }); if (qc.arms) qc.arms = nc; else { qc.armsR = nc; qc.armsL = Object.assign({}, qc.armsL, { relC: nc.relC }); } return qc; }
+      var s = solve(p).sho.R, dx = a.ik[0] - s.x, dy = a.ik[1] - s.y, dz = (a.gw || 0) - s.z;
+      var r2 = REACH * REACH - dz * dz, dxy = Math.hypot(dx, dy); if (r2 <= 0 || dxy < 1e-4) return p;
+      var k = Math.sqrt(r2) / dxy; if (k <= 1) return p;
+      var q = cloneP(p), na = Object.assign({}, a, { ik: [s.x + dx * k, s.y + dy * k] });
+      if (q.arms) q.arms = na; else { q.armsR = na; q.armsL = Object.assign({}, q.armsL, { ik: na.ik }); }
+      return q;
+    }
+    ['bench', 'incline', 'decline', 'chestPress', 'ohp', 'benchClose', 'floorPress', 'chestPressIncline', 'ohpSeated', 'ohpMachine', 'benchSqueeze', 'benchWide', 'benchFeetUp', 'declineSmith',
+      'chestPressConverge', 'benchLarsen', 'benchPause', 'benchGuillotine', 'ohpSmith', 'pushPress', 'arnoldPress'].forEach(function (k) {
+      var d = P[k]; if (!d) return;
+      if (d.keys) { var mx = Math.max.apply(null, d.keys.map(function (kk) { return dist(kk[1]); })); d.keys = d.keys.map(function (kk) { return mx > 0 && dist(kk[1]) > mx - 0.03 ? [kk[0], lockPose(kk[1])] : kk; }); }
+      else if (d.A && d.B) { var da = dist(d.A), db = dist(d.B); if (da || db) { if (da >= db) d.A = lockPose(d.A); else d.B = lockPose(d.B); } }
+    });
+  })();
+  // manos que no sujetan nada: sueltas y algo curvadas (antes puño cerrado en el aire o dedos en garra)
+  (function () {
+    function rx(p) { if (!p) return p; var q = cloneP(p); ['arms', 'armsL', 'armsR'].forEach(function (n) { if (q[n] && !q[n].hand && !q[n].bar) q[n] = Object.assign({}, q[n], { hand: 'relax' }); }); return q; }
+    ['squatBW', 'jumpSquat', 'deadBug', 'vUp', 'hollowHold', 'hollowRock', 'toeTouch', 'reverseCrunch', 'legRaise', 'lyingKneeRaise', 'scissorKick', 'flutterKick', 'pilates',
+      'cossackSquat', 'lateralLungeBW', 'sumoSquat', 'bicycleCrunch', 'russianTwist', 'jumpingJack', 'crunch', 'situp', 'pistol', 'sissySquat', 'wallSit', 'stepUpBW', 'walkingLungeBW', 'lungeBW', 'superman'].forEach(function (k) {
+      var d = P[k]; if (!d) return;
+      if (d.A) d.A = rx(d.A); if (d.B) d.B = rx(d.B);
+      if (d.keys) d.keys = d.keys.map(function (kk) { return [kk[0], rx(kk[1])]; });
+    });
   })();
   // VARIANTES>>
   function cam2(k, az2, el2) { if (P[k]) P[k].cam = Object.assign({}, P[k].cam, { az2: az2, el2: el2 }); }
@@ -2570,7 +2694,17 @@
       var SK = [[0, 48, 62, 8], [0.25, 22, 40, 14], [0.5, -6, 14, 34], [0.6, -8, 40, 40], [0.78, 30, 100, 20], [0.92, 52, 82, 8], [1, 48, 62, 8]];
       var sR2 = keyLeg(SK, ph, 0.55), sL2 = keyLeg(SK, ph + 0.5, 0.55);
       var hn = function (k) { return ANK + TH * Math.cos(rad(k.th)) + SH * Math.cos(rad(k.th - k.knee)) + 0.1 * Math.sin(rad(Math.max(0, k.foot))); };
-      var shy = Math.max(sR2.stance ? hn(sR2) : 0, sL2.stance ? hn(sL2) : 0);
+      // doble apoyo: la cadera pasa poco a poco de la altura de la pierna que se va a la de la que aterriza (sin saltos);
+      // la que queda más larga dobla algo la rodilla para no hundir la punta
+      var lead = sR2.p < sL2.p ? sR2 : sL2, trail = lead === sR2 ? sL2 : sR2, shy;
+      if (sR2.stance && sL2.stance) { var sw = ssm(0, 0.05, lead.p); shy = hn(trail) + (hn(lead) - hn(trail)) * sw; }
+      else shy = sR2.stance ? hn(sR2) : hn(sL2);
+      [sR2, sL2].forEach(function (k) {
+        var w = k.stance ? 1 : 1 - ssm(0.55, 0.68, k.p); // al despegar, la corrección se suelta poco a poco
+        if (w <= 0 || hn(k) <= shy) return;
+        var v = clamp((shy - ANK - TH * Math.cos(rad(k.th)) - 0.1 * Math.sin(rad(Math.max(0, k.foot)))) / SH, -1, 1);
+        k.knee += (k.th + Math.acos(v) * 180 / Math.PI - k.knee) * w;
+      });
       var lgS = function (k) { return { th: k.th, sh: k.th - k.knee, fw: 0.12, foot: k.foot }; };
       return { hip: [0, shy], torso: 52, head: -30, legsR: lgS(sR2), legsL: lgS(sL2), arms: { ik: [0.66, 0.92], gw: 0.23, palm: 'neu', pole: [-0.3, -1, 0.5] } };
     }
@@ -2594,7 +2728,7 @@
     }
     if (kind === 'stair') {
       // peldaño superior en ST0; cada medio ciclo los peldaños bajan uno (STD)
-      var ST0 = [0.17, 0.44], STD = [-0.25, -0.2]; // huella 25 cm, contrahuella 20 cm: los dedos no quedan bajo el peldaño de arriba
+      var ST0 = [0.11, 0.44], STD = [-0.25, -0.2]; // huella 25 cm, contrahuella 20 cm: los dedos no quedan bajo el peldaño de arriba
       var sfoot = function (p) {
         p = ((p % 1) + 1) % 1;
         if (p < 0.5) { var u = p / 0.5; return { a: [ST0[0] + STD[0] * u, ST0[1] + STD[1] * u + ANK], f: 0 }; }
@@ -2602,7 +2736,7 @@
         // el pie sube primero y avanza después; nunca por debajo del peldaño al que va, que todavía está bajando
         var vx = smooth(clamp((v - 0.25) / 0.7, 0, 1));
         var yP = lerp(ST0[1] + STD[1], ST0[1], Math.pow(v, 0.35)) + ANK + 0.1 * lift, su = (p - 0.5) / 0.5, yS = ST0[1] - STD[1] * (1 - su) + ANK + 0.03 * (1 - su); // el peldaño baja de forma lineal (su), no suavizada
-        return { a: [lerp(ST0[0] + STD[0], ST0[0], vx), v > 0.4 ? Math.max(yP, yS) : yP], f: -10 * Math.sin(Math.PI * v) };
+        return { a: [lerp(ST0[0] + STD[0], ST0[0], vx), yP + Math.max(0, yS - yP) * ssm(0.3, 0.4, v)] /* entra suave: antes saltaba al pasar v = 0,4 */, f: 8 * Math.sin(Math.PI * v) };
       };
       var sR = sfoot(ph), sL = sfoot(ph + 0.5);
       return { hip: [-0.1, 1.2 + 0.015 * Math.cos(4 * Math.PI * ph)], torso: 7, head: -4,
@@ -2679,29 +2813,50 @@
     return 0;
   }
   // Catmull-Rom sobre posturas completas (movimiento continuo, sin parones entre fases)
-  function crVal(p0, p1, p2, p3, t) {
+  // s1, s2: duración del tramo entre la de los tramos vecinos (0.5 si son iguales); la velocidad sale del tiempo real
+  function crVal(p0, p1, p2, p3, t, s1, s2) {
+    if (s1 == null) { s1 = 0.5; s2 = 0.5; }
     p0 = num(p0); p1 = num(p1); p2 = num(p2); p3 = num(p3);
     if (typeof p1 === 'number' && typeof p2 === 'number') {
       var a = typeof p0 === 'number' ? p0 : p1, d = typeof p3 === 'number' ? p3 : p2;
+      // Hermite monótono: en un extremo o una pausa la velocidad es cero, así la curva no se pasa de largo (manos bajo el suelo)
+      var dl = p2 - p1, m1 = (p1 - a) * dl > 0 ? (p2 - a) * s1 : 0, m2 = dl * (d - p2) > 0 ? (d - p1) * s2 : 0;
+      if (Math.abs(m1) > 3 * Math.abs(dl)) m1 = 3 * dl; if (Math.abs(m2) > 3 * Math.abs(dl)) m2 = 3 * dl;
       var t2 = t * t, t3 = t2 * t;
-      return 0.5 * (2 * p1 + (-a + p2) * t + (2 * a - 5 * p1 + 4 * p2 - d) * t2 + (-a + 3 * p1 - 3 * p2 + d) * t3);
+      return (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (3 * t2 - 2 * t3) * p2 + (t3 - t2) * m2;
     }
-    if (Array.isArray(p1) && Array.isArray(p2)) return p1.map(function (v, i) { return crVal(p0 && p0[i], v, p2[i], p3 && p3[i], t); });
+    if (Array.isArray(p1) && Array.isArray(p2)) return p1.map(function (v, i) { return crVal(p0 && p0[i], v, p2[i], p3 && p3[i], t, s1, s2); });
     if (p1 && p2 && typeof p1 === 'object' && typeof p2 === 'object') {
       var r = {}, k;
-      for (k in p1) r[k] = (k in p2) ? crVal(p0 && p0[k], p1[k], p2[k], p3 && p3[k], t) : mixVal(p1[k], undefined, t);
-      for (k in p2) if (!(k in r)) r[k] = mixVal(undefined, p2[k], t);
+      for (k in p1) { var sp = softPair(k, p1[k], p2[k], t); r[k] = sp !== undefined ? sp : (k in p2) ? crVal(p0 && p0[k], p1[k], p2[k], p3 && p3[k], t, s1, s2) : mixVal(p1[k], undefined, t); }
+      for (k in p2) if (!(k in r)) { var sq = softPair(k, undefined, p2[k], t); r[k] = sq !== undefined ? sq : mixVal(undefined, p2[k], t); }
       return r;
     }
     return t < 0.5 ? p1 : p2;
+  }
+  // qué tramos son pausas y si la última fase repite la primera (se calcula una vez por lista de fases)
+  function keyInfo(keys) {
+    if (keys._k) return keys._k;
+    var n = keys.length, js = keys.map(function (k) { return JSON.stringify(k[1]); }), hold = [];
+    for (var i = 0; i < n - 1; i++) hold.push(keys[i][1] === keys[i + 1][1] || js[i] === js[i + 1]);
+    var info = { hold: hold, cyc: n > 2 && js[0] === js[n - 1] };
+    Object.defineProperty(keys, '_k', { value: info, enumerable: false });
+    return info;
   }
   function keyPose(keys, ph) {
     var n = keys.length;
     for (var i = 0; i < n - 1; i++) {
       if (ph <= keys[i + 1][0]) {
         var t = (ph - keys[i][0]) / Math.max(1e-6, keys[i + 1][0] - keys[i][0]);
-        var p0 = keys[Math.max(0, i - 1)][1], p3 = keys[Math.min(n - 1, i + 2)][1];
-        return crVal(p0, keys[i][1], keys[i + 1][1], p3, t);
+        var K = keyInfo(keys), p1 = keys[i][1], p2 = keys[i + 1][1];
+        if (K.hold[i]) return p1; // pausa: dos fases iguales seguidas no oscilan
+        // al entrar o salir de una pausa la velocidad llega a cero; si el ciclo se repite, el cierre enlaza con el principio
+        var p0 = i > 0 ? (K.hold[i - 1] ? p2 : keys[i - 1][1]) : (K.cyc ? (K.hold[n - 2] ? p2 : keys[n - 2][1]) : p1);
+        var p3 = i < n - 2 ? (K.hold[i + 1] ? p1 : keys[i + 2][1]) : (K.cyc ? (K.hold[0] ? p1 : keys[1][1]) : p2);
+        var T = function (m) { return m < 0 ? keys[n - 1 + m][0] - 1 : m > n - 1 ? 1 + keys[m - n + 1][0] : keys[m][0]; };
+        var t0 = i > 0 ? (K.hold[i - 1] ? null : T(i - 1)) : (K.cyc && !K.hold[n - 2] ? T(-1) : null), t3 = i < n - 2 ? (K.hold[i + 1] ? null : T(i + 2)) : (K.cyc && !K.hold[0] ? T(n) : null);
+        var seg = keys[i + 1][0] - keys[i][0], s1 = t0 == null ? 0.5 : seg / Math.max(1e-6, keys[i + 1][0] - t0), s2 = t3 == null ? 0.5 : seg / Math.max(1e-6, t3 - keys[i][0]);
+        return crVal(p0, p1, p2, p3, t, s1, s2);
       }
     }
     return keys[n - 1][1];
@@ -2710,6 +2865,7 @@
     if (d.cyclic) return { f: cyclicPose(d.cyclic, phase, d), u: 0 };
     if (d.keys) return { f: keyPose(d.keys, phase), u: 0 };
     var u = tempo(phase);
+    if (d.M) return { f: u < 0.5 ? mixVal(d.A, d.M, u * 2) : mixVal(d.M, d.B, u * 2 - 1), u: u }; // postura intermedia: la mano va en arco (aperturas)
     return { f: mixVal(d.A, d.B, u), u: u };
   }
 
@@ -2717,7 +2873,7 @@
   //  Modelo humano (Mixamo): esqueleto movido por la cinemática + músculos en la piel
   // ---------------------------------------------------------------------------
   var MODEL = null, MODEL_SCALE = 0.97 / 116.5, MUSCLE_CACHE = null;
-  var BAKED = {"bench:barbell":{"pads":[[2,0,-0.0382,0]],"h":[[0,3,0,0,3,0],[0,9,0,0,9,0],[0,18,0,0,18,0],[0,28,0,0,28,0],[0,36,0,0,36,0],[0,41,0,0,41,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,41,0,0,41,0],[0,37,0,0,37,0],[0,32,0,0,32,0],[0,24,0,0,24,0],[0,15,0,0,15,0],[0,7,0,0,7,0],[0,3,0,0,3,0],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"bench:dumbbell":{"pads":[[2,0,-0.0382,0]]},"incline:barbell":{"pads":[[3,0,-0.0427,0]],"h":[[0,0,0,0,0,0],[1,1,0,1,1,0],[3,4,0,3,4,0],[7,9,0,7,9,0],[12,15,0,12,15,0],[15,20,0,15,20,0],[17,22,0,17,22,0],[18,23,0,18,23,0],[18,23,0,18,23,0],[18,23,0,18,23,0],[18,22,0,18,22,0],[17,21,0,17,21,0],[14,18,0,14,18,0],[10,13,0,10,13,0],[6,7,0,6,7,0],[2,3,0,2,3,0],[1,1,0,1,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"incline:dumbbell":{"pads":[[3,0,-0.0427,0]]},"bench:machine":{"pads":[[2,0,-0.0382,0]]},"incline:machine":{"pads":[[3,0,-0.0427,0]]},"chestPress:machine":{"pads":[[2,0,-0.0251,0],[5,0,0.0094,0]]},"chestPress:cable":{"pads":[[2,0,-0.0251,0],[5,0,0.0094,0]]},"fly:dumbbell":{"pads":[[2,0,-0.0382,0]]},"pullover:dumbbell":{"pads":[[2,0,-0.0382,0]]},"deadlift:dumbbell":{"h":[[17,-3,-32,18,-3,34],[17,-3,-33,18,-3,35],[17,-3,-33,18,-3,35],[17,-1,-34,18,-1,36],[16,4,-42,17,4,43],[16,8,-58,16,8,58],[17,11,-74,17,11,74],[19,12,-83,19,12,83],[21,13,-85,21,13,85],[21,13,-85,21,13,85],[21,13,-85,21,13,85],[21,12,-83,21,12,83],[20,11,-75,20,11,75],[17,9,-60,17,9,60],[16,6,-44,16,6,45],[16,2,-35,17,2,36],[17,-1,-32,18,-1,34],[17,-3,-33,18,-3,35],[17,-3,-33,18,-3,35],[17,-3,-32,17,-3,34],[17,-3,-32,17,-3,34]]},"pullup:none":{"b":[[-109,-10],[-119,-11],[-126,-12],[-128,-12],[-127,-12],[-124,-12],[-116,-12],[-102,-11],[-88,-10],[-90,-11],[-106,-12],[-122,-13],[-131,-14],[-135,-14],[-135,-14],[-134,-14],[-126,-13],[-107,-11],[-79,-8],[-49,-4],[-29,-2]]},"pullup:machine":{"b":[[-109,-10],[-119,-11],[-126,-12],[-128,-12],[-127,-12],[-124,-12],[-116,-12],[-102,-11],[-88,-10],[-90,-11],[-106,-12],[-122,-13],[-131,-14],[-135,-14],[-135,-14],[-134,-14],[-126,-13],[-107,-11],[-79,-8],[-49,-4],[-29,-2]]},"dbRow:dumbbell":{"pads":[[2,0,-0.0099,0]],"h":[[0,0,0,3,0,1],[0,0,0,10,1,4],[0,0,0,20,2,8],[0,0,0,30,4,13],[0,0,0,35,4,15],[0,0,0,36,4,15],[0,0,0,36,4,15],[0,0,0,36,4,15],[0,0,0,35,3,15],[0,0,0,35,3,15],[0,0,0,35,4,16],[0,0,0,36,4,16],[0,0,0,35,4,16],[0,0,0,33,4,15],[0,0,0,28,3,12],[0,0,0,20,2,9],[0,0,0,11,1,5],[0,0,0,4,1,2],[0,0,0,1,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"row:dumbbell":{"h":[[14,6,-33,14,6,33],[15,7,-36,16,6,36],[16,8,-38,17,7,39],[17,8,-39,17,8,39],[17,8,-39,17,8,39],[16,9,-38,16,8,39],[16,9,-38,15,8,37],[14,9,-36,14,9,34],[14,9,-34,13,9,32],[13,9,-35,13,8,33],[14,9,-36,14,8,35],[15,9,-37,15,8,37],[16,9,-38,16,8,39],[16,9,-39,16,8,39],[16,8,-39,16,8,39],[16,8,-39,16,8,39],[16,7,-38,16,7,38],[15,6,-35,15,6,35],[14,5,-31,14,5,31],[13,5,-29,13,5,29],[13,5,-28,13,5,28]]},"seatedRow:cable":{"pads":[[5,0.0315,-0.0102,0],[6,0.0321,-0.0104,0]]},"seatedRow:machine":{"pads":[[5,0.0315,-0.0102,0],[6,0.0321,-0.0104,0]]},"pulldown:cable":{"pads":[[2,0,-0.0321,0],[4,0,-0.0333,0],[5,0,0.0264,0],[12,0,-0.009,0]],"h":[[84,20,0,84,20,0],[102,25,0,102,25,0],[115,29,0,115,29,0],[118,29,0,118,29,0],[117,29,0,117,29,0],[112,29,0,112,29,0],[99,26,0,99,26,0],[77,21,0,77,21,0],[59,17,0,59,17,0],[60,17,0,60,17,0],[78,22,0,78,22,0],[99,27,0,99,27,0],[112,30,0,112,30,0],[117,30,0,117,30,0],[118,30,0,118,30,0],[116,30,0,116,30,0],[109,28,0,109,28,0],[92,22,0,92,22,0],[67,15,0,67,15,0],[40,9,0,40,9,0],[22,5,0,22,5,0]]},"pulldown:machine":{"pads":[[2,0,-0.0321,0],[4,0,-0.0333,0],[5,0,0.0264,0],[12,0,-0.009,0]],"h":[[84,20,0,84,20,0],[102,25,0,102,25,0],[115,29,0,115,29,0],[118,29,0,118,29,0],[117,29,0,117,29,0],[112,29,0,112,29,0],[99,26,0,99,26,0],[77,21,0,77,21,0],[59,17,0,59,17,0],[60,17,0,60,17,0],[78,22,0,78,22,0],[99,27,0,99,27,0],[112,30,0,112,30,0],[117,30,0,117,30,0],[118,30,0,118,30,0],[116,30,0,116,30,0],[109,28,0,109,28,0],[92,22,0,92,22,0],[67,15,0,67,15,0],[40,9,0,40,9,0],[22,5,0,22,5,0]]},"hyperext:none":{"pads":[[2,0,0.0279,0]]},"shrug:barbell":{"h":[[134,0,0,134,0,0],[134,0,0,134,0,0],[134,0,0,134,0,0],[132,0,0,132,0,0],[130,0,0,130,0,0],[128,0,0,128,0,0],[128,0,0,128,0,0],[127,0,0,127,0,0],[126,0,0,126,0,0],[126,0,0,126,0,0],[126,0,0,126,0,0],[127,0,0,127,0,0],[128,0,0,128,0,0],[131,0,0,131,0,0],[133,0,0,133,0,0],[134,0,0,134,0,0],[134,0,0,134,0,0],[134,0,0,134,0,0],[134,0,0,134,0,0],[134,0,0,134,0,0],[134,0,0,134,0,0]]},"shrug:dumbbell":{"h":[[12,13,-93,12,13,94],[12,13,-93,12,13,94],[13,13,-93,12,13,94],[13,13,-92,12,12,93],[13,12,-91,12,12,91],[12,12,-88,12,12,89],[12,12,-87,11,12,87],[11,12,-86,11,11,86],[11,11,-85,10,11,85],[11,11,-85,10,11,85],[11,11,-85,11,11,85],[12,12,-86,12,11,86],[12,12,-88,12,12,88],[12,12,-91,12,12,91],[12,13,-92,12,12,93],[12,13,-93,12,13,93],[12,13,-93,12,13,93],[12,13,-93,12,13,93],[12,13,-92,12,14,92],[12,13,-92,12,14,92],[12,13,-92,12,14,91]]},"ohp:barbell":{"h":[[134,2,0,134,2,0],[150,3,0,150,3,0],[162,3,0,162,3,0],[164,3,0,164,3,0],[164,3,0,164,3,0],[161,3,0,161,3,0],[146,3,0,146,3,0],[116,2,0,116,2,0],[88,2,0,88,2,0],[88,2,0,88,2,0],[115,2,0,115,2,0],[143,3,0,143,3,0],[157,3,0,157,3,0],[160,3,0,160,3,0],[161,3,0,161,3,0],[159,3,0,159,3,0],[150,3,0,150,3,0],[133,2,0,133,2,0],[111,2,0,111,2,0],[89,1,0,89,1,0],[72,1,0,72,1,0]]},"ohp:dumbbell":{"h":[[5,3,-19,5,3,19],[5,3,-19,5,3,19],[5,4,-18,5,3,18],[4,3,-16,4,3,15],[3,2,-10,3,2,9],[1,1,-4,1,1,4],[0,0,-1,0,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,-1,0,0,1],[2,1,-5,1,1,5],[3,2,-12,3,2,12],[5,3,-17,5,3,17],[5,4,-19,5,3,19],[5,4,-19,5,3,19],[5,3,-19,5,3,19],[5,2,-19,5,2,19],[4,2,-19,5,2,19]]},"lateral:dumbbell":{"h":[[97,0,0,96,0,0],[96,0,0,95,0,0],[91,0,0,90,0,0],[77,0,0,77,0,0],[57,0,0,57,0,0],[34,0,0,34,0,0],[16,0,0,16,0,0],[5,0,0,5,0,0],[1,0,0,1,0,0],[1,0,0,1,0,0],[5,0,0,5,0,0],[12,0,0,12,0,0],[25,0,0,24,0,0],[41,0,0,41,0,0],[62,0,0,62,0,0],[81,0,0,81,0,0],[92,0,0,92,0,0],[96,0,0,96,0,0],[97,0,0,96,0,0],[97,0,0,96,0,0],[97,0,0,96,0,0]]},"lateral:barbell":{"h":[[30,0,0,30,0,0],[29,0,0,29,0,0],[25,0,0,25,0,0],[18,0,0,18,0,0],[10,0,0,10,0,0],[5,0,0,5,0,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[2,0,0,2,0,0],[6,0,0,6,0,0],[13,0,0,13,0,0],[21,0,0,21,0,0],[27,0,0,27,0,0],[29,0,0,29,0,0],[30,0,0,30,0,0],[30,0,0,30,0,0],[30,0,0,30,0,0]]},"facePull:machine":{"h":[[2,0,0,2,0,0],[8,0,0,8,0,0],[20,1,0,20,1,0],[37,2,0,37,2,0],[54,3,0,54,3,0],[66,3,0,66,3,0],[70,4,0,70,4,0],[71,4,0,71,4,0],[71,4,0,71,4,0],[71,4,0,71,4,0],[71,4,0,71,4,0],[69,4,0,69,4,0],[63,3,0,63,3,0],[50,3,0,50,3,0],[33,2,0,33,2,0],[17,1,0,17,1,0],[7,0,0,7,0,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"facePull:cable":{"h":[[2,0,0,2,0,0],[8,0,0,8,0,0],[20,1,0,20,1,0],[37,2,0,37,2,0],[54,3,0,54,3,0],[66,3,0,66,3,0],[70,4,0,70,4,0],[71,4,0,71,4,0],[71,4,0,71,4,0],[71,4,0,71,4,0],[71,4,0,71,4,0],[69,4,0,69,4,0],[63,3,0,63,3,0],[50,3,0,50,3,0],[33,2,0,33,2,0],[17,1,0,17,1,0],[7,0,0,7,0,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"uprightRow:barbell":{"h":[[40,0,0,40,0,0],[42,0,0,42,0,0],[43,0,0,43,0,0],[45,0,0,45,0,0],[47,0,0,47,0,0],[48,0,0,48,0,0],[48,0,0,48,0,0],[48,0,0,48,0,0],[49,0,0,49,0,0],[49,0,0,49,0,0],[50,0,0,50,0,0],[50,0,0,50,0,0],[49,0,0,49,0,0],[48,0,0,48,0,0],[46,0,0,46,0,0],[44,0,0,44,0,0],[43,0,0,43,0,0],[40,0,0,40,0,0],[36,0,0,36,0,0],[33,0,0,33,0,0],[31,0,0,31,0,0]]},"curl:barbell":{"h":[[141,0,0,141,0,0],[140,0,0,140,0,0],[135,0,0,135,0,0],[127,0,0,127,0,0],[116,0,0,116,0,0],[102,0,0,102,0,0],[86,0,0,86,0,0],[70,0,0,70,0,0],[56,0,0,56,0,0],[53,0,0,53,0,0],[62,0,0,62,0,0],[76,0,0,76,0,0],[90,0,0,90,0,0],[104,0,0,104,0,0],[118,0,0,118,0,0],[128,0,0,128,0,0],[136,0,0,136,0,0],[140,0,0,140,0,0],[141,0,0,141,0,0],[141,0,0,141,0,0],[141,0,0,141,0,0]]},"curl:dumbbell":{"h":[[0,0,-154,0,0,154],[0,0,-154,0,0,154],[0,0,-154,0,0,154],[0,0,-153,0,0,153],[0,0,-150,0,0,149],[0,0,-139,0,0,139],[0,0,-122,0,0,121],[0,0,-101,0,0,100],[0,0,-83,0,0,84],[0,0,-74,0,0,76],[0,0,-73,0,0,76],[0,0,-80,0,0,86],[0,0,-96,0,0,103],[0,0,-118,0,0,125],[0,0,-141,0,0,145],[0,0,-156,0,0,154],[0,0,-160,0,0,156],[0,0,-158,0,0,156],[0,0,-154,0,0,155],[0,0,-151,0,0,153],[0,0,-150,0,0,152]]},"preacherCurl:dumbbell":{"pads":[[4,0,-0.0225,0]]},"preacherCurl:barbell":{"pads":[[4,0,-0.0225,0]]},"preacherCurl:machine":{"pads":[[4,0,-0.0225,0]]},"pushdown:cable":{"h":[[0,0,0,0,0,0],[2,0,0,2,0,0],[5,-1,0,5,-1,0],[11,-2,0,11,-2,0],[20,-4,0,20,-4,0],[29,-5,0,29,-5,0],[34,-6,0,34,-6,0],[35,-6,0,35,-6,0],[35,-6,0,35,-6,0],[35,-6,0,35,-6,0],[35,-6,0,35,-6,0],[33,-6,0,33,-6,0],[26,-5,0,26,-5,0],[16,-3,0,16,-3,0],[7,-1,0,7,-1,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"skullCrusher:barbell":{"pads":[[2,0,-0.0382,0]]},"skullCrusher:dumbbell":{"pads":[[2,0,-0.0382,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,-1,0,0,1],[-1,1,-3,-1,1,3],[-3,1,-6,-3,1,6],[-4,2,-8,-4,2,8],[-4,2,-8,-4,2,8],[-4,2,-8,-4,2,8],[-4,2,-8,-4,2,8],[-4,2,-8,-4,2,8],[-4,2,-8,-3,1,7],[-3,1,-6,-2,1,5],[-1,0,-2,-1,0,2],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"kickback:dumbbell":{"pads":[[2,0,-0.0099,0]],"h":[[0,0,0,91,41,33],[0,0,0,91,51,33],[0,0,0,91,59,34],[0,0,0,91,61,34],[0,0,0,88,62,34],[0,0,0,73,61,33],[0,0,0,36,59,32],[0,0,0,-5,53,28],[0,0,0,-22,45,25],[0,0,0,-24,46,29],[0,0,0,-11,54,36],[0,0,0,28,61,40],[0,0,0,69,63,42],[0,0,0,91,63,43],[0,0,0,99,63,44],[0,0,0,100,61,44],[0,0,0,99,54,44],[0,0,0,97,41,42],[0,0,0,92,26,37],[0,0,0,87,14,31],[0,0,0,84,6,26]]},"kickback:cable":{"pads":[[2,0,-0.0099,0]]},"pushdown:machine":{"h":[[0,0,0,0,0,0],[2,0,0,2,0,0],[5,-1,0,5,-1,0],[11,-2,0,11,-2,0],[20,-4,0,20,-4,0],[29,-5,0,29,-5,0],[34,-6,0,34,-6,0],[35,-6,0,35,-6,0],[35,-6,0,35,-6,0],[35,-6,0,35,-6,0],[35,-6,0,35,-6,0],[33,-6,0,33,-6,0],[26,-5,0,26,-5,0],[16,-3,0,16,-3,0],[7,-1,0,7,-1,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"walk:dumbbell":{"h":[[0,0,-95,0,0,76],[0,0,-98,0,0,80],[0,0,-100,0,0,85],[0,0,-101,0,0,90],[0,0,-101,0,0,92],[0,0,-101,0,0,92],[0,0,-101,0,0,92],[0,0,-101,0,0,91],[0,0,-100,0,0,88],[0,0,-97,0,0,88],[0,0,-89,0,0,93],[0,0,-84,0,0,98],[0,0,-86,0,0,100],[0,0,-90,0,0,101],[0,0,-92,0,0,101],[0,0,-92,0,0,101],[0,0,-92,0,0,101],[0,0,-91,0,0,101],[0,0,-88,0,0,100],[0,0,-83,0,0,97],[0,0,-81,0,0,92]]},"frontSquat:dumbbell":{"h":[[20,-24,0,20,-24,0],[20,-24,0,20,-24,0],[20,-25,0,20,-25,0],[20,-25,0,20,-25,0],[19,-26,0,19,-26,0],[18,-26,0,18,-26,0],[16,-27,0,16,-27,0],[15,-27,0,15,-27,0],[14,-27,0,14,-27,0],[14,-27,0,14,-27,0],[15,-27,0,15,-27,0],[16,-27,0,16,-27,0],[18,-27,0,18,-27,0],[19,-26,0,19,-26,0],[19,-26,0,19,-26,0],[20,-25,0,20,-25,0],[20,-25,0,20,-25,0],[20,-24,0,20,-24,0],[20,-23,0,20,-23,0],[20,-23,0,20,-23,0],[20,-23,0,20,-23,0]]},"squat:machine":{"pads":[[51,0,-0.015,0]]},"lunge:dumbbell":{"h":[[-82,-3,-38,0,0,0],[-90,-3,-40,0,0,0],[-99,-3,-42,0,0,0],[-106,-3,-43,0,0,0],[-111,-3,-44,0,0,0],[-117,-3,-44,0,0,0],[-124,-3,-44,0,0,0],[-132,-2,-44,0,0,0],[-139,-2,-44,0,0,0],[-143,-2,-43,0,0,0],[-144,-2,-43,0,0,0],[-143,-2,-43,0,0,0],[-142,-2,-44,0,0,0],[-137,-2,-44,0,0,0],[-129,-3,-44,0,0,0],[-121,-3,-44,0,0,0],[-115,-3,-44,0,0,0],[-110,-3,-44,0,0,0],[-104,-3,-43,0,0,0],[-96,-3,-41,0,0,0],[-89,-3,-39,0,0,0]]},"legPress:machine":{"pads":[[3,0,0.0041,0]]},"legExt:machine":{"pads":[[2,0,-0.0187,0],[5,0,0.0121,0]]},"rdl:dumbbell":{"h":[[24,17,-84,23,17,84],[24,17,-84,24,17,84],[25,17,-84,24,18,84],[25,17,-82,24,17,82],[24,17,-78,24,17,78],[23,15,-70,23,15,70],[21,13,-60,21,13,60],[19,10,-50,20,10,51],[18,7,-42,19,7,43],[18,4,-38,18,5,39],[18,5,-38,18,5,39],[18,7,-42,19,7,44],[19,10,-51,20,10,52],[21,13,-61,22,13,62],[23,16,-71,24,15,71],[24,17,-79,25,17,79],[24,17,-83,25,17,83],[24,17,-85,25,17,86],[24,17,-85,24,17,86],[22,17,-85,22,17,86],[19,16,-85,19,16,86]]},"legCurl:machine":{"pads":[[2,0,-0.0625,0]]},"legCurl:dumbbell":{"pads":[[2,0,-0.0625,0]]},"legCurl:none":{"pads":[[2,0,-0.0625,0]]},"hipThrust:dumbbell":{"h":[[-23,93,8,-23,93,8],[-23,93,10,-23,93,10],[-22,91,10,-22,91,10],[-21,86,10,-21,86,10],[-19,77,10,-19,77,10],[-16,65,10,-16,65,10],[-12,52,9,-12,52,9],[-8,37,7,-8,37,7],[-5,25,4,-5,25,4],[-5,23,3,-5,23,3],[-7,32,4,-7,32,4],[-11,46,6,-11,46,6],[-15,59,9,-15,59,9],[-18,69,10,-18,69,10],[-20,78,11,-20,78,11],[-22,85,11,-22,85,11],[-23,89,11,-23,89,11],[-23,91,10,-23,91,10],[-23,92,8,-23,92,8],[-23,92,5,-23,92,5],[-23,92,3,-23,92,3]]},"calf:dumbbell":{"h":[[0,0,-33,0,0,33],[0,0,-33,0,0,33],[0,0,-34,0,0,34],[0,0,-34,0,0,34],[0,0,-34,0,0,34],[0,0,-34,0,0,34],[0,0,-33,0,0,33],[0,0,-33,0,0,33],[0,0,-33,0,0,33],[0,0,-33,0,0,33],[0,0,-33,0,0,33],[0,0,-33,0,0,33],[0,0,-33,0,0,33],[0,0,-34,0,0,34],[0,0,-34,0,0,34],[0,0,-34,0,0,34],[0,0,-33,0,0,33],[0,0,-33,0,0,33],[0,0,-33,0,0,33],[0,0,-32,0,0,32],[0,0,-32,0,0,32]]},"crunch:none":{"pads":[[2,0,-0.01,0]]},"crunch:cable":{"pads":[[2,0,-0.01,0]]},"crunch:machine":{"pads":[[2,0,-0.01,0]]},"legRaise:none":{"pads":[[2,0,-0.0083,0]]},"run:none":{"pads":[[3,0,-0.0074,0]]},"run:machine":{"pads":[[3,0,-0.0074,0]]},"bike:machine":{"pads":[[5,0,-0.0484,0]]},"bike:none":{"pads":[[5,0,-0.0484,0]]},"rowErg:machine":{"pads":[[6,0.0309,-0.0164,0],[7,0.0309,-0.0164,0]]},"crunch:kettlebell":{"pads":[[2,0,-0.01,0]],"h":[[-18,-26,0,-18,-26,0],[-22,-26,0,-22,-26,0],[-28,-26,0,-28,-26,0],[-32,-25,0,-32,-25,0],[-35,-24,0,-35,-24,0],[-36,-21,0,-36,-21,0],[-36,-17,0,-36,-17,0],[-36,-12,0,-36,-12,0],[-36,-10,0,-36,-10,0],[-36,-10,0,-36,-10,0],[-36,-12,0,-36,-12,0],[-36,-16,0,-36,-16,0],[-36,-20,0,-36,-20,0],[-35,-23,0,-35,-23,0],[-32,-25,0,-32,-25,0],[-29,-26,0,-29,-26,0],[-24,-26,0,-24,-26,0],[-19,-26,0,-19,-26,0],[-15,-26,0,-15,-26,0],[-13,-26,0,-13,-26,0],[-12,-26,0,-12,-26,0]]},"bench:none":{"pads":[[2,0,-0.0382,0]]},"incline:none":{"pads":[[3,0,-0.0427,0]]},"fly:none":{"pads":[[2,0,-0.0382,0]]},"pulldown:none":{"pads":[[2,0,-0.0321,0],[4,0,-0.0333,0],[5,0,0.0264,0],[12,0,-0.009,0]],"h":[[84,20,0,84,20,0],[102,25,0,102,25,0],[115,29,0,115,29,0],[118,29,0,118,29,0],[117,29,0,117,29,0],[112,29,0,112,29,0],[99,26,0,99,26,0],[77,21,0,77,21,0],[59,17,0,59,17,0],[60,17,0,60,17,0],[78,22,0,78,22,0],[99,27,0,99,27,0],[112,30,0,112,30,0],[117,30,0,117,30,0],[118,30,0,118,30,0],[116,30,0,116,30,0],[109,28,0,109,28,0],[92,22,0,92,22,0],[67,15,0,67,15,0],[40,9,0,40,9,0],[22,5,0,22,5,0]]},"seatedRow:none":{"pads":[[5,0.0315,-0.0102,0],[6,0.0321,-0.0104,0]]},"pushdown:none":{"h":[[0,0,0,0,0,0],[2,0,0,2,0,0],[5,-1,0,5,-1,0],[11,-2,0,11,-2,0],[20,-4,0,20,-4,0],[29,-5,0,29,-5,0],[34,-6,0,34,-6,0],[35,-6,0,35,-6,0],[35,-6,0,35,-6,0],[35,-6,0,35,-6,0],[35,-6,0,35,-6,0],[33,-6,0,33,-6,0],[26,-5,0,26,-5,0],[16,-3,0,16,-3,0],[7,-1,0,7,-1,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"legExt:none":{"pads":[[2,0,-0.0187,0],[5,0,0.0121,0]]},"chestPress:none":{"pads":[[2,0,-0.0251,0],[5,0,0.0094,0]]},"legPress:none":{"pads":[[3,0,0.0041,0]]},"facePull:none":{"h":[[2,0,0,2,0,0],[8,0,0,8,0,0],[20,1,0,20,1,0],[37,2,0,37,2,0],[54,3,0,54,3,0],[66,3,0,66,3,0],[70,4,0,70,4,0],[71,4,0,71,4,0],[71,4,0,71,4,0],[71,4,0,71,4,0],[71,4,0,71,4,0],[69,4,0,69,4,0],[63,3,0,63,3,0],[50,3,0,50,3,0],[33,2,0,33,2,0],[17,1,0,17,1,0],[7,0,0,7,0,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"kickback:none":{"pads":[[2,0,-0.0099,0]]},"preacherCurl:none":{"pads":[[4,0,-0.0225,0]]},"skullCrusher:none":{"pads":[[2,0,-0.0382,0]]},"rowErg:none":{"pads":[[6,0.0309,-0.0164,0],[7,0.0309,-0.0164,0]]},"pullover:none":{"pads":[[2,0,-0.0382,0]]},"dbRow:none":{"pads":[[2,0,-0.0099,0]]},"curlAlt:dumbbell":{"h":[[0,0,-154,0,0,152],[0,0,-154,0,0,152],[0,0,-154,0,0,149],[0,0,-154,0,0,143],[0,0,-153,0,0,137],[0,0,-153,0,0,140],[0,0,-154,0,0,148],[0,0,-153,0,0,151],[0,0,-153,0,0,151],[0,0,-152,0,0,152],[0,0,-152,0,0,152],[0,0,-151,0,0,153],[0,0,-149,0,0,154],[0,0,-142,0,0,154],[0,0,-136,0,0,155],[0,0,-140,0,0,156],[0,0,-148,0,0,156],[0,0,-151,0,0,156],[0,0,-152,0,0,154],[0,0,-152,0,0,154],[0,0,-152,0,0,153]]},"curlHammer:dumbbell":{"h":[[0,0,-86,0,0,87],[0,0,-87,0,0,88],[0,0,-88,0,0,88],[0,0,-86,0,0,86],[0,0,-76,0,0,77],[0,0,-57,0,0,58],[0,0,-36,0,0,36],[0,0,-22,0,0,22],[0,0,-16,0,0,16],[0,0,-16,0,0,16],[0,0,-22,0,0,22],[0,0,-36,0,0,36],[0,0,-56,0,0,56],[0,0,-72,0,0,72],[0,0,-80,0,0,80],[0,0,-82,0,0,81],[0,0,-82,0,0,81],[0,0,-81,0,0,81],[0,0,-81,0,0,81],[0,0,-80,0,0,80],[0,0,-80,0,0,80]]},"concentrationCurl:dumbbell":{"h":[[0,0,0,0,-1,-4],[0,0,0,1,-2,-7],[0,0,0,2,-3,-10],[0,0,0,3,-3,-10],[0,0,0,3,-3,-10],[0,0,0,3,-2,-10],[0,0,0,2,-1,-7],[0,0,0,1,0,-3],[0,0,0,0,0,-1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,-1],[0,0,0,1,-1,-4],[0,0,0,2,-1,-9],[0,0,0,2,-2,-12],[0,0,0,2,-2,-13],[0,0,0,2,-2,-12],[0,0,0,2,-1,-9],[0,0,0,1,-1,-5]]},"curlIncline:dumbbell":{"pads":[[2,0,0.0645,0],[3,0,-0.0425,0]],"h":[[0,0,0,0,0,0],[0,0,-3,0,0,3],[0,0,-11,0,0,10],[0,0,-23,0,0,20],[0,0,-34,0,0,29],[0,0,-41,0,0,36],[0,0,-44,0,0,40],[0,0,-44,0,0,40],[0,0,-44,0,0,40],[0,0,-44,0,0,40],[0,0,-44,0,0,40],[0,0,-43,0,0,39],[0,0,-39,0,0,36],[0,0,-30,0,0,28],[0,0,-19,0,0,18],[0,0,-9,0,0,9],[0,0,-3,0,0,3],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"curlSpider:dumbbell":{"pads":[[2,0,-0.065,0],[5,0,-0.0311,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,-2,0,0,2],[0,0,-8,0,0,8],[0,0,-19,0,0,18],[0,0,-26,0,0,26],[0,0,-29,0,0,28],[0,0,-29,0,0,28],[0,0,-29,0,0,28],[0,0,-29,0,0,28],[0,0,-29,0,0,28],[0,0,-28,0,0,28],[0,0,-25,0,0,25],[0,0,-17,0,0,17],[0,0,-7,0,0,7],[0,0,-1,0,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"pushdownReverse:cable":{"h":[[0,0,0,0,0,0],[2,0,0,2,0,0],[5,-1,0,5,-1,0],[11,-2,0,11,-2,0],[20,-4,0,20,-4,0],[29,-5,0,29,-5,0],[34,-6,0,34,-6,0],[35,-6,0,35,-6,0],[35,-6,0,35,-6,0],[35,-6,0,35,-6,0],[35,-6,0,35,-6,0],[33,-6,0,33,-6,0],[26,-5,0,26,-5,0],[16,-3,0,16,-3,0],[7,-1,0,7,-1,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"benchClose:barbell":{"pads":[[2,0,-0.0382,0]],"h":[[0,3,0,0,3,0],[0,9,0,0,9,0],[0,18,0,0,18,0],[0,28,0,0,28,0],[0,36,0,0,36,0],[0,41,0,0,41,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,41,0,0,41,0],[0,37,0,0,37,0],[0,32,0,0,32,0],[0,24,0,0,24,0],[0,15,0,0,15,0],[0,7,0,0,7,0],[0,3,0,0,3,0],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"benchJM:barbell":{"pads":[[2,0,-0.0382,0]]},"dipMachine:machine":{"pads":[[2,0,-0.0088,0]]},"wristCurl:dumbbell":{"h":[[41,18,-123,41,20,124],[41,18,-123,41,20,124],[41,18,-120,40,19,122],[40,16,-116,40,19,117],[38,15,-108,38,17,110],[36,13,-97,36,16,100],[32,11,-82,32,13,85],[27,9,-64,27,10,67],[22,7,-47,23,8,50],[21,6,-43,22,8,47],[24,8,-55,26,9,58],[30,10,-72,30,11,75],[34,12,-89,34,14,90],[37,14,-102,37,16,103],[39,15,-110,39,17,112],[39,16,-115,40,18,119],[40,17,-117,41,19,123],[40,17,-117,41,20,126],[40,17,-117,41,20,127],[39,17,-117,41,20,128],[39,17,-117,41,20,128]]},"wristCurlRev:dumbbell":{"h":[[40,13,-100,39,17,104],[40,13,-100,39,17,104],[39,13,-98,39,17,102],[38,12,-93,38,16,97],[35,11,-83,35,14,87],[30,9,-69,31,11,73],[25,7,-52,26,9,57],[18,6,-35,20,7,40],[13,4,-22,15,5,26],[12,4,-20,13,5,23],[16,5,-30,18,6,33],[23,7,-46,24,8,49],[29,8,-62,30,10,66],[33,9,-76,34,12,81],[36,11,-87,37,14,93],[38,12,-95,39,15,101],[40,12,-99,39,16,104],[40,12,-100,39,16,105],[40,12,-100,39,16,106],[40,12,-100,39,16,106],[40,12,-100,39,16,106]]},"curlReverse:barbell":{"h":[[141,0,0,141,0,0],[140,0,0,140,0,0],[135,0,0,135,0,0],[127,0,0,127,0,0],[116,0,0,116,0,0],[102,0,0,102,0,0],[86,0,0,86,0,0],[70,0,0,70,0,0],[56,0,0,56,0,0],[53,0,0,53,0,0],[62,0,0,62,0,0],[76,0,0,76,0,0],[90,0,0,90,0,0],[104,0,0,104,0,0],[118,0,0,118,0,0],[128,0,0,128,0,0],[136,0,0,136,0,0],[140,0,0,140,0,0],[141,0,0,141,0,0],[141,0,0,141,0,0],[141,0,0,141,0,0]]},"decline:barbell":{"h":[[-10,30,0,-10,30,0],[-12,38,0,-12,38,0],[-16,50,0,-16,50,0],[-20,62,0,-20,62,0],[-24,73,0,-24,73,0],[-26,81,0,-26,81,0],[-27,84,0,-27,84,0],[-28,85,0,-28,85,0],[-28,85,0,-28,85,0],[-27,85,0,-27,85,0],[-27,84,0,-27,84,0],[-27,83,0,-27,83,0],[-25,78,0,-25,78,0],[-22,69,0,-22,69,0],[-19,59,0,-19,59,0],[-16,48,0,-16,48,0],[-12,36,0,-12,36,0],[-8,26,0,-8,26,0],[-5,16,0,-5,16,0],[-3,9,0,-3,9,0],[-1,5,0,-1,5,0]]},"floorPress:barbell":{"pads":[[2,0,-0.01,0]]},"chestPressIncline:machine":{"pads":[[2,0,-0.0251,0]]},"flyIncline:dumbbell":{"pads":[[3,0,-0.0425,0]]},"pecDeck:machine":{"pads":[[2,0,-0.0154,0]]},"ohpSeated:barbell":{"pads":[[2,0,-0.018,0]],"h":[[157,11,0,157,11,0],[167,12,0,167,12,0],[175,12,0,175,12,0],[178,12,0,178,12,0],[179,12,0,179,12,0],[177,12,0,177,12,0],[169,12,0,169,12,0],[148,10,0,148,10,0],[126,9,0,126,9,0],[125,9,0,125,9,0],[146,10,0,146,10,0],[166,12,0,166,12,0],[173,12,0,173,12,0],[175,12,0,175,12,0],[174,12,0,174,12,0],[172,12,0,172,12,0],[166,12,0,166,12,0],[155,11,0,155,11,0],[136,10,0,136,10,0],[113,8,0,113,8,0],[95,7,0,95,7,0]]},"ohpSeated:dumbbell":{"pads":[[2,0,-0.018,0]],"h":[[7,5,-27,5,4,19],[7,5,-27,5,4,19],[7,5,-26,5,4,19],[6,5,-24,5,4,18],[5,4,-18,4,4,15],[3,3,-11,3,3,10],[1,1,-5,1,1,5],[0,0,-1,0,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,-2,1,0,2],[2,2,-6,2,2,6],[3,3,-12,3,3,12],[5,4,-19,5,4,16],[6,5,-24,5,4,19],[7,5,-26,5,4,19],[7,5,-27,5,4,19],[7,5,-26,5,4,19],[6,4,-25,5,4,19],[6,4,-23,5,3,19]]},"arnoldPress:dumbbell":{"h":[[29,23,-84,29,23,84],[29,23,-84,29,23,84],[29,23,-84,29,23,84],[28,22,-84,29,22,83],[27,21,-82,28,22,82],[24,19,-77,25,20,79],[20,17,-68,21,18,71],[16,14,-58,16,15,59],[12,12,-46,12,12,46],[8,10,-33,8,10,32],[6,8,-24,6,8,24],[7,8,-29,7,8,29],[11,11,-41,10,11,41],[14,13,-54,14,13,54],[18,15,-65,18,16,65],[23,18,-75,23,19,75],[27,21,-81,27,21,82],[29,22,-84,28,22,84],[29,22,-84,29,23,84],[29,22,-84,29,23,84],[29,22,-84,29,23,84]]},"ohpMachine:machine":{"pads":[[2,0,-0.018,0]]},"pushPress:barbell":{"h":[[57,-1,0,57,-1,0],[71,-1,0,71,-1,0],[88,-1,0,88,-1,0],[101,-1,0,101,-1,0],[107,-1,0,107,-1,0],[110,-1,0,110,-1,0],[110,-1,0,110,-1,0],[110,-1,0,110,-1,0],[113,-1,0,113,-1,0],[124,-1,0,124,-1,0],[140,-1,0,140,-1,0],[153,-1,0,153,-1,0],[159,0,0,159,0,0],[160,0,0,160,0,0],[160,0,0,160,0,0],[157,0,0,157,0,0],[152,0,0,152,0,0],[140,0,0,140,0,0],[122,0,0,122,0,0],[100,0,0,100,0,0],[82,0,0,82,0,0]]},"lateralRaiseMachine:machine":{"pads":[[2,0,-0.0088,0]]},"reverseFlyMachine:machine":{"pads":[[2,0,-0.0531,0],[4,0,-0.0096,0]]},"yRaise:dumbbell":{"h":[[111,57,-46,111,57,46],[110,57,-46,110,57,46],[107,55,-44,107,55,45],[101,52,-41,101,52,41],[89,46,-35,89,47,36],[74,39,-29,73,39,29],[55,29,-22,55,29,22],[36,20,-15,36,20,15],[22,13,-10,22,14,10],[18,12,-9,18,12,9],[27,18,-13,27,19,13],[44,28,-20,44,28,20],[61,37,-27,61,38,27],[78,46,-34,78,46,34],[91,52,-40,91,52,40],[99,55,-43,99,55,43],[104,56,-44,103,56,44],[105,56,-44,105,57,44],[106,56,-44,106,57,44],[106,56,-44,106,57,44],[106,56,-44,106,57,44]]},"rackPull:barbell":{"pads":[[8,0,-0.025,0]]},"chinup:none":{"b":[[-109,-10],[-120,-11],[-127,-12],[-128,-12],[-128,-12],[-124,-12],[-116,-12],[-101,-11],[-87,-10],[-89,-11],[-104,-12],[-120,-14],[-130,-14],[-135,-14],[-135,-14],[-134,-14],[-124,-13],[-102,-11],[-72,-7],[-42,-4],[-24,-2]]},"pullupNeutral:none":{"b":[[-154,-11],[-155,-11],[-156,-12],[-156,-12],[-155,-12],[-151,-11],[-140,-11],[-122,-11],[-104,-10],[-102,-10],[-119,-11],[-141,-11],[-156,-11],[-164,-12],[-166,-12],[-166,-12],[-166,-11],[-163,-11],[-153,-10],[-136,-8],[-118,-6]]},"pendlayRow:barbell":{"h":[[6,-72,0,6,-72,0],[8,-86,0,8,-86,0],[9,-104,0,9,-104,0],[11,-122,0,11,-122,0],[12,-141,0,12,-141,0],[14,-157,0,14,-157,0],[14,-163,0,14,-163,0],[14,-164,0,14,-164,0],[14,-164,0,14,-164,0],[14,-165,0,14,-165,0],[14,-164,0,14,-164,0],[14,-157,0,14,-157,0],[12,-140,0,12,-140,0],[11,-121,0,11,-121,0],[9,-103,0,9,-103,0],[7,-85,0,7,-85,0],[6,-67,0,6,-67,0],[4,-51,0,4,-51,0],[3,-36,0,3,-36,0],[2,-23,0,2,-23,0],[1,-15,0,1,-15,0]]},"seatedRowOneArm:cable":{"pads":[[5,0.0315,-0.0102,0],[6,0.0321,-0.0104,0]]},"seatedRowMachine:machine":{"pads":[[2,0,-0.0531,0],[4,0,-0.0107,0]]},"pulldownClose:cable":{"pads":[[2,0,-0.0321,0],[4,0,-0.0333,0],[5,0,0.0264,0],[12,0,-0.009,0]]},"pulldownUnder:cable":{"pads":[[2,0,-0.0321,0],[4,0,-0.0333,0],[5,0,0.0264,0],[12,0,-0.009,0]],"h":[[84,20,0,84,20,0],[102,25,0,102,25,0],[115,29,0,115,29,0],[118,29,0,118,29,0],[117,29,0,117,29,0],[112,29,0,112,29,0],[99,26,0,99,26,0],[77,21,0,77,21,0],[59,17,0,59,17,0],[60,17,0,60,17,0],[78,22,0,78,22,0],[99,27,0,99,27,0],[112,30,0,112,30,0],[117,30,0,117,30,0],[118,30,0,118,30,0],[116,30,0,116,30,0],[109,28,0,109,28,0],[92,22,0,92,22,0],[67,15,0,67,15,0],[40,9,0,40,9,0],[22,5,0,22,5,0]]},"pulldownOneArm:cable":{"pads":[[2,0,-0.0321,0],[4,0,-0.0333,0],[5,0,0.0264,0],[12,0,-0.009,0]]},"hyperextWeighted:none":{"pads":[[2,0,0.0279,0]]},"superman:none":{"pads":[[2,0,-0.01,0]]},"singleLegRdl:dumbbell":{"h":[[0,0,0,-11,8,116],[0,0,0,-11,8,116],[0,0,0,-10,8,116],[0,0,0,-9,8,115],[0,0,0,-4,7,111],[0,0,0,0,5,100],[0,0,0,2,3,82],[0,0,0,2,0,60],[0,0,0,1,-1,38],[0,0,0,-1,0,30],[0,0,0,-5,0,42],[0,0,0,-8,3,65],[0,0,0,-11,6,87],[0,0,0,-13,8,103],[0,0,0,-14,9,112],[0,0,0,-15,10,115],[0,0,0,-15,10,115],[0,0,0,-15,11,116],[0,0,0,-15,11,117],[0,0,0,-15,11,117],[0,0,0,-15,11,117]]},"powerClean:barbell":{"h":[[39,-4,0,39,-4,0],[54,-4,0,54,-4,0],[74,-5,0,74,-5,0],[91,-6,0,91,-6,0],[104,-7,0,104,-7,0],[109,-7,0,109,-7,0],[110,-7,0,110,-7,0],[109,-7,0,109,-7,0],[105,-7,0,105,-7,0],[96,-7,0,96,-7,0],[86,-7,0,86,-7,0],[77,-7,0,77,-7,0],[68,-7,0,68,-7,0],[62,-7,0,62,-7,0],[59,-7,0,59,-7,0],[58,-7,0,58,-7,0],[57,-7,0,57,-7,0],[56,-6,0,56,-6,0],[52,-6,0,52,-6,0],[44,-5,0,44,-5,0],[37,-4,0,37,-4,0]]},"frontSquatBar:barbell":{"h":[[34,-4,0,34,-4,0],[34,-5,0,34,-5,0],[34,-8,0,34,-8,0],[34,-10,0,34,-10,0],[34,-12,0,34,-12,0],[33,-12,0,33,-12,0],[33,-12,0,33,-12,0],[32,-13,0,32,-13,0],[31,-13,0,31,-13,0],[32,-13,0,32,-13,0],[32,-13,0,32,-13,0],[33,-12,0,33,-12,0],[33,-12,0,33,-12,0],[34,-12,0,34,-12,0],[34,-10,0,34,-10,0],[34,-8,0,34,-8,0],[34,-6,0,34,-6,0],[34,-4,0,34,-4,0],[34,-3,0,34,-3,0],[34,-2,0,34,-2,0],[34,-1,0,34,-1,0]]},"squatDb:dumbbell":{"h":[[-132,-9,-47,-134,-9,47],[-138,-11,-49,-140,-11,49],[-145,-13,-51,-146,-12,51],[-150,-13,-52,-150,-13,52],[-153,-13,-52,-151,-13,52],[-155,-13,-52,-152,-7,52],[-156,-13,-50,-152,4,50],[-156,-7,-46,-152,10,46],[-156,2,-42,-152,10,41],[-156,7,-42,-152,10,41],[-155,4,-45,-152,10,45],[-155,-2,-48,-152,10,49],[-153,-5,-50,-151,9,50],[-150,-2,-50,-147,9,50],[-145,5,-50,-143,9,50],[-140,8,-50,-139,8,50],[-135,8,-49,-135,8,49],[-128,8,-47,-128,8,48],[-117,8,-44,-117,8,44],[-102,7,-40,-101,7,39],[-89,6,-35,-89,7,35]]},"legPressHoriz:machine":{"pads":[[8,0,-0.0128,0]]},"legPressSingle:machine":{"pads":[[2,-0.0039,-0.0372,0],[3,0,0.0041,0],[5,0,-0.045,0]]},"legExtSingle:machine":{"pads":[[2,0,-0.0187,0],[5,0,0.0121,0]]},"reverseLunge:dumbbell":{"h":[[-40,5,-22,-10,-1,6],[-41,8,-24,-11,-2,6],[-41,13,-26,-12,-2,7],[-42,20,-31,-13,-2,7],[-8,27,-37,-13,-2,7],[63,35,-43,-13,-2,7],[110,42,-48,-13,-2,7],[122,47,-52,-13,-2,7],[128,50,-55,-13,-2,7],[130,51,-56,-13,-2,7],[131,52,-57,-13,-2,7],[130,51,-56,-13,-2,7],[128,50,-55,-13,-2,7],[122,47,-52,-13,-2,7],[110,42,-48,-13,-2,7],[63,35,-43,-13,-2,7],[-8,27,-37,-13,-2,7],[-42,20,-31,-13,-2,7],[-41,13,-26,-12,-2,7],[-41,8,-24,-11,-2,6],[-41,5,-22,-10,-1,6]]},"lungeAlt:dumbbell":{"h":[[-57,3,-24,0,0,0],[-67,4,-28,-1,0,1],[-78,5,-32,-2,0,2],[-84,5,-35,-4,-1,3],[-87,5,-36,-5,-1,4],[-87,5,-36,-6,-1,5],[-87,5,-36,-7,-1,5],[-82,5,-34,-11,-1,7],[-72,4,-29,-18,-1,9],[-56,2,-23,-30,0,14],[-40,0,-17,-47,1,20],[-27,-1,-13,-63,3,26],[-21,-1,-11,-76,4,32],[-19,-1,-11,-85,5,36],[-18,-1,-10,-89,5,37],[-17,-1,-10,-89,5,38],[-18,-1,-10,-88,5,37],[-19,-1,-11,-84,5,35],[-20,-1,-11,-74,4,31],[-20,-1,-11,-59,3,24],[-20,-1,-11,-47,2,20]]},"lateralLunge:dumbbell":{"h":[[21,-21,0,21,-21,0],[22,-21,0,22,-21,0],[22,-22,0,22,-22,0],[22,-23,0,22,-23,0],[22,-25,0,22,-25,0],[22,-26,0,22,-26,0],[22,-26,0,22,-26,0],[20,-27,0,20,-27,0],[18,-27,0,18,-27,0],[16,-27,0,16,-27,0],[16,-27,0,16,-27,0],[18,-27,0,18,-27,0],[21,-27,0,21,-27,0],[22,-26,0,22,-26,0],[22,-25,0,22,-25,0],[22,-24,0,22,-24,0],[22,-23,0,22,-23,0],[22,-22,0,22,-22,0],[22,-21,0,22,-21,0],[21,-21,0,21,-21,0],[21,-21,0,21,-21,0]]},"lungeSmith:machine":{"pads":[[51,0,-0.015,0]]},"stepUp:dumbbell":{"h":[[0,0,0,-4,-1,2],[0,0,0,-7,-1,4],[0,0,0,-11,-2,7],[0,0,0,-15,-2,10],[-1,0,-1,-17,-2,11],[-3,0,-2,-17,-2,12],[-5,0,-4,-17,-2,11],[-7,0,-5,-15,-1,10],[-8,0,-6,-16,-1,10],[-8,0,-6,-19,-2,11],[-8,0,-6,-22,-2,13],[-7,0,-5,-22,-2,13],[-5,0,-4,-22,-2,13],[-3,0,-2,-19,-2,11],[-1,0,-1,-17,-2,9],[0,0,0,-18,-2,10],[0,0,0,-20,-2,11],[0,0,0,-21,-2,11],[0,0,0,-20,-2,11],[0,0,0,-17,-2,9],[0,0,0,-13,-2,7]]},"legCurlSeated:machine":{"pads":[[4,0,-0.0187,0]]},"gluteBridge:none":{"pads":[[2,0,-0.01,0]]},"gluteBridgeBar:barbell":{"pads":[[2,0,-0.01,0]]},"abductionMachine:machine":{"pads":[[2,0,-0.011,0]]},"adductionMachine:machine":{"pads":[[2,0,-0.011,0]]},"frogPump:none":{"pads":[[2,0,-0.01,0]]},"calfPress:machine":{"pads":[[3,0,0.0041,0]]},"thruster:barbell":{"h":[[34,-12,0,34,-12,0],[35,-13,0,35,-13,0],[37,-13,0,37,-13,0],[43,-13,0,43,-13,0],[55,-13,0,55,-13,0],[71,-13,0,71,-13,0],[85,-13,0,85,-13,0],[94,-13,0,94,-13,0],[98,-13,0,98,-13,0],[101,-13,0,101,-13,0],[108,-13,0,108,-13,0],[124,-13,0,124,-13,0],[143,-12,0,143,-12,0],[158,-11,0,158,-11,0],[163,-10,0,163,-10,0],[164,-8,0,164,-8,0],[164,-6,0,164,-6,0],[161,-4,0,161,-4,0],[154,-4,0,154,-4,0],[139,-3,0,139,-3,0],[123,-3,0,123,-3,0]]},"thruster:dumbbell":{"h":[[9,5,-44,9,5,45],[9,5,-44,9,5,45],[9,5,-44,9,5,45],[9,5,-43,9,5,44],[9,5,-42,9,5,43],[9,4,-39,8,4,40],[8,4,-35,7,4,36],[7,3,-34,7,3,34],[7,3,-33,7,3,33],[7,2,-31,6,2,31],[6,2,-26,6,2,26],[5,1,-17,4,1,17],[3,1,-10,3,1,10],[3,2,-13,3,2,13],[5,4,-24,5,5,24],[8,6,-35,8,7,36],[9,7,-40,9,7,41],[9,7,-42,10,8,43],[9,7,-43,10,7,44],[9,7,-43,9,7,45],[9,6,-43,9,6,45]]},"machineCrunch:machine":{"pads":[[2,0,-0.0222,0]]},"sitUp:none":{"pads":[[2,0,-0.01,0]]},"vUp:none":{"pads":[[2,0,-0.0083,0]]},"turkishGetUp:kettlebell":{"pads":[[2,0,-0.01,0]]},"treadmillIncline:machine":{"pads":[[3,0,-0.015,0]]},"roadCycling:none":{"pads":[[25,0.0026,-0.0296,0]]},"kbSwingOne:kettlebell":{"h":[[12,-3,8,12,-3,8],[12,-3,8,12,-3,8],[12,-3,8,12,-3,8],[12,-3,8,12,-3,8],[12,-3,8,12,-3,8],[12,-3,7,12,-3,7],[11,-3,6,11,-3,6],[10,-2,5,10,-2,5],[7,-2,6,7,-2,6],[5,-1,9,5,-1,9],[3,-1,11,3,-1,11],[2,-1,13,2,-1,13],[2,-1,13,2,-1,13],[2,-1,14,2,-1,14],[2,-1,14,2,-1,14],[2,-2,14,2,-2,14],[2,-2,14,2,-2,14],[2,-2,14,2,-2,14],[2,-1,14,2,-1,14],[2,-1,14,2,-1,14],[2,-1,13,2,-1,13]]},"kbSnatch:kettlebell":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,1,0,0,1],[2,0,3,2,0,3],[4,1,6,4,1,6],[9,2,10,9,2,10],[14,3,12,14,3,12],[20,4,14,20,4,14],[24,5,14,24,5,14],[26,6,14,26,6,14],[26,6,14,26,6,14],[26,6,14,26,6,14],[24,5,14,24,5,14],[20,4,14,20,4,14],[16,3,13,16,3,13]]},"kbClean:kettlebell":{"h":[[40,16,-6,40,16,-6],[42,17,-1,42,17,-1],[46,19,0,46,19,0],[51,21,-11,51,21,-11],[54,22,-19,54,22,-19],[53,22,-19,53,22,-19],[52,21,-19,52,21,-19],[49,20,-19,49,20,-19],[44,19,-19,44,19,-19],[41,19,-18,41,19,-18],[44,22,-16,44,22,-16],[50,25,-8,50,25,-8],[55,27,5,55,27,5],[56,27,11,56,27,11],[57,27,12,57,27,12],[57,27,12,57,27,12],[57,27,12,57,27,12],[56,27,12,56,27,12],[55,27,12,55,27,12],[50,25,11,50,25,11],[45,22,10,45,22,10]]},"pullThrough:cable":{"h":[[130,-112,0,130,-112,0],[137,-116,0,137,-116,0],[141,-117,0,141,-117,0],[142,-116,0,142,-116,0],[139,-111,0,139,-111,0],[130,-99,0,130,-99,0],[121,-86,0,121,-86,0],[111,-73,0,111,-73,0],[101,-65,0,101,-65,0],[98,-67,0,98,-67,0],[104,-77,0,104,-77,0],[114,-87,0,114,-87,0],[125,-100,0,125,-100,0],[136,-112,0,136,-112,0],[140,-119,0,140,-119,0],[140,-122,0,140,-122,0],[137,-123,0,137,-123,0],[130,-118,0,130,-118,0],[114,-105,0,114,-105,0],[93,-85,0,93,-85,0],[78,-71,0,78,-71,0]]},"cleanPress:barbell":{"h":[[65,-75,0,65,-75,0],[73,-81,0,73,-81,0],[81,-85,0,81,-85,0],[88,-86,0,88,-86,0],[99,-85,0,99,-85,0],[115,-81,0,115,-81,0],[132,-72,0,132,-72,0],[145,-59,0,145,-59,0],[150,-44,0,150,-44,0],[152,-31,0,152,-31,0],[152,-21,0,152,-21,0],[152,-21,0,152,-21,0],[153,-28,0,153,-28,0],[153,-39,0,153,-39,0],[153,-47,0,153,-47,0],[153,-52,0,153,-52,0],[152,-54,0,152,-54,0],[147,-55,0,147,-55,0],[135,-55,0,135,-55,0],[117,-55,0,117,-55,0],[101,-55,0,101,-55,0]]},"cleanJerk:barbell":{"h":[[54,-35,0,54,-35,0],[65,-36,0,65,-36,0],[77,-36,0,77,-36,0],[83,-36,0,83,-36,0],[87,-36,0,87,-36,0],[95,-36,0,95,-36,0],[111,-35,0,111,-35,0],[128,-31,0,128,-31,0],[139,-25,0,139,-25,0],[142,-18,0,142,-18,0],[142,-11,0,142,-11,0],[142,-8,0,142,-8,0],[139,-10,0,139,-10,0],[128,-17,0,128,-17,0],[109,-27,0,109,-27,0],[90,-39,0,90,-39,0],[79,-49,0,79,-49,0],[75,-56,0,75,-56,0],[73,-59,0,73,-59,0],[69,-60,0,69,-60,0],[64,-60,0,64,-60,0]]},"snatch:barbell":{"h":[[104,-89,0,104,-89,0],[116,-90,0,116,-90,0],[130,-90,0,130,-90,0],[138,-90,0,138,-90,0],[142,-90,0,142,-90,0],[143,-90,0,143,-90,0],[142,-87,0,142,-87,0],[139,-82,0,139,-82,0],[132,-74,0,132,-74,0],[121,-63,0,121,-63,0],[108,-59,0,108,-59,0],[101,-66,0,101,-66,0],[102,-79,0,102,-79,0],[107,-93,0,107,-93,0],[112,-106,0,112,-106,0],[114,-117,0,114,-117,0],[113,-125,0,113,-125,0],[112,-127,0,112,-127,0],[109,-125,0,109,-125,0],[104,-117,0,104,-117,0],[98,-109,0,98,-109,0]]},"devilPress:dumbbell":{"h":[[1,0,0,1,0,0],[3,0,-1,3,0,1],[8,1,-3,8,1,3],[19,1,-6,19,1,6],[35,2,-12,35,2,12],[55,3,-20,55,3,20],[73,4,-27,74,4,27],[86,4,-32,87,4,32],[93,4,-34,93,4,34],[94,4,-35,95,4,35],[95,5,-35,96,5,35],[94,7,-35,95,7,35],[92,12,-34,93,13,34],[85,21,-33,86,21,33],[81,30,-33,80,31,33],[88,37,-38,87,39,37],[97,43,-42,96,44,42],[101,45,-44,100,46,44],[102,45,-45,100,47,44],[101,45,-44,100,46,44],[100,44,-44,99,46,43]]},"manMaker:dumbbell":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[2,-1,-1,2,-1,0],[6,-3,-2,6,-3,2],[14,-7,-4,12,-6,3],[21,-10,-6,19,-9,5],[25,-12,-7,24,-12,7],[27,-13,-7,26,-13,7],[27,-13,-7,27,-13,7],[26,-12,-7,26,-13,7],[23,-11,-6,23,-11,6],[18,-8,-5,18,-8,5],[16,-5,-4,16,-5,4],[15,-4,-4,15,-4,4],[15,-4,-4,14,-4,4]]},"pullupAssisted:machine":{"b":[[-109,-10],[-119,-11],[-126,-12],[-128,-12],[-127,-12],[-124,-12],[-116,-12],[-102,-11],[-88,-10],[-90,-11],[-106,-12],[-122,-13],[-131,-14],[-135,-14],[-135,-14],[-134,-14],[-126,-13],[-107,-11],[-79,-8],[-49,-4],[-29,-2]]},"curlEz:barbell":{"h":[[141,0,0,141,0,0],[140,0,0,140,0,0],[135,0,0,135,0,0],[127,0,0,127,0,0],[116,0,0,116,0,0],[102,0,0,102,0,0],[86,0,0,86,0,0],[70,0,0,70,0,0],[56,0,0,56,0,0],[53,0,0,53,0,0],[62,0,0,62,0,0],[76,0,0,76,0,0],[90,0,0,90,0,0],[104,0,0,104,0,0],[118,0,0,118,0,0],[128,0,0,128,0,0],[136,0,0,136,0,0],[140,0,0,140,0,0],[141,0,0,141,0,0],[141,0,0,141,0,0],[141,0,0,141,0,0]]},"hipThrustDb:dumbbell":{"h":[[-20,79,5,-20,79,5],[-20,79,5,-20,79,5],[-19,78,5,-19,78,5],[-18,72,5,-18,72,5],[-15,62,5,-15,62,5],[-12,49,5,-12,49,5],[-8,34,4,-8,34,4],[-5,20,3,-5,20,3],[-2,11,1,-2,11,1],[-2,9,1,-2,9,1],[-4,17,2,-4,17,2],[-6,29,3,-6,29,3],[-10,43,5,-10,43,5],[-13,56,6,-13,56,6],[-16,67,6,-16,67,6],[-17,75,6,-17,75,6],[-18,79,6,-18,79,6],[-18,80,5,-18,80,5],[-18,80,4,-18,80,4],[-18,80,3,-18,80,3],[-17,80,3,-17,80,3]]},"calfDbSingle:dumbbell":{"h":[[0,0,0,-65,-3,31],[0,0,0,-65,-3,31],[0,0,0,-65,-3,31],[0,0,0,-65,-3,31],[0,0,0,-65,-3,31],[0,0,0,-64,-3,31],[0,0,0,-64,-3,31],[0,0,0,-64,-3,31],[0,0,0,-64,-3,31],[0,0,0,-64,-3,31],[0,0,0,-64,-3,31],[0,0,0,-64,-3,31],[0,0,0,-64,-3,31],[0,0,0,-65,-3,31],[0,0,0,-65,-3,31],[0,0,0,-65,-3,31],[0,0,0,-65,-3,31],[0,0,0,-65,-3,31],[0,0,0,-64,-3,31],[0,0,0,-63,-2,31],[0,0,0,-63,-2,31]]},"pecDeckFly:machine":{"pads":[[2,0,-0.0154,0]]},"pullupWeighted:none":{"b":[[-109,-10],[-119,-11],[-126,-12],[-128,-12],[-127,-12],[-124,-12],[-116,-12],[-102,-11],[-88,-10],[-90,-11],[-106,-12],[-122,-13],[-131,-14],[-135,-14],[-135,-14],[-134,-14],[-126,-13],[-107,-11],[-79,-8],[-49,-4],[-29,-2]]},"pullupWide:none":{"b":[[-150,-13],[-151,-13],[-152,-13],[-152,-13],[-152,-13],[-149,-13],[-140,-13],[-124,-12],[-108,-11],[-108,-11],[-123,-11],[-140,-12],[-151,-13],[-156,-13],[-158,-13],[-158,-13],[-158,-13],[-156,-12],[-148,-11],[-134,-9],[-120,-6]]},"chinupWeighted:none":{"b":[[-109,-10],[-120,-11],[-127,-12],[-128,-12],[-128,-12],[-124,-12],[-116,-12],[-101,-11],[-87,-10],[-89,-11],[-104,-12],[-120,-14],[-130,-14],[-135,-14],[-135,-14],[-134,-14],[-124,-13],[-102,-11],[-72,-7],[-42,-4],[-24,-2]]},"chinupAssisted:machine":{"b":[[-109,-10],[-120,-11],[-127,-12],[-128,-12],[-128,-12],[-124,-12],[-116,-12],[-101,-11],[-87,-10],[-89,-11],[-104,-12],[-120,-14],[-130,-14],[-135,-14],[-135,-14],[-134,-14],[-124,-13],[-102,-11],[-72,-7],[-42,-4],[-24,-2]]},"sideBendDb:dumbbell":{"h":[[0,0,0,-131,5,51],[0,0,0,-131,5,51],[0,0,0,-130,3,50],[0,0,0,-124,-1,48],[0,0,0,-113,-3,44],[0,0,0,-95,-3,38],[0,0,0,-75,-3,31],[0,0,0,-53,-3,22],[0,0,0,-35,-2,15],[0,0,0,-30,-2,13],[0,0,0,-43,-2,17],[0,0,0,-64,-3,25],[0,0,0,-86,-3,32],[0,0,0,-104,-3,38],[0,0,0,-119,-1,43],[0,0,0,-129,3,46],[0,0,0,-134,6,48],[0,0,0,-137,7,48],[0,0,0,-138,8,48],[0,0,0,-138,8,48],[0,0,0,-138,8,48]]},"fly:cable":{"pads":[[2,0,-0.0382,0]]},"row:kettlebell":{"h":[[28,20,0,28,20,0],[43,35,1,43,35,1],[64,53,2,64,53,2],[80,66,2,80,66,2],[90,72,2,90,72,2],[94,74,2,94,74,2],[95,75,2,95,75,2],[95,76,2,95,76,2],[95,76,2,95,76,2],[95,76,2,95,76,2],[95,76,2,95,76,2],[95,76,2,95,76,2],[93,75,1,93,75,1],[87,72,0,87,72,0],[78,67,-1,78,67,-1],[64,55,-1,64,55,-1],[47,38,-1,47,38,-1],[30,20,-1,30,20,-1],[15,8,-1,15,8,-1],[6,2,0,6,2,0],[2,0,0,2,0,0]]},"ohp:kettlebell":{"h":[[84,0,1,84,0,1],[93,44,1,93,44,1],[98,75,1,98,75,1],[96,81,1,96,81,1],[87,76,1,87,76,1],[60,56,1,60,56,1],[26,25,0,26,25,0],[5,5,0,5,5,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[2,5,0,2,5,0],[15,25,0,15,25,0],[46,54,0,46,54,0],[81,74,1,81,74,1],[102,79,1,102,79,1],[106,76,1,106,76,1],[104,60,1,104,60,1],[92,27,1,92,27,1],[65,-6,1,65,-6,1],[37,-17,0,37,-17,0],[20,-14,0,20,-14,0]]},"lateral:kettlebell":{"h":[[48,14,0,48,14,0],[47,14,0,47,14,0],[42,12,0,42,12,0],[28,7,0,28,7,0],[12,3,0,12,3,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[3,1,0,3,1,0],[13,3,0,13,3,0],[30,8,0,30,8,0],[43,12,0,43,12,0],[47,14,0,47,14,0],[48,14,0,48,14,0],[48,14,0,48,14,0],[48,14,0,48,14,0]]},"curl:kettlebell":{"h":[[155,233,1,155,233,1],[155,233,1,155,233,1],[155,232,1,155,232,1],[153,230,1,153,230,1],[147,223,1,147,223,1],[134,207,1,134,207,1],[113,178,1,113,178,1],[86,138,0,86,138,0],[63,96,0,63,96,0],[59,77,0,59,77,0],[77,101,0,77,101,0],[103,150,0,103,150,0],[126,207,0,126,207,0],[144,266,2,144,266,2],[158,322,5,158,322,5],[167,363,9,167,363,9],[172,387,12,172,387,12],[174,400,15,174,400,15],[174,410,16,174,410,16],[174,416,16,174,416,16],[173,418,16,173,418,16]]},"calf:barbell":{"h":[[158,0,0,158,0,0],[158,0,0,158,0,0],[157,0,0,157,0,0],[157,0,0,157,0,0],[157,0,0,157,0,0],[157,0,0,157,0,0],[157,0,0,157,0,0],[157,0,0,157,0,0],[156,0,0,156,0,0],[156,0,0,156,0,0],[157,0,0,157,0,0],[157,0,0,157,0,0],[157,0,0,157,0,0],[157,0,0,157,0,0],[158,0,0,158,0,0],[158,0,0,158,0,0],[158,0,0,158,0,0],[158,0,0,158,0,0],[158,0,0,158,0,0],[157,0,0,157,0,0],[157,0,0,157,0,0]]},"cableFlySeated:cable":{"pads":[[2,0,-0.0122,0]]},"benchSqueeze:dumbbell":{"pads":[[2,0,-0.0382,0]],"h":[[57,39,-12,56,39,10],[73,47,-15,72,47,14],[93,57,-20,92,57,19],[112,65,-24,111,66,22],[127,71,-26,126,72,25],[136,74,-28,136,75,27],[140,75,-29,140,76,28],[142,75,-29,141,76,28],[142,75,-29,141,76,28],[142,75,-29,141,76,28],[142,75,-29,141,75,28],[140,74,-29,139,75,28],[134,73,-27,133,73,26],[123,69,-25,122,69,24],[108,64,-22,108,63,21],[91,56,-18,91,56,17],[71,47,-14,72,47,13],[52,36,-9,51,36,8],[33,25,-5,33,25,4],[19,16,-2,18,15,2],[10,9,-1,10,9,1]]},"benchWide:barbell":{"pads":[[2,0,-0.0382,0]],"h":[[0,3,0,0,3,0],[0,9,0,0,9,0],[0,18,0,0,18,0],[0,28,0,0,28,0],[0,36,0,0,36,0],[0,41,0,0,41,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,41,0,0,41,0],[0,37,0,0,37,0],[0,32,0,0,32,0],[0,24,0,0,24,0],[0,15,0,0,15,0],[0,7,0,0,7,0],[0,3,0,0,3,0],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"benchFeetUp:barbell":{"h":[[0,3,0,0,3,0],[0,9,0,0,9,0],[0,18,0,0,18,0],[0,28,0,0,28,0],[0,36,0,0,36,0],[0,41,0,0,41,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,41,0,0,41,0],[0,37,0,0,37,0],[0,32,0,0,32,0],[0,24,0,0,24,0],[0,15,0,0,15,0],[0,7,0,0,7,0],[0,3,0,0,3,0],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"floorPress:dumbbell":{"pads":[[2,0,-0.01,0]]},"chestPressDecline:machine":{"pads":[[2,0,-0.0251,0],[5,0,0.0211,0]]},"chestPressConverge:machine":{"pads":[[2,0,-0.0251,0],[5,0,0.0094,0]]},"benchLarsen:barbell":{"h":[[0,3,0,0,3,0],[0,9,0,0,9,0],[0,18,0,0,18,0],[0,28,0,0,28,0],[0,36,0,0,36,0],[0,41,0,0,41,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,43,0,0,43,0],[0,41,0,0,41,0],[0,37,0,0,37,0],[0,32,0,0,32,0],[0,24,0,0,24,0],[0,15,0,0,15,0],[0,7,0,0,7,0],[0,3,0,0,3,0],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"aroundWorldDb:dumbbell":{"pads":[[2,0,-0.0382,0]],"h":[[-6,14,-48,-6,14,49],[-6,13,-46,-6,14,47],[-5,11,-39,-5,11,40],[-3,7,-26,-3,7,26],[-1,3,-12,-1,3,12],[0,1,-3,0,1,3],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,1,-3,0,1,3],[-1,3,-12,-1,3,12],[-3,7,-26,-3,7,26],[-5,11,-39,-5,11,40],[-6,13,-46,-6,14,47],[-6,14,-48,-6,14,49]]},"lateralRaiseSeated:dumbbell":{"pads":[[2,0,-0.0135,0]]},"tatePress:dumbbell":{"pads":[[2,0,-0.0382,0]],"h":[[3,31,-21,3,31,21],[6,43,-30,5,43,30],[9,59,-43,8,59,43],[12,74,-54,11,74,54],[13,84,-63,13,84,63],[14,91,-69,13,91,69],[14,93,-71,14,93,71],[14,93,-72,14,93,72],[14,93,-72,14,93,72],[14,93,-72,14,93,72],[14,93,-72,14,92,72],[14,91,-71,14,91,71],[14,87,-68,13,87,68],[13,79,-62,12,79,62],[10,69,-53,10,68,53],[5,56,-42,5,56,42],[0,42,-30,0,42,30],[-2,28,-19,-2,28,19],[-1,16,-11,-1,16,11],[-1,8,-5,-1,8,5],[0,3,-2,0,3,2]]},"torsoRotationMachine:machine":{"pads":[[2,0,-0.0146,0],[7,0,0.0304,0]]},"hangSnatch:barbell":{"h":[[110,-16,0,110,-16,0],[117,-17,0,117,-17,0],[130,-21,0,130,-21,0],[147,-26,0,147,-26,0],[170,-33,0,170,-33,0],[191,-39,0,191,-39,0],[199,-41,0,199,-41,0],[191,-39,0,191,-39,0],[168,-33,0,168,-33,0],[151,-25,0,151,-25,0],[156,-19,0,156,-19,0],[168,-13,0,168,-13,0],[172,-9,0,172,-9,0],[173,-8,0,173,-8,0],[173,-9,0,173,-9,0],[173,-9,0,173,-9,0],[172,-9,0,172,-9,0],[168,-9,0,168,-9,0],[158,-9,0,158,-9,0],[142,-9,0,142,-9,0],[128,-9,0,128,-9,0]]},"powerSnatch:barbell":{"h":[[105,-88,0,105,-88,0],[116,-89,0,116,-89,0],[130,-90,0,130,-90,0],[138,-90,0,138,-90,0],[142,-90,0,142,-90,0],[142,-89,0,142,-89,0],[142,-87,0,142,-87,0],[140,-82,0,140,-82,0],[134,-74,0,134,-74,0],[120,-63,0,120,-63,0],[106,-59,0,106,-59,0],[100,-66,0,100,-66,0],[102,-79,0,102,-79,0],[107,-93,0,107,-93,0],[112,-106,0,112,-106,0],[114,-117,0,114,-117,0],[113,-125,0,113,-125,0],[112,-127,0,112,-127,0],[109,-125,0,109,-125,0],[104,-117,0,104,-117,0],[98,-109,0,98,-109,0]]},"splitJerk:barbell":{"h":[[56,-1,0,56,-1,0],[77,-1,0,77,-1,0],[103,-1,0,103,-1,0],[123,-1,0,123,-1,0],[131,-1,0,131,-1,0],[132,-1,0,132,-1,0],[131,-1,0,131,-1,0],[122,-1,0,122,-1,0],[102,0,0,102,0,0],[73,0,0,73,0,0],[49,-1,0,49,-1,0],[45,-1,0,45,-1,0],[59,-1,0,59,-1,0],[72,-2,0,72,-2,0],[78,-2,0,78,-2,0],[80,-2,0,80,-2,0],[80,-2,0,80,-2,0],[80,-2,0,80,-2,0],[78,-2,0,78,-2,0],[73,-2,0,73,-2,0],[66,-2,0,66,-2,0]]},"uprightRow:dumbbell":{"h":[[-34,-57,-200,-38,-57,200],[-34,-60,-200,-38,-61,200],[-15,-64,-197,-18,-65,196],[23,-67,-189,22,-69,188],[43,-69,-178,44,-71,177],[44,-70,-163,45,-72,163],[44,-71,-146,45,-73,146],[44,-72,-131,45,-74,132],[44,-73,-122,45,-74,123],[44,-73,-120,45,-74,122],[43,-73,-127,44,-74,127],[42,-73,-140,43,-74,139],[41,-73,-156,42,-74,156],[40,-72,-172,41,-74,172],[20,-71,-185,20,-72,185],[-18,-69,-194,-19,-70,195],[-38,-67,-199,-39,-68,199],[-39,-65,-200,-39,-66,200],[-39,-58,-200,-39,-59,200],[-39,-48,-197,-39,-49,197],[-39,-40,-194,-39,-40,193]]},"curlOne:dumbbell":{"h":[[0,0,0,23,18,154],[0,0,0,23,18,154],[0,0,0,23,18,153],[0,0,0,23,18,152],[0,0,0,23,17,147],[0,0,0,22,16,135],[0,0,0,20,15,116],[0,0,0,19,15,92],[0,0,0,19,15,69],[0,0,0,19,15,58],[0,0,0,19,15,63],[0,0,0,19,15,79],[0,0,0,19,15,97],[0,0,0,18,15,116],[0,0,0,7,14,136],[0,0,0,-15,15,150],[0,0,0,-26,16,155],[0,0,0,-14,17,155],[0,0,0,11,17,155],[0,0,0,24,18,155],[0,0,0,24,18,155]]},"curlSpider:barbell":{"pads":[[2,0,-0.065,0],[5,0,-0.0311,0]],"h":[[0,0,0,0,0,0],[3,-3,0,3,-3,0],[11,-11,0,11,-11,0],[25,-25,0,25,-25,0],[40,-40,0,40,-40,0],[52,-52,0,52,-52,0],[57,-57,0,57,-57,0],[58,-58,0,58,-58,0],[58,-58,0,58,-58,0],[58,-58,0,58,-58,0],[58,-58,0,58,-58,0],[55,-55,0,55,-55,0],[48,-48,0,48,-48,0],[35,-35,0,35,-35,0],[22,-22,0,22,-22,0],[10,-10,0,10,-10,0],[3,-3,0,3,-3,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"curlDrag:barbell":{"h":[[84,0,0,84,0,0],[84,0,0,84,0,0],[82,0,0,82,0,0],[78,0,0,78,0,0],[70,0,0,70,0,0],[63,0,0,63,0,0],[57,0,0,57,0,0],[53,0,0,53,0,0],[51,0,0,51,0,0],[51,0,0,51,0,0],[53,0,0,53,0,0],[56,0,0,56,0,0],[61,0,0,61,0,0],[66,0,0,66,0,0],[73,0,0,73,0,0],[79,0,0,79,0,0],[83,0,0,83,0,0],[84,0,0,84,0,0],[84,0,0,84,0,0],[84,0,0,84,0,0],[84,0,0,84,0,0]]},"curlWaiter:dumbbell":{"h":[[16,-29,0,16,-29,0],[16,-28,0,16,-28,0],[16,-28,0,16,-28,0],[15,-27,0,15,-27,0],[13,-23,0,13,-23,0],[10,-17,0,10,-17,0],[6,-10,0,6,-10,0],[3,-5,0,3,-5,0],[1,-1,0,1,-1,0],[1,-1,0,1,-1,0],[2,-4,0,2,-4,0],[5,-9,0,5,-9,0],[9,-16,0,9,-16,0],[12,-22,0,12,-22,0],[14,-26,0,14,-26,0],[15,-28,0,15,-28,0],[16,-29,0,16,-29,0],[16,-29,0,16,-29,0],[16,-29,0,16,-29,0],[16,-29,0,16,-29,0],[16,-29,0,16,-29,0]]},"curlKb:kettlebell":{"h":[[56,19,0,56,19,0],[56,19,0,56,19,0],[55,18,0,55,18,0],[48,15,0,48,15,0],[32,10,0,32,10,0],[13,4,0,13,4,0],[2,1,0,2,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[8,1,0,8,1,0],[24,5,0,24,5,0],[41,11,0,41,11,0],[51,16,0,51,16,0],[55,18,0,55,18,0],[56,19,0,56,19,0],[56,19,0,56,19,0],[56,19,0,56,19,0],[56,19,0,56,19,0]]},"concentrationCurlRev:dumbbell":{"h":[[0,0,0,0,-1,-4],[0,0,0,1,-2,-7],[0,0,0,2,-3,-10],[0,0,0,3,-3,-10],[0,0,0,3,-3,-10],[0,0,0,3,-2,-10],[0,0,0,2,-1,-7],[0,0,0,1,0,-3],[0,0,0,0,0,-1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,-1],[0,0,0,1,-1,-4],[0,0,0,2,-1,-9],[0,0,0,2,-2,-12],[0,0,0,2,-2,-13],[0,0,0,2,-2,-12],[0,0,0,2,-1,-9],[0,0,0,1,-1,-5]]},"curlCross:dumbbell":{"h":[[0,0,-8,0,0,115],[0,0,-10,0,0,117],[0,0,-16,0,0,119],[0,0,-26,0,0,120],[0,0,-41,0,0,120],[0,0,-60,0,0,120],[0,0,-78,0,0,120],[0,0,-93,0,0,118],[0,0,-103,0,0,114],[0,0,-109,0,0,112],[0,0,-112,0,0,109],[0,0,-114,0,0,104],[0,0,-118,0,0,94],[0,0,-120,0,0,80],[0,0,-120,0,0,61],[0,0,-120,0,0,43],[0,0,-120,0,0,28],[0,0,-118,0,0,17],[0,0,-114,0,0,11],[0,0,-112,0,0,9],[0,0,-110,0,0,8]]},"curlReverse:dumbbell":{"h":[[0,0,-154,0,0,154],[0,0,-154,0,0,154],[0,0,-154,0,0,154],[0,0,-153,0,0,153],[0,0,-150,0,0,149],[0,0,-139,0,0,139],[0,0,-122,0,0,121],[0,0,-101,0,0,100],[0,0,-83,0,0,84],[0,0,-74,0,0,76],[0,0,-73,0,0,76],[0,0,-80,0,0,86],[0,0,-96,0,0,103],[0,0,-118,0,0,125],[0,0,-141,0,0,145],[0,0,-156,0,0,154],[0,0,-160,0,0,156],[0,0,-158,0,0,156],[0,0,-154,0,0,155],[0,0,-151,0,0,153],[0,0,-150,0,0,152]]},"curlZottman:dumbbell":{"h":[[0,0,-159,0,0,159],[0,0,-159,0,0,159],[0,0,-158,0,0,158],[0,0,-151,0,0,151],[0,0,-135,0,0,135],[0,0,-115,0,0,115],[0,0,-99,0,0,100],[0,0,-92,0,0,94],[0,0,-91,0,0,94],[0,0,-91,0,0,94],[0,0,-92,0,0,95],[0,0,-98,0,0,100],[0,0,-112,0,0,113],[0,0,-130,0,0,130],[0,0,-145,0,0,145],[0,0,-153,0,0,153],[0,0,-156,0,0,156],[0,0,-156,0,0,157],[0,0,-156,0,0,156],[0,0,-156,0,0,156],[0,0,-156,0,0,156]]},"wristCurlBehind:barbell":{"h":[[162,0,0,162,0,0],[162,0,0,162,0,0],[162,0,0,162,0,0],[163,0,0,163,0,0],[162,0,0,162,0,0],[160,0,0,160,0,0],[157,0,0,157,0,0],[152,0,0,152,0,0],[149,0,0,149,0,0],[150,0,0,150,0,0],[154,0,0,154,0,0],[158,0,0,158,0,0],[160,0,0,160,0,0],[162,0,0,162,0,0],[162,0,0,162,0,0],[162,0,0,162,0,0],[162,0,0,162,0,0],[161,0,0,161,0,0],[161,0,0,161,0,0],[161,0,0,161,0,0],[160,0,0,160,0,0]]},"floorDip:none":{"pads":[[2,0,-0.01,0]]},"ohExtSeated:dumbbell":{"pads":[[2,0,-0.0135,0]]},"uprightRowDb:dumbbell":{"h":[[-27,-38,-164,-28,-38,164],[-27,-38,-164,-28,-38,164],[-12,-38,-162,-12,-39,162],[19,-38,-157,20,-39,157],[35,-38,-147,35,-39,147],[35,-38,-134,36,-38,134],[35,-37,-119,36,-37,118],[35,-35,-102,36,-35,102],[35,-33,-88,36,-34,89],[35,-34,-85,36,-35,86],[35,-37,-96,36,-39,97],[35,-39,-114,36,-42,115],[35,-40,-132,36,-43,132],[35,-40,-145,35,-44,144],[34,-40,-155,19,-44,153],[19,-40,-161,-12,-44,159],[-11,-40,-163,-27,-44,163],[-26,-39,-163,-27,-43,164],[-26,-37,-163,-27,-40,163],[-26,-32,-162,-27,-35,163],[-26,-27,-160,-27,-29,163]]},"benchPause:barbell":{"pads":[[2,0,-0.0382,0]]},"rowYates:barbell":{"h":[[0,0,0,0,0,0],[1,-1,0,1,-1,0],[5,-4,0,5,-4,0],[10,-9,0,10,-9,0],[17,-15,0,17,-15,0],[21,-19,0,21,-19,0],[24,-21,0,24,-21,0],[24,-22,0,24,-22,0],[24,-22,0,24,-22,0],[24,-22,0,24,-22,0],[24,-21,0,24,-21,0],[23,-20,0,23,-20,0],[19,-17,0,19,-17,0],[14,-12,0,14,-12,0],[8,-7,0,8,-7,0],[4,-3,0,4,-3,0],[1,-1,0,1,-1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"preacherCurlRev:barbell":{"pads":[[4,0,-0.0225,0]]},"curlInclineHammer:dumbbell":{"pads":[[2,0,0.0648,0],[3,0,-0.0425,0]]},"dbRowKb:kettlebell":{"pads":[[2,0,-0.0099,0]]},"singleLegRdlKb:kettlebell":{"h":[[2,1,7,2,1,7],[2,1,6,2,1,6],[1,1,5,1,1,5],[1,0,2,1,0,2],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,2,1,0,2],[1,1,5,1,1,5],[2,1,6,2,1,6],[2,1,7,2,1,7],[2,1,7,2,1,7],[2,1,7,2,1,7]]},"pulloverBar:barbell":{"pads":[[2,0,-0.0382,0]]},"frontSquatSmith:machine":{"pads":[[51,0,-0.015,0]]},"benchGuillotine:barbell":{"pads":[[2,0,-0.0382,0]]},"ohpZ:barbell":{"h":[[134,2,0,134,2,0],[145,3,0,145,3,0],[154,3,0,154,3,0],[156,3,0,156,3,0],[155,3,0,155,3,0],[152,3,0,152,3,0],[139,3,0,139,3,0],[113,2,0,113,2,0],[88,2,0,88,2,0],[87,2,0,87,2,0],[112,2,0,112,2,0],[139,3,0,139,3,0],[156,3,0,156,3,0],[163,3,0,163,3,0],[164,3,0,164,3,0],[163,3,0,163,3,0],[156,3,0,156,3,0],[140,2,0,140,2,0],[120,2,0,120,2,0],[97,1,0,97,1,0],[81,1,0,81,1,0]]},"suitcaseCarry:dumbbell":{"h":[[0,0,0,-164,0,46],[0,0,0,-164,7,46],[0,0,0,-164,14,46],[0,0,0,-164,20,46],[0,0,0,-163,24,45],[0,0,0,-165,27,43],[0,0,0,-170,30,41],[0,0,0,-178,31,38],[0,0,0,-184,33,35],[0,0,0,-187,33,31],[0,0,0,-188,34,26],[0,0,0,-188,34,20],[0,0,0,-188,33,19],[0,0,0,-184,32,25],[0,0,0,-178,29,32],[0,0,0,-170,24,37],[0,0,0,-164,13,41],[0,0,0,-162,-2,44],[0,0,0,-163,-9,46],[0,0,0,-164,-8,46],[0,0,0,-164,-8,46]]},"gluteBridgeBand:none":{"pads":[[2,0,-0.01,0]]},"plankLegLift:none":{"pads":[[2,0,-0.0099,0]]},"ohpSmith:machine":{"pads":[[2,0,-0.018,0],[58,0,-0.0135,0]]},"pullupSternum:none":{"b":[[-22,-8],[-35,-13],[-48,-19],[-54,-22],[-56,-23],[-55,-23],[-50,-21],[-42,-20],[-36,-19],[-36,-19],[-42,-21],[-49,-23],[-52,-24],[-53,-24],[-53,-23],[-49,-21],[-39,-15],[-25,-9],[-11,-4],[-3,-1],[0,0]]},"pullupBand:none":{"b":[[-109,-10],[-119,-11],[-126,-12],[-128,-12],[-127,-12],[-124,-12],[-116,-12],[-102,-11],[-88,-10],[-90,-11],[-106,-12],[-122,-13],[-131,-14],[-135,-14],[-135,-14],[-134,-14],[-126,-13],[-107,-11],[-79,-8],[-49,-4],[-29,-2]]},"pullupRings:none":{"b":[[-138,-10],[-146,-11],[-152,-12],[-152,-12],[-150,-12],[-141,-12],[-123,-11],[-101,-10],[-84,-10],[-84,-10],[-99,-11],[-120,-12],[-138,-12],[-151,-13],[-156,-13],[-157,-13],[-154,-12],[-144,-11],[-121,-9],[-92,-6],[-68,-4]]},"backExtMachine:machine":{"pads":[[2,0,-0.0197,0]]},"bandPulldown:none":{"pads":[[2,0,-0.0319,0]]},"pulloverMachine:machine":{"pads":[[2,0,-0.0165,0]]},"highRowMachine:machine":{"pads":[[2,0,-0.0105,0]]},"lowRowMachine:machine":{"pads":[[2,0,-0.0531,0],[4,0,-0.0107,0]]},"rowDb:dumbbell":{"h":[[81,37,-23,81,38,23],[82,39,-23,82,39,23],[83,41,-24,82,40,23],[85,43,-24,82,41,23],[86,44,-24,82,41,23],[86,44,-24,82,41,23],[86,44,-23,82,40,22],[84,43,-22,81,40,20],[82,41,-20,80,39,19],[82,42,-19,80,40,18],[85,43,-21,80,40,19],[87,44,-24,81,41,21],[87,45,-24,82,41,21],[87,45,-25,82,41,22],[87,44,-24,82,41,22],[85,43,-24,82,41,22],[83,41,-23,81,40,23],[81,38,-23,81,38,23],[80,34,-23,80,34,23],[79,30,-23,80,30,23],[79,27,-23,80,27,23]]},"seatedRowWide:cable":{"pads":[[5,0.0315,-0.0102,0],[6,0.0321,-0.0104,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[3,0,0,3,0,0],[7,0,0,7,0,0],[9,1,0,9,1,0],[10,1,0,10,1,0],[10,1,0,10,1,0],[10,1,0,10,1,0],[10,1,0,10,1,0],[9,1,0,9,1,0],[6,0,0,6,0,0],[3,0,0,3,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"seatedRowBar:cable":{"pads":[[5,0.0315,-0.0102,0],[6,0.0321,-0.0104,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[3,0,0,3,0,0],[7,0,0,7,0,0],[9,1,0,9,1,0],[10,1,0,10,1,0],[10,1,0,10,1,0],[10,1,0,10,1,0],[10,1,0,10,1,0],[9,1,0,9,1,0],[6,0,0,6,0,0],[3,0,0,3,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"splitSquat:dumbbell":{"h":[[39,13,-25,-21,-2,12],[52,18,-30,-21,-2,12],[69,25,-37,-21,-2,12],[87,32,-43,-21,-2,12],[102,38,-47,-21,-2,12],[112,42,-51,-21,-2,12],[119,45,-53,-21,-2,12],[123,47,-55,-20,-2,11],[126,49,-56,-18,-2,10],[128,50,-57,-15,-2,8],[128,50,-57,-13,-2,7],[128,50,-57,-15,-2,8],[126,49,-56,-18,-2,10],[122,47,-54,-20,-2,11],[116,44,-52,-21,-3,12],[107,40,-49,-21,-3,12],[94,35,-46,-22,-3,12],[78,29,-40,-22,-3,12],[60,22,-34,-22,-3,12],[44,16,-28,-22,-3,12],[33,11,-23,-22,-3,12]]},"sumoSquatKb:kettlebell":{"h":[[19,-4,-8,19,-4,-8],[19,-4,-8,19,-4,-8],[19,-4,-8,19,-4,-8],[16,-3,-8,16,-3,-8],[12,-3,-7,12,-3,-7],[6,-2,-5,6,-2,-5],[2,-1,-3,2,-1,-3],[1,0,-1,1,0,-1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,-1,1,0,-1],[4,-2,-3,4,-2,-3],[9,-3,-6,9,-3,-6],[15,-5,-8,15,-5,-8],[19,-5,-8,19,-5,-8],[20,-6,-8,20,-6,-8],[20,-5,-7,20,-5,-7],[20,-5,-7,20,-5,-7],[19,-4,-6,19,-4,-6],[17,-3,-6,17,-3,-6]]},"sumoSquatDb:dumbbell":{"h":[[21,-24,0,21,-24,0],[21,-24,0,21,-24,0],[21,-25,0,21,-25,0],[20,-26,0,20,-26,0],[19,-27,0,19,-27,0],[18,-27,0,18,-27,0],[16,-28,0,16,-28,0],[15,-28,0,15,-28,0],[13,-28,0,13,-28,0],[13,-28,0,13,-28,0],[15,-28,0,15,-28,0],[16,-27,0,16,-27,0],[18,-27,0,18,-27,0],[19,-27,0,19,-27,0],[20,-26,0,20,-26,0],[20,-25,0,20,-25,0],[21,-25,0,21,-25,0],[21,-24,0,21,-24,0],[21,-23,0,21,-23,0],[21,-23,0,21,-23,0],[21,-22,0,21,-22,0]]},"curtsyLunge:dumbbell":{"h":[[-53,-7,-26,-59,-3,32],[-58,-7,-27,-60,-3,32],[-62,-8,-29,-61,-3,33],[-64,-8,-29,-60,-3,32],[-64,-8,-29,-57,-3,31],[-64,-9,-29,-51,-3,28],[-63,-9,-28,-45,-3,25],[-60,-9,-27,-41,-3,25],[-57,-9,-27,-41,-4,25],[-57,-9,-29,-45,-5,25],[-59,-9,-31,-52,-7,26],[-61,-8,-33,-59,-8,28],[-61,-6,-33,-63,-9,29],[-61,-5,-33,-65,-10,29],[-58,-3,-31,-65,-10,29],[-53,-3,-29,-65,-10,29],[-46,-3,-26,-64,-10,29],[-41,-3,-25,-61,-10,27],[-40,-3,-25,-59,-10,26],[-40,-3,-25,-57,-10,26],[-40,-3,-25,-57,-9,26]]},"singleLegRdlBar:barbell":{"h":[[135,-16,0,135,-16,0],[134,-16,0,134,-16,0],[131,-16,0,131,-16,0],[125,-16,0,125,-16,0],[115,-15,0,115,-15,0],[103,-15,0,103,-15,0],[89,-14,0,89,-14,0],[75,-12,0,75,-12,0],[62,-12,0,62,-12,0],[58,-12,0,58,-12,0],[66,-14,0,66,-14,0],[80,-15,0,80,-15,0],[94,-17,0,94,-17,0],[106,-18,0,106,-18,0],[118,-18,0,118,-18,0],[127,-19,0,127,-19,0],[133,-19,0,133,-19,0],[135,-19,0,135,-19,0],[135,-19,0,135,-19,0],[135,-19,0,135,-19,0],[135,-18,0,135,-18,0]]},"clamshell:none":{"pads":[[2,0,-0.01,0]]},"sideLegRaise:none":{"pads":[[2,0,-0.01,0]]},"fireHydrant:none":{"pads":[[2,0,-0.01,0]]},"hipThrustSingle:dumbbell":{"h":[[-23,43,91,-23,43,91],[-24,43,95,-24,43,95],[-24,42,101,-24,42,101],[-25,42,107,-25,42,107],[-26,39,111,-26,39,111],[-26,35,113,-26,35,113],[-26,28,114,-26,28,114],[-25,20,114,-25,20,114],[-25,13,114,-25,13,114],[-24,12,114,-24,12,114],[-24,17,114,-24,17,114],[-24,24,113,-24,24,113],[-24,31,113,-24,31,113],[-24,37,111,-24,37,111],[-24,41,109,-24,41,109],[-24,43,104,-24,43,104],[-24,44,99,-24,44,99],[-24,44,93,-24,44,93],[-24,44,88,-24,44,88],[-24,44,82,-24,44,82],[-24,44,77,-24,44,77]]},"hipThrustSmith:machine":{"pads":[[56,0,-0.0134,0]]},"deadliftSmith:machine":{"pads":[[51,0,-0.015,0]]},"gluteBridgeSingle:none":{"pads":[[2,0,-0.01,0]]},"gluteBridgeBarPartial:barbell":{"pads":[[2,0,-0.01,0]]},"sitUpWeighted:none":{"pads":[[2,0,-0.01,0]]},"crunchWeighted:none":{"pads":[[2,0,-0.01,0]]},"crunchOblique:none":{"pads":[[2,0,-0.01,0]]},"heelTouch:none":{"pads":[[2,0,-0.01,0]]},"neckExtension:none":{"pads":[[2,0,-0.01,0]]},"neckFlexionWeighted:none":{"pads":[[2,0,-0.01,0]]},"neckFlexion:none":{"pads":[[2,0,-0.01,0]]},"dbSnatch:dumbbell":{"h":[[0,0,0,36,-14,9],[0,0,0,39,-14,13],[0,0,0,41,-14,17],[0,0,0,42,-14,18],[0,0,0,43,-14,18],[0,0,0,43,-14,18],[0,0,0,43,-14,18],[0,0,0,43,-13,18],[0,0,0,45,-12,18],[0,0,0,50,-10,18],[0,0,0,57,-9,18],[0,0,0,66,-9,18],[0,0,0,73,-10,18],[0,0,0,79,-13,6],[0,0,0,84,-17,-18],[0,0,0,90,-22,-31],[0,0,0,97,-27,-31],[0,0,0,99,-28,-30],[0,0,0,96,-27,-28],[0,0,0,89,-22,-26],[0,0,0,82,-19,-25]]},"squatClean:barbell":{"h":[[34,-4,0,34,-4,0],[43,-6,0,43,-6,0],[57,-8,0,57,-8,0],[71,-10,0,71,-10,0],[83,-11,0,83,-11,0],[90,-12,0,90,-12,0],[91,-12,0,91,-12,0],[90,-12,0,90,-12,0],[83,-12,0,83,-12,0],[71,-12,0,71,-12,0],[59,-12,0,59,-12,0],[55,-11,0,55,-11,0],[57,-11,0,57,-11,0],[59,-10,0,59,-10,0],[59,-9,0,59,-9,0],[59,-8,0,59,-8,0],[57,-7,0,57,-7,0],[50,-6,0,50,-6,0],[40,-5,0,40,-5,0],[28,-4,0,28,-4,0],[21,-3,0,21,-3,0]]},"hangClean:barbell":{"h":[[96,-5,0,96,-5,0],[104,-5,0,104,-5,0],[109,-6,0,109,-6,0],[110,-6,0,110,-6,0],[109,-7,0,109,-7,0],[106,-8,0,106,-8,0],[99,-9,0,99,-9,0],[89,-11,0,89,-11,0],[79,-11,0,79,-11,0],[73,-12,0,73,-12,0],[71,-12,0,71,-12,0],[71,-12,0,71,-12,0],[71,-12,0,71,-12,0],[71,-12,0,71,-12,0],[69,-11,0,69,-11,0],[65,-11,0,65,-11,0],[58,-10,0,58,-10,0],[49,-9,0,49,-9,0],[39,-8,0,39,-8,0],[29,-6,0,29,-6,0],[21,-4,0,21,-4,0]]},"jumpShrug:barbell":{"h":[[87,-5,0,87,-5,0],[87,-5,0,87,-5,0],[87,-6,0,87,-6,0],[87,-6,0,87,-6,0],[87,-6,0,87,-6,0],[85,-6,0,85,-6,0],[81,-5,0,81,-5,0],[75,-5,0,75,-5,0],[67,-5,0,67,-5,0],[58,-5,0,58,-5,0],[53,-5,0,53,-5,0],[54,-5,0,54,-5,0],[61,-5,0,61,-5,0],[64,-5,0,64,-5,0],[64,-5,0,64,-5,0],[61,-5,0,61,-5,0],[50,-4,0,50,-4,0],[32,-4,0,32,-4,0],[18,-3,0,18,-3,0],[11,-2,0,11,-2,0],[7,-1,0,7,-1,0]]},"highPull:barbell":{"h":[[36,0,0,36,0,0],[48,2,0,48,2,0],[64,4,0,64,4,0],[78,6,0,78,6,0],[91,8,0,91,8,0],[100,9,0,100,9,0],[104,9,0,104,9,0],[105,9,0,105,9,0],[104,9,0,104,9,0],[100,9,0,100,9,0],[91,8,0,91,8,0],[81,7,0,81,7,0],[73,6,0,73,6,0],[68,5,0,68,5,0],[65,4,0,65,4,0],[61,3,0,61,3,0],[54,1,0,54,1,0],[44,0,0,44,0,0],[33,-1,0,33,-1,0],[21,-1,0,21,-1,0],[14,-1,0,14,-1,0]]},"uprightRowKb:kettlebell":{"h":[[71,28,0,71,28,0],[71,28,0,71,28,0],[70,27,0,70,27,0],[66,26,0,66,26,0],[60,23,0,60,23,0],[53,17,0,53,17,0],[43,10,0,43,10,0],[29,4,0,29,4,0],[17,1,0,17,1,0],[19,0,0,19,0,0],[31,3,0,31,3,0],[44,7,0,44,7,0],[52,14,0,52,14,0],[57,19,0,57,19,0],[62,23,0,62,23,0],[67,26,0,67,26,0],[70,27,0,70,27,0],[71,28,0,71,28,0],[71,28,0,71,28,0],[71,28,0,71,28,0],[71,28,0,71,28,0]]},"cleanPull:barbell":{"h":[[0,0,0,0,0,0],[2,0,0,2,0,0],[4,-1,0,4,-1,0],[8,-1,0,8,-1,0],[11,-2,0,11,-2,0],[12,-2,0,12,-2,0],[14,-2,0,14,-2,0],[18,-2,0,18,-2,0],[28,-2,0,28,-2,0],[39,-3,0,39,-3,0],[45,-3,0,45,-3,0],[47,-3,0,47,-3,0],[45,-3,0,45,-3,0],[39,-2,0,39,-2,0],[26,-2,0,26,-2,0],[14,-1,0,14,-1,0],[6,0,0,6,0,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"seatedCalfDb:dumbbell":{"pads":[[3,0,-0.0087,0]]},"reverseLungeDeficit:dumbbell":{"h":[[-20,0,-12,0,0,0],[-25,0,-14,0,0,0],[-29,0,-16,0,0,0],[-30,0,-16,0,0,0],[-29,0,-16,-1,0,0],[-28,1,-16,-3,0,2],[-16,2,-13,-6,-1,4],[3,3,-9,-11,-3,6],[13,3,-7,-15,-4,9],[13,3,-6,-17,-5,10],[13,3,-6,-17,-5,10],[13,3,-6,-17,-5,10],[13,3,-7,-15,-4,9],[3,3,-9,-11,-3,6],[-16,2,-13,-6,-1,4],[-28,1,-16,-3,0,2],[-30,0,-16,-1,0,0],[-30,0,-16,0,0,0],[-29,0,-16,0,0,0],[-26,0,-14,0,0,0],[-22,0,-12,0,0,0]]}}; // se rellena con colisiones precalculadas (ver más abajo)
+  var BAKED = {"bench:barbell":{"pads":[[2,0,-0.0382,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,1,0,0,1,0],[0,3,0,0,3,0],[0,8,0,0,8,0],[0,16,0,0,16,0],[0,25,0,0,25,0],[0,32,0,0,32,0],[0,36,0,0,36,0],[0,40,0,0,40,0],[0,41,0,0,41,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,40,0,0,40,0],[0,36,0,0,36,0],[0,32,0,0,32,0],[0,25,0,0,25,0],[0,16,0,0,16,0],[0,8,0,0,8,0],[0,3,0,0,3,0],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"bench:dumbbell":{"pads":[[2,0,-0.0382,0]]},"incline:barbell":{"pads":[[2,0,0.0326,0],[3,0,-0.0427,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[2,2,0,2,2,0],[5,6,0,5,6,0],[10,12,0,10,12,0],[15,19,0,15,19,0],[20,26,0,20,26,0],[24,30,0,24,30,0],[26,33,0,26,33,0],[26,33,0,26,33,0],[26,34,0,26,34,0],[26,34,0,26,34,0],[26,34,0,26,34,0],[26,34,0,26,34,0],[26,33,0,26,33,0],[25,33,0,25,33,0],[24,30,0,24,30,0],[20,26,0,20,26,0],[16,20,0,16,20,0],[11,14,0,11,14,0],[6,8,0,6,8,0],[3,3,0,3,3,0],[1,1,0,1,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"incline:dumbbell":{"pads":[[2,0,0.0326,0],[3,0,-0.0427,0]]},"bench:machine":{"pads":[[2,0,-0.0382,0]]},"incline:machine":{"pads":[[2,0,0.0326,0],[3,0,-0.0427,0]]},"chestPress:machine":{"pads":[[2,0,-0.0251,0],[5,0,0.0435,0]]},"chestPress:cable":{"pads":[[2,0,-0.0251,0],[5,0,0.0435,0]]},"fly:dumbbell":{"pads":[[2,0,-0.0382,0]]},"pullover:dumbbell":{"pads":[[2,0,-0.0382,0]]},"deadlift:dumbbell":{"h":[[9,-1,-16,10,-1,17],[10,-1,-17,11,-1,18],[11,-1,-18,11,-1,19],[11,-1,-18,11,-1,19],[11,-1,-17,11,-1,19],[10,-1,-16,11,-1,18],[8,1,-15,9,1,17],[7,3,-21,8,3,23],[10,5,-39,11,5,39],[15,8,-60,15,7,60],[18,10,-75,18,9,75],[19,11,-81,19,11,81],[18,11,-82,18,11,82],[18,11,-82,18,11,82],[19,11,-82,19,11,82],[20,11,-82,20,11,82],[21,11,-81,21,11,82],[20,10,-76,20,10,76],[18,8,-62,18,9,63],[13,6,-42,13,6,43],[8,3,-23,8,3,24],[6,1,-13,6,1,13],[7,0,-12,7,0,13],[10,-1,-16,10,-1,17],[11,-1,-19,11,-1,20],[11,-1,-19,11,-1,20],[11,-1,-19,11,-1,20],[11,-1,-19,11,-1,20],[10,-1,-17,10,-1,18],[9,-1,-15,9,-1,16],[9,-1,-16,10,-1,17]]},"pullup:none":{"b":[[-53,-4],[-77,-7],[-100,-10],[-118,-12],[-127,-13],[-128,-14],[-127,-14],[-122,-13],[-112,-13],[-95,-11],[-76,-9],[-57,-7],[-41,-6],[-39,-5],[-52,-7],[-70,-9],[-88,-11],[-103,-12],[-115,-13],[-123,-13],[-127,-13],[-128,-13],[-126,-13],[-118,-12],[-101,-10],[-79,-7],[-55,-4],[-33,-2],[-23,-1],[-31,-2],[-53,-4]]},"pullup:machine":{"b":[[-53,-4],[-77,-7],[-100,-10],[-118,-12],[-127,-13],[-128,-14],[-127,-14],[-122,-13],[-112,-13],[-95,-11],[-76,-9],[-57,-7],[-41,-6],[-39,-5],[-52,-7],[-70,-9],[-88,-11],[-103,-12],[-115,-13],[-123,-13],[-127,-13],[-128,-13],[-126,-13],[-118,-12],[-101,-10],[-79,-7],[-55,-4],[-33,-2],[-23,-1],[-31,-2],[-53,-4]]},"dbRow:dumbbell":{"pads":[[2,0,-0.0099,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,1,0,0],[0,0,0,6,1,3],[0,0,0,15,2,6],[0,0,0,22,2,10],[0,0,0,26,3,11],[0,0,0,26,3,11],[0,0,0,26,2,11],[0,0,0,26,2,11],[0,0,0,26,2,11],[0,0,0,26,2,11],[0,0,0,26,2,11],[0,0,0,26,2,11],[0,0,0,26,2,11],[0,0,0,26,3,11],[0,0,0,26,3,11],[0,0,0,26,3,11],[0,0,0,23,3,10],[0,0,0,16,2,7],[0,0,0,7,1,3],[0,0,0,1,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"row:dumbbell":{"h":[[2,1,-5,2,1,5],[6,1,-11,6,1,12],[9,2,-17,9,3,18],[11,4,-22,11,4,23],[12,5,-26,11,5,26],[12,6,-29,12,6,28],[12,7,-30,12,7,28],[12,8,-30,12,8,28],[12,9,-31,12,8,28],[12,9,-31,11,9,28],[11,9,-31,11,9,28],[11,9,-31,11,9,28],[11,9,-31,11,9,28],[11,9,-31,11,9,28],[11,9,-31,11,9,28],[11,9,-31,11,9,28],[12,9,-31,11,9,28],[12,9,-31,12,9,28],[12,8,-30,12,8,28],[12,7,-30,12,8,28],[12,7,-29,12,7,28],[12,6,-28,12,6,27],[11,5,-25,11,5,25],[10,4,-22,10,4,22],[9,3,-18,9,3,18],[6,2,-12,6,2,12],[2,1,-5,3,1,5],[0,0,-1,0,0,1],[0,0,0,0,0,0],[0,0,-1,0,0,1],[2,1,-5,2,1,5]]},"seatedRow:cable":{"pads":[[5,0.0315,-0.0102,0],[6,0.0321,-0.0104,0]]},"seatedRow:machine":{"pads":[[5,0.0315,-0.0102,0],[6,0.0321,-0.0104,0]]},"pulldown:cable":{"pads":[[2,0,-0.0321,0],[4,0,-0.0333,0],[5,0,0.0264,0],[12,0,-0.009,0]],"h":[[62,14,0,62,14,0],[84,20,0,84,20,0],[99,25,0,99,25,0],[108,28,0,108,28,0],[110,29,0,110,29,0],[111,29,0,111,29,0],[110,29,0,110,29,0],[108,28,0,108,28,0],[101,27,0,101,27,0],[88,24,0,88,24,0],[71,20,0,71,20,0],[51,15,0,51,15,0],[35,11,0,35,11,0],[33,10,0,33,10,0],[46,14,0,46,14,0],[64,19,0,64,19,0],[80,23,0,80,23,0],[93,25,0,93,25,0],[102,27,0,102,27,0],[109,28,0,109,28,0],[111,28,0,111,28,0],[112,28,0,112,28,0],[111,28,0,111,28,0],[109,27,0,109,27,0],[102,25,0,102,25,0],[88,21,0,88,21,0],[69,15,0,69,15,0],[48,10,0,48,10,0],[35,7,0,35,7,0],[41,9,0,41,9,0],[62,14,0,62,14,0]]},"pulldown:machine":{"pads":[[2,0,-0.0321,0],[4,0,-0.0333,0],[5,0,0.0264,0],[12,0,-0.009,0]],"h":[[62,14,0,62,14,0],[84,20,0,84,20,0],[99,25,0,99,25,0],[108,28,0,108,28,0],[110,29,0,110,29,0],[111,29,0,111,29,0],[110,29,0,110,29,0],[108,28,0,108,28,0],[101,27,0,101,27,0],[88,24,0,88,24,0],[71,20,0,71,20,0],[51,15,0,51,15,0],[35,11,0,35,11,0],[33,10,0,33,10,0],[46,14,0,46,14,0],[64,19,0,64,19,0],[80,23,0,80,23,0],[93,25,0,93,25,0],[102,27,0,102,27,0],[109,28,0,109,28,0],[111,28,0,111,28,0],[112,28,0,112,28,0],[111,28,0,111,28,0],[109,27,0,109,27,0],[102,25,0,102,25,0],[88,21,0,88,21,0],[69,15,0,69,15,0],[48,10,0,48,10,0],[35,7,0,35,7,0],[41,9,0,41,9,0],[62,14,0,62,14,0]]},"hyperext:none":{"pads":[[2,0,0.028,0]]},"shrug:barbell":{"h":[[135,0,0,135,0,0],[135,0,0,135,0,0],[135,0,0,135,0,0],[135,0,0,135,0,0],[135,0,0,135,0,0],[134,0,0,134,0,0],[132,0,0,132,0,0],[130,0,0,130,0,0],[127,0,0,127,0,0],[124,0,0,124,0,0],[122,0,0,122,0,0],[121,0,0,121,0,0],[121,0,0,121,0,0],[121,0,0,121,0,0],[121,0,0,121,0,0],[122,0,0,122,0,0],[124,0,0,124,0,0],[126,0,0,126,0,0],[128,0,0,128,0,0],[130,0,0,130,0,0],[132,0,0,132,0,0],[133,0,0,133,0,0],[134,0,0,134,0,0],[134,0,0,134,0,0],[134,0,0,134,0,0],[134,0,0,134,0,0],[134,0,0,134,0,0],[134,0,0,134,0,0],[134,0,0,134,0,0],[135,0,0,135,0,0],[135,0,0,135,0,0]]},"shrug:dumbbell":{"h":[[12,13,-102,12,12,102],[12,13,-102,12,13,102],[12,13,-102,12,13,102],[13,13,-102,12,13,102],[13,13,-102,12,13,102],[13,13,-101,12,13,101],[13,13,-100,12,13,100],[12,13,-98,12,13,98],[12,13,-97,12,13,97],[11,13,-96,11,13,96],[11,12,-95,10,12,94],[10,11,-94,10,11,94],[10,11,-94,10,10,93],[10,11,-94,10,10,93],[10,11,-94,10,10,94],[10,12,-95,10,11,94],[11,12,-96,11,12,96],[12,13,-97,11,13,97],[12,13,-98,12,13,98],[13,13,-99,12,13,98],[13,13,-100,12,13,99],[13,13,-101,12,13,100],[13,13,-102,12,13,101],[13,13,-102,12,13,102],[13,13,-103,12,13,102],[12,13,-103,12,13,102],[12,13,-103,12,13,102],[12,13,-103,12,12,102],[12,13,-102,12,12,102],[12,13,-102,12,12,102],[12,13,-102,12,12,102]]},"ohp:barbell":{"h":[[103,1,0,103,1,0],[124,2,0,124,2,0],[140,2,0,140,2,0],[149,3,0,149,3,0],[153,3,0,153,3,0],[154,3,0,154,3,0],[153,3,0,153,3,0],[148,3,0,148,3,0],[135,2,0,135,2,0],[115,2,0,115,2,0],[91,2,0,91,2,0],[64,1,0,64,1,0],[40,1,0,40,1,0],[29,1,0,29,1,0],[41,1,0,41,1,0],[67,1,0,67,1,0],[97,2,0,97,2,0],[123,2,0,123,2,0],[140,3,0,140,3,0],[150,3,0,150,3,0],[153,3,0,153,3,0],[153,3,0,153,3,0],[153,3,0,153,3,0],[150,3,0,150,3,0],[142,2,0,142,2,0],[129,2,0,129,2,0],[110,2,0,110,2,0],[88,1,0,88,1,0],[74,1,0,74,1,0],[81,1,0,81,1,0],[103,1,0,103,1,0]]},"lateral:dumbbell":{"h":[[107,0,0,106,0,0],[106,0,0,106,0,0],[104,0,0,103,0,0],[95,0,0,94,0,0],[79,0,0,79,0,0],[58,0,0,58,0,0],[36,0,0,36,0,0],[18,0,0,18,0,0],[6,0,0,6,0,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[5,0,0,5,0,0],[14,0,0,14,0,0],[28,0,0,29,0,0],[47,0,0,47,0,0],[66,0,0,66,0,0],[83,0,0,83,0,0],[96,0,0,97,0,0],[104,0,0,104,0,0],[106,0,0,106,0,0],[106,0,0,106,0,0],[107,0,0,106,0,0],[107,0,0,106,0,0],[107,0,0,106,0,0]]},"lateral:barbell":{"h":[[28,0,0,28,0,0],[28,0,0,28,0,0],[26,0,0,26,0,0],[21,0,0,21,0,0],[14,0,0,14,0,0],[6,0,0,6,0,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[3,0,0,3,0,0],[8,0,0,8,0,0],[16,0,0,16,0,0],[22,0,0,22,0,0],[26,0,0,26,0,0],[28,0,0,28,0,0],[28,0,0,28,0,0],[28,0,0,28,0,0],[28,0,0,28,0,0],[28,0,0,28,0,0]]},"facePull:machine":{"h":[[18,1,0,18,1,0],[32,2,0,32,2,0],[51,3,0,51,3,0],[71,4,0,71,4,0],[91,5,0,91,5,0],[108,6,0,108,6,0],[123,6,0,123,6,0],[132,7,0,132,7,0],[137,7,0,137,7,0],[139,7,0,139,7,0],[140,7,0,140,7,0],[142,7,0,142,7,0],[144,8,0,144,8,0],[144,8,0,144,8,0],[144,8,0,144,8,0],[143,8,0,143,8,0],[142,7,0,142,7,0],[138,7,0,138,7,0],[132,7,0,132,7,0],[123,6,0,123,6,0],[110,6,0,110,6,0],[95,5,0,95,5,0],[77,4,0,77,4,0],[59,3,0,59,3,0],[41,2,0,41,2,0],[24,1,0,24,1,0],[13,1,0,13,1,0],[5,0,0,5,0,0],[4,0,0,4,0,0],[8,0,0,8,0,0],[18,1,0,18,1,0]]},"facePull:cable":{"h":[[18,1,0,18,1,0],[32,2,0,32,2,0],[51,3,0,51,3,0],[71,4,0,71,4,0],[91,5,0,91,5,0],[108,6,0,108,6,0],[123,6,0,123,6,0],[132,7,0,132,7,0],[137,7,0,137,7,0],[139,7,0,139,7,0],[140,7,0,140,7,0],[142,7,0,142,7,0],[144,8,0,144,8,0],[144,8,0,144,8,0],[144,8,0,144,8,0],[143,8,0,143,8,0],[142,7,0,142,7,0],[138,7,0,138,7,0],[132,7,0,132,7,0],[123,6,0,123,6,0],[110,6,0,110,6,0],[95,5,0,95,5,0],[77,4,0,77,4,0],[59,3,0,59,3,0],[41,2,0,41,2,0],[24,1,0,24,1,0],[13,1,0,13,1,0],[5,0,0,5,0,0],[4,0,0,4,0,0],[8,0,0,8,0,0],[18,1,0,18,1,0]]},"uprightRow:barbell":{"h":[[32,0,0,32,0,0],[36,0,0,36,0,0],[39,0,0,39,0,0],[40,0,0,40,0,0],[42,0,0,42,0,0],[43,0,0,43,0,0],[44,0,0,44,0,0],[45,0,0,45,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[46,0,0,46,0,0],[45,0,0,45,0,0],[43,0,0,43,0,0],[41,0,0,41,0,0],[37,0,0,37,0,0],[34,0,0,34,0,0],[29,0,0,29,0,0],[26,0,0,26,0,0],[28,0,0,28,0,0],[32,0,0,32,0,0]]},"curl:barbell":{"h":[[147,0,0,147,0,0],[145,0,0,145,0,0],[139,0,0,139,0,0],[128,0,0,128,0,0],[115,0,0,115,0,0],[102,0,0,102,0,0],[90,0,0,90,0,0],[77,0,0,77,0,0],[63,0,0,63,0,0],[48,0,0,48,0,0],[34,0,0,34,0,0],[23,0,0,23,0,0],[15,0,0,15,0,0],[10,0,0,10,0,0],[12,0,0,12,0,0],[20,0,0,20,0,0],[31,0,0,31,0,0],[43,0,0,43,0,0],[56,0,0,56,0,0],[69,0,0,69,0,0],[82,0,0,82,0,0],[96,0,0,96,0,0],[109,0,0,109,0,0],[121,0,0,121,0,0],[131,0,0,131,0,0],[141,0,0,141,0,0],[145,0,0,145,0,0],[146,0,0,146,0,0],[146,0,0,146,0,0],[147,0,0,147,0,0],[147,0,0,147,0,0]]},"curl:dumbbell":{"h":[[0,0,-178,0,0,177],[0,0,-178,0,0,177],[0,0,-178,0,0,177],[0,0,-177,0,0,176],[0,0,-172,0,0,171],[0,0,-159,0,0,158],[0,0,-138,0,0,137],[0,0,-109,0,0,109],[0,0,-76,0,0,76],[0,0,-46,0,0,46],[0,0,-24,0,0,24],[0,0,-10,0,0,10],[0,0,-3,0,0,3],[0,0,-1,0,0,1],[0,0,-3,0,0,3],[0,0,-10,0,0,10],[0,0,-24,0,0,24],[0,0,-46,0,0,46],[0,0,-75,0,0,75],[0,0,-107,0,0,106],[0,0,-135,0,0,134],[0,0,-157,0,0,156],[0,0,-171,0,0,170],[0,0,-177,0,0,177],[0,0,-178,0,0,178],[0,0,-178,0,0,178],[0,0,-178,0,0,177],[0,0,-177,0,0,177],[0,0,-177,0,0,176],[0,0,-177,0,0,176],[0,0,-178,0,0,177]]},"preacherCurl:dumbbell":{"pads":[[4,0,-0.0225,0]]},"preacherCurl:barbell":{"pads":[[4,0,-0.0225,0]]},"preacherCurl:machine":{"pads":[[4,0,-0.0225,0]]},"pushdown:cable":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[4,-1,0,4,-1,0],[10,-2,0,10,-2,0],[17,-3,0,17,-3,0],[23,-4,0,23,-4,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[26,-5,0,26,-5,0],[23,-4,0,23,-4,0],[17,-3,0,17,-3,0],[10,-2,0,10,-2,0],[4,-1,0,4,-1,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"skullCrusher:barbell":{"pads":[[2,0,-0.0382,0]]},"skullCrusher:dumbbell":{"pads":[[2,0,-0.0382,0]]},"ohExt:dumbbell":{"h":[[29,185,7,29,185,7],[29,191,7,29,191,7],[30,198,9,30,198,9],[30,203,11,30,203,11],[30,205,12,30,205,12],[27,191,12,27,191,12],[21,150,12,21,150,12],[13,100,11,13,100,11],[8,58,9,8,58,9],[4,28,6,4,28,6],[1,11,3,1,11,3],[0,4,1,0,4,1],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,1,0,0,1,0],[1,5,1,1,5,1],[2,16,2,2,16,2],[5,40,4,5,40,4],[10,79,6,10,79,6],[18,132,8,18,132,8],[25,180,9,25,180,9],[29,197,9,29,197,9],[30,197,8,30,197,8],[30,195,8,30,195,8],[30,191,7,30,191,7],[30,185,6,30,185,6],[29,181,6,29,181,6],[29,180,6,29,180,6],[29,181,6,29,181,6],[29,185,7,29,185,7]]},"kickback:dumbbell":{"pads":[[2,0,-0.0099,0]],"h":[[0,0,0,95,-1,29],[0,0,0,101,12,39],[0,0,0,103,30,45],[0,0,0,104,50,47],[0,0,0,103,66,48],[0,0,0,100,74,48],[0,0,0,80,75,48],[0,0,0,34,74,47],[0,0,0,-15,67,43],[0,0,0,-33,53,33],[0,0,0,-28,38,22],[0,0,0,-21,25,13],[0,0,0,-13,15,8],[0,0,0,-11,13,7],[0,0,0,-18,20,11],[0,0,0,-29,32,18],[0,0,0,-39,45,28],[0,0,0,-45,58,38],[0,0,0,-47,69,46],[0,0,0,-19,75,51],[0,0,0,47,76,52],[0,0,0,95,74,51],[0,0,0,106,66,51],[0,0,0,106,48,50],[0,0,0,106,22,47],[0,0,0,105,0,42],[0,0,0,101,-7,33],[0,0,0,95,-7,23],[0,0,0,88,-6,18],[0,0,0,88,-6,20],[0,0,0,95,-1,29]]},"kickback:cable":{"pads":[[2,0,-0.0099,0]]},"pushdown:machine":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[4,-1,0,4,-1,0],[10,-2,0,10,-2,0],[17,-3,0,17,-3,0],[23,-4,0,23,-4,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[26,-5,0,26,-5,0],[23,-4,0,23,-4,0],[17,-3,0,17,-3,0],[10,-2,0,10,-2,0],[4,-1,0,4,-1,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"walk:dumbbell":{"h":[[0,0,-98,0,0,88],[0,0,-105,0,0,82],[0,0,-109,0,0,82],[0,0,-111,0,0,88],[0,0,-111,0,0,95],[0,0,-112,0,0,101],[0,0,-112,0,0,103],[0,0,-112,0,0,103],[0,0,-112,0,0,103],[0,0,-111,0,0,103],[0,0,-110,0,0,102],[0,0,-109,0,0,100],[0,0,-108,0,0,95],[0,0,-105,0,0,89],[0,0,-98,0,0,90],[0,0,-88,0,0,97],[0,0,-82,0,0,105],[0,0,-83,0,0,109],[0,0,-88,0,0,111],[0,0,-95,0,0,111],[0,0,-100,0,0,111],[0,0,-102,0,0,111],[0,0,-102,0,0,111],[0,0,-102,0,0,111],[0,0,-102,0,0,111],[0,0,-102,0,0,111],[0,0,-100,0,0,110],[0,0,-95,0,0,109],[0,0,-89,0,0,105],[0,0,-90,0,0,98],[0,0,-98,0,0,88]]},"frontSquat:dumbbell":{"h":[[20,-19,0,20,-19,0],[20,-20,0,20,-20,0],[20,-20,0,20,-20,0],[20,-21,0,20,-21,0],[20,-22,0,20,-22,0],[19,-23,0,19,-23,0],[18,-23,0,18,-23,0],[17,-24,0,17,-24,0],[16,-24,0,16,-24,0],[15,-24,0,15,-24,0],[15,-24,0,15,-24,0],[14,-24,0,14,-24,0],[14,-24,0,14,-24,0],[14,-24,0,14,-24,0],[14,-24,0,14,-24,0],[14,-24,0,14,-24,0],[15,-24,0,15,-24,0],[16,-24,0,16,-24,0],[17,-24,0,17,-24,0],[18,-23,0,18,-23,0],[18,-23,0,18,-23,0],[19,-22,0,19,-22,0],[19,-22,0,19,-22,0],[20,-21,0,20,-21,0],[20,-20,0,20,-20,0],[20,-20,0,20,-20,0],[20,-19,0,20,-19,0],[20,-19,0,20,-19,0],[20,-19,0,20,-19,0],[20,-19,0,20,-19,0],[20,-19,0,20,-19,0]]},"squat:machine":{"pads":[[51,0,-0.015,0]]},"lunge:dumbbell":{"h":[[0,0,-19,0,0,21],[0,0,-19,0,0,21],[0,0,-19,0,0,21],[0,0,-20,0,0,21],[0,0,-22,0,0,21],[0,0,-24,0,0,21],[0,0,-29,0,0,19],[0,0,-34,0,0,14],[0,0,-38,0,0,7],[0,0,-41,0,0,2],[0,0,-48,0,0,0],[0,0,-57,0,0,0],[0,0,-66,0,0,0],[0,0,-70,0,0,0],[0,0,-71,0,0,0],[0,0,-71,0,0,0],[0,0,-71,0,0,0],[0,0,-71,0,0,0],[0,0,-70,0,0,0],[0,0,-67,0,0,0],[0,0,-59,0,0,0],[0,0,-49,0,0,0],[0,0,-42,0,0,2],[0,0,-38,0,0,7],[0,0,-34,0,0,14],[0,0,-30,0,0,19],[0,0,-25,0,0,21],[0,0,-22,0,0,21],[0,0,-20,0,0,21],[0,0,-19,0,0,21],[0,0,-19,0,0,21]]},"legExt:machine":{"pads":[[2,0,-0.0187,0],[5,0,0.022,0]]},"rdl:dumbbell":{"h":[[9,13,-82,9,13,82],[14,15,-82,13,14,82],[19,15,-82,19,15,82],[23,16,-82,22,15,82],[24,15,-81,24,15,81],[25,15,-79,24,15,79],[25,14,-74,24,14,74],[24,12,-65,24,13,66],[22,9,-54,21,10,54],[18,6,-43,18,7,43],[16,4,-35,16,4,35],[14,2,-29,14,2,30],[13,1,-25,13,1,26],[12,1,-23,13,1,24],[12,1,-22,13,0,24],[12,0,-23,13,0,24],[13,0,-25,13,0,26],[14,2,-30,14,2,31],[16,4,-36,16,4,36],[18,6,-43,18,6,44],[21,9,-53,21,9,54],[24,12,-64,24,12,65],[25,14,-72,25,14,72],[25,15,-77,25,14,78],[24,15,-80,24,15,80],[23,15,-82,23,15,82],[20,15,-82,19,15,82],[15,15,-82,15,14,82],[10,13,-82,10,14,82],[8,13,-82,8,13,82],[9,13,-82,9,13,82]]},"legCurl:machine":{"pads":[[2,0,-0.0625,0]]},"legCurl:dumbbell":{"pads":[[2,0,-0.0625,0]]},"legCurl:none":{"pads":[[2,0,-0.0625,0]]},"hipThrust:dumbbell":{"h":[[-16,96,-5,-16,96,-5],[-17,93,2,-17,93,2],[-17,91,6,-17,91,6],[-17,88,6,-17,88,6],[-16,85,6,-16,85,6],[-15,79,6,-15,79,6],[-12,69,6,-12,69,6],[-10,58,6,-10,58,6],[-8,47,6,-8,47,6],[-5,35,4,-5,35,4],[-3,23,3,-3,23,3],[-2,13,1,-2,13,1],[-1,5,0,-1,5,0],[0,3,0,0,3,0],[-1,6,0,-1,6,0],[-2,13,1,-2,13,1],[-3,23,3,-3,23,3],[-5,34,5,-5,34,5],[-8,45,7,-8,45,7],[-10,56,8,-10,56,8],[-13,67,9,-13,67,9],[-16,77,9,-16,77,9],[-18,84,9,-18,84,9],[-19,87,9,-19,87,9],[-19,91,9,-19,91,9],[-19,95,4,-19,95,4],[-19,98,-3,-19,98,-3],[-19,98,-8,-19,98,-8],[-17,98,-8,-17,98,-8],[-16,98,-8,-16,98,-8],[-16,96,-5,-16,96,-5]]},"calf:dumbbell":{"h":[[0,0,-35,0,0,35],[0,0,-36,0,0,36],[0,0,-37,0,0,37],[0,0,-39,0,0,39],[0,0,-40,0,0,40],[0,0,-40,0,0,40],[0,0,-40,0,0,40],[0,0,-40,0,0,40],[0,0,-40,0,0,40],[0,0,-39,0,0,39],[0,0,-39,0,0,39],[0,0,-39,0,0,39],[0,0,-39,0,0,39],[0,0,-39,0,0,39],[0,0,-39,0,0,39],[0,0,-39,0,0,39],[0,0,-39,0,0,39],[0,0,-39,0,0,40],[0,0,-40,0,0,40],[0,0,-40,0,0,40],[0,0,-40,0,0,40],[0,0,-40,0,0,40],[0,0,-40,0,0,40],[0,0,-39,0,0,39],[0,0,-38,0,0,38],[0,0,-36,0,0,36],[0,0,-36,0,0,35],[0,0,-35,0,0,35],[0,0,-35,0,0,35],[0,0,-35,0,0,35],[0,0,-35,0,0,35]]},"crunch:none":{"pads":[[2,0,-0.01,0]]},"crunch:cable":{"pads":[[2,0,-0.01,0]]},"crunch:machine":{"pads":[[2,0,-0.01,0]]},"legRaise:none":{"pads":[[2,0,-0.0083,0]]},"run:none":{"pads":[[3,0,-0.0075,0]]},"run:machine":{"pads":[[3,0,-0.0075,0]]},"bike:machine":{"pads":[[5,0,-0.0458,0]]},"bike:none":{"pads":[[5,0,-0.0458,0]]},"rowErg:machine":{"pads":[[6,0.0309,-0.0164,0],[7,0.0309,-0.0164,0]]},"crunch:kettlebell":{"pads":[[2,0,-0.01,0]],"h":[[-17,-33,1,-17,-33,1],[-21,-33,1,-21,-33,1],[-25,-33,1,-25,-33,1],[-30,-33,1,-30,-33,1],[-35,-32,1,-35,-32,1],[-39,-31,1,-39,-31,1],[-42,-29,1,-42,-29,1],[-43,-25,1,-43,-25,1],[-44,-21,1,-44,-21,1],[-44,-17,1,-44,-17,1],[-44,-13,1,-44,-13,1],[-44,-11,1,-44,-11,1],[-44,-10,1,-44,-10,1],[-44,-10,1,-44,-10,1],[-44,-11,1,-44,-11,1],[-44,-12,1,-44,-12,1],[-44,-15,1,-44,-15,1],[-44,-18,1,-44,-18,1],[-43,-22,0,-43,-22,0],[-42,-26,0,-42,-26,0],[-40,-29,0,-40,-29,0],[-38,-31,1,-38,-31,1],[-34,-32,1,-34,-32,1],[-30,-33,1,-30,-33,1],[-25,-33,1,-25,-33,1],[-22,-33,1,-22,-33,1],[-18,-33,1,-18,-33,1],[-16,-33,0,-16,-33,0],[-15,-33,0,-15,-33,0],[-16,-33,0,-16,-33,0],[-17,-33,1,-17,-33,1]]},"bench:none":{"pads":[[2,0,-0.0382,0]]},"incline:none":{"pads":[[2,0,0.0326,0],[3,0,-0.0427,0]]},"fly:none":{"pads":[[2,0,-0.0382,0]]},"pulldown:none":{"pads":[[2,0,-0.0321,0],[4,0,-0.0333,0],[5,0,0.0264,0],[12,0,-0.009,0]],"h":[[62,14,0,62,14,0],[84,20,0,84,20,0],[99,25,0,99,25,0],[108,28,0,108,28,0],[110,29,0,110,29,0],[111,29,0,111,29,0],[110,29,0,110,29,0],[108,28,0,108,28,0],[101,27,0,101,27,0],[88,24,0,88,24,0],[71,20,0,71,20,0],[51,15,0,51,15,0],[35,11,0,35,11,0],[33,10,0,33,10,0],[46,14,0,46,14,0],[64,19,0,64,19,0],[80,23,0,80,23,0],[93,25,0,93,25,0],[102,27,0,102,27,0],[109,28,0,109,28,0],[111,28,0,111,28,0],[112,28,0,112,28,0],[111,28,0,111,28,0],[109,27,0,109,27,0],[102,25,0,102,25,0],[88,21,0,88,21,0],[69,15,0,69,15,0],[48,10,0,48,10,0],[35,7,0,35,7,0],[41,9,0,41,9,0],[62,14,0,62,14,0]]},"seatedRow:none":{"pads":[[5,0.0315,-0.0102,0],[6,0.0321,-0.0104,0]]},"pushdown:none":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[4,-1,0,4,-1,0],[10,-2,0,10,-2,0],[17,-3,0,17,-3,0],[23,-4,0,23,-4,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[26,-5,0,26,-5,0],[23,-4,0,23,-4,0],[17,-3,0,17,-3,0],[10,-2,0,10,-2,0],[4,-1,0,4,-1,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"legExt:none":{"pads":[[2,0,-0.0187,0],[5,0,0.022,0]]},"chestPress:none":{"pads":[[2,0,-0.0251,0],[5,0,0.0435,0]]},"facePull:none":{"h":[[18,1,0,18,1,0],[32,2,0,32,2,0],[51,3,0,51,3,0],[71,4,0,71,4,0],[91,5,0,91,5,0],[108,6,0,108,6,0],[123,6,0,123,6,0],[132,7,0,132,7,0],[137,7,0,137,7,0],[139,7,0,139,7,0],[140,7,0,140,7,0],[142,7,0,142,7,0],[144,8,0,144,8,0],[144,8,0,144,8,0],[144,8,0,144,8,0],[143,8,0,143,8,0],[142,7,0,142,7,0],[138,7,0,138,7,0],[132,7,0,132,7,0],[123,6,0,123,6,0],[110,6,0,110,6,0],[95,5,0,95,5,0],[77,4,0,77,4,0],[59,3,0,59,3,0],[41,2,0,41,2,0],[24,1,0,24,1,0],[13,1,0,13,1,0],[5,0,0,5,0,0],[4,0,0,4,0,0],[8,0,0,8,0,0],[18,1,0,18,1,0]]},"kickback:none":{"pads":[[2,0,-0.0099,0]]},"preacherCurl:none":{"pads":[[4,0,-0.0225,0]]},"skullCrusher:none":{"pads":[[2,0,-0.0382,0]]},"rowErg:none":{"pads":[[6,0.0309,-0.0164,0],[7,0.0309,-0.0164,0]]},"pullover:none":{"pads":[[2,0,-0.0382,0]]},"dbRow:none":{"pads":[[2,0,-0.0099,0]]},"curlAlt:dumbbell":{"h":[[0,0,-176,0,0,175],[0,0,-175,0,0,175],[0,0,-175,0,0,173],[0,0,-175,0,0,161],[0,0,-175,0,0,135],[0,0,-175,0,0,103],[0,0,-175,0,0,77],[0,0,-175,0,0,73],[0,0,-175,0,0,98],[0,0,-175,0,0,134],[0,0,-175,0,0,161],[0,0,-175,0,0,173],[0,0,-175,0,0,175],[0,0,-175,0,0,175],[0,0,-176,0,0,175],[0,0,-176,0,0,175],[0,0,-176,0,0,175],[0,0,-174,0,0,175],[0,0,-162,0,0,175],[0,0,-137,0,0,175],[0,0,-105,0,0,175],[0,0,-78,0,0,175],[0,0,-74,0,0,175],[0,0,-100,0,0,175],[0,0,-135,0,0,175],[0,0,-162,0,0,175],[0,0,-174,0,0,175],[0,0,-176,0,0,175],[0,0,-176,0,0,175],[0,0,-176,0,0,175],[0,0,-176,0,0,175]]},"curlHammer:dumbbell":{"h":[[0,0,-101,0,0,100],[0,0,-102,0,0,102],[0,0,-103,0,0,103],[0,0,-104,0,0,103],[0,0,-102,0,0,101],[0,0,-92,0,0,92],[0,0,-72,0,0,72],[0,0,-48,0,0,48],[0,0,-28,0,0,28],[0,0,-13,0,0,14],[0,0,-5,0,0,5],[0,0,-1,0,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,-1,0,0,1],[0,0,-4,0,0,4],[0,0,-11,0,0,12],[0,0,-26,0,0,26],[0,0,-47,0,0,47],[0,0,-72,0,0,72],[0,0,-92,0,0,92],[0,0,-102,0,0,101],[0,0,-104,0,0,103],[0,0,-103,0,0,103],[0,0,-102,0,0,102],[0,0,-101,0,0,100],[0,0,-100,0,0,99],[0,0,-99,0,0,99],[0,0,-100,0,0,99],[0,0,-101,0,0,100]]},"concentrationCurl:dumbbell":{"h":[[0,0,0,0,-2,-5],[0,0,0,0,0,-1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,-1,1],[0,0,0,1,-3,8],[0,0,0,3,-6,17],[0,0,0,4,-8,24],[0,0,0,4,-8,26],[0,0,0,4,-8,27],[0,0,0,4,-8,27],[0,0,0,4,-8,27],[0,0,0,4,-8,27],[0,0,0,4,-8,26],[0,0,0,3,-8,23],[0,0,0,2,-6,15],[0,0,0,1,-2,6],[0,0,0,0,-1,0],[0,0,0,0,-2,-5],[0,0,0,0,-3,-10],[0,0,0,0,-5,-14],[0,0,0,0,-5,-15],[0,0,0,0,-5,-14],[0,0,0,0,-3,-10],[0,0,0,0,-2,-5]]},"curlIncline:dumbbell":{"pads":[[2,0,0.0118,0],[3,0,-0.0425,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,-2,0,0,2],[0,0,-9,0,0,9],[0,0,-21,0,0,21],[0,0,-39,0,0,38],[0,0,-55,0,0,54],[0,0,-63,0,0,63],[0,0,-65,0,0,64],[0,0,-65,0,0,64],[0,0,-63,0,0,63],[0,0,-57,0,0,57],[0,0,-53,0,0,53],[0,0,-57,0,0,57],[0,0,-63,0,0,63],[0,0,-65,0,0,64],[0,0,-65,0,0,64],[0,0,-63,0,0,63],[0,0,-55,0,0,54],[0,0,-39,0,0,38],[0,0,-21,0,0,21],[0,0,-9,0,0,9],[0,0,-2,0,0,2],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"curlSpider:dumbbell":{"pads":[[2,0,-0.065,0],[5,0,-0.0348,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,-1,0,0,1],[0,0,-6,0,0,6],[0,0,-17,0,0,17],[0,0,-29,0,0,28],[0,0,-36,0,0,35],[0,0,-38,0,0,37],[0,0,-38,0,0,38],[0,0,-38,0,0,38],[0,0,-38,0,0,38],[0,0,-38,0,0,38],[0,0,-38,0,0,38],[0,0,-38,0,0,37],[0,0,-38,0,0,37],[0,0,-36,0,0,35],[0,0,-30,0,0,29],[0,0,-19,0,0,18],[0,0,-7,0,0,7],[0,0,-1,0,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"pushdownReverse:cable":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[4,-1,0,4,-1,0],[10,-2,0,10,-2,0],[17,-3,0,17,-3,0],[23,-4,0,23,-4,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[27,-5,0,27,-5,0],[26,-5,0,26,-5,0],[23,-4,0,23,-4,0],[17,-3,0,17,-3,0],[10,-2,0,10,-2,0],[4,-1,0,4,-1,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"benchClose:barbell":{"pads":[[2,0,-0.0382,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,1,0,0,1,0],[0,3,0,0,3,0],[0,8,0,0,8,0],[0,16,0,0,16,0],[0,24,0,0,24,0],[0,32,0,0,32,0],[0,36,0,0,36,0],[0,40,0,0,40,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,40,0,0,40,0],[0,37,0,0,37,0],[0,32,0,0,32,0],[0,25,0,0,25,0],[0,16,0,0,16,0],[0,8,0,0,8,0],[0,3,0,0,3,0],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"benchJM:barbell":{"pads":[[2,0,-0.0382,0]]},"dipMachine:machine":{"pads":[[2,0,-0.0088,0]]},"wristCurl:dumbbell":{"h":[[45,-2,-136,45,-2,139],[45,-3,-136,46,-3,139],[45,-3,-135,46,-4,138],[45,-3,-131,45,-4,134],[44,-3,-121,44,-4,125],[41,-3,-106,41,-3,110],[36,-3,-88,37,1,92],[31,-2,-69,32,3,74],[25,-1,-51,28,3,56],[18,0,-34,22,2,40],[12,1,-20,16,2,25],[6,0,-9,10,2,14],[3,0,-4,5,1,6],[2,1,-3,3,1,4],[5,1,-6,5,1,7],[9,2,-13,10,1,14],[14,3,-22,16,2,25],[20,3,-34,22,2,39],[25,3,-48,28,2,54],[30,3,-63,33,1,70],[34,3,-79,37,-2,86],[38,3,-95,40,-4,101],[41,2,-111,42,-4,115],[44,-1,-125,44,-4,128],[46,-3,-132,45,-4,135],[46,-3,-135,46,-4,138],[46,-2,-136,46,-2,138],[46,-1,-136,45,0,139],[45,-1,-136,45,1,139],[45,-1,-136,45,1,139],[45,-2,-136,45,-2,139]]},"wristCurlRev:dumbbell":{"h":[[41,-3,-92,41,-4,97],[41,-3,-92,41,-4,97],[41,-3,-91,41,-4,96],[40,-2,-87,40,-4,92],[37,1,-79,38,-3,83],[33,2,-67,34,-1,71],[29,2,-55,30,1,58],[24,2,-42,25,2,44],[17,2,-28,18,1,30],[10,1,-15,11,1,16],[5,1,-7,5,1,7],[2,0,-2,2,0,2],[0,0,-1,0,0,1],[0,0,0,0,0,0],[0,0,-1,2,0,2],[2,0,-2,4,1,5],[5,1,-7,8,2,10],[11,1,-15,13,2,18],[17,2,-27,19,2,30],[24,2,-40,25,2,43],[29,2,-51,29,2,55],[31,2,-60,32,1,64],[34,2,-70,35,-2,74],[38,1,-80,38,-4,85],[40,-2,-88,41,-4,93],[41,-3,-91,41,-4,96],[41,-3,-92,41,-4,97],[41,-3,-92,41,-4,97],[41,-3,-92,41,-4,97],[41,-3,-92,41,-4,97],[41,-3,-92,41,-4,97]]},"curlReverse:barbell":{"h":[[147,0,0,147,0,0],[145,0,0,145,0,0],[139,0,0,139,0,0],[128,0,0,128,0,0],[115,0,0,115,0,0],[102,0,0,102,0,0],[90,0,0,90,0,0],[77,0,0,77,0,0],[63,0,0,63,0,0],[48,0,0,48,0,0],[34,0,0,34,0,0],[23,0,0,23,0,0],[15,0,0,15,0,0],[10,0,0,10,0,0],[12,0,0,12,0,0],[20,0,0,20,0,0],[31,0,0,31,0,0],[43,0,0,43,0,0],[56,0,0,56,0,0],[69,0,0,69,0,0],[82,0,0,82,0,0],[96,0,0,96,0,0],[109,0,0,109,0,0],[121,0,0,121,0,0],[131,0,0,131,0,0],[141,0,0,141,0,0],[145,0,0,145,0,0],[146,0,0,146,0,0],[146,0,0,146,0,0],[147,0,0,147,0,0],[147,0,0,147,0,0]]},"decline:barbell":{"h":[[-1,4,0,-1,4,0],[-3,8,0,-3,8,0],[-5,16,0,-5,16,0],[-8,25,0,-8,25,0],[-12,36,0,-12,36,0],[-15,47,0,-15,47,0],[-19,58,0,-19,58,0],[-22,69,0,-22,69,0],[-25,77,0,-25,77,0],[-26,81,0,-26,81,0],[-26,81,0,-26,81,0],[-26,81,0,-26,81,0],[-26,81,0,-26,81,0],[-26,81,0,-26,81,0],[-26,81,0,-26,81,0],[-26,81,0,-26,81,0],[-26,80,0,-26,80,0],[-25,77,0,-25,77,0],[-23,69,0,-23,69,0],[-19,60,0,-19,60,0],[-16,49,0,-16,49,0],[-13,39,0,-13,39,0],[-10,29,0,-10,29,0],[-6,20,0,-6,20,0],[-4,12,0,-4,12,0],[-2,6,0,-2,6,0],[-1,3,0,-1,3,0],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,1,0,0,1,0],[-1,4,0,-1,4,0]]},"floorPress:barbell":{"pads":[[2,0,-0.01,0]]},"chestPressIncline:machine":{"pads":[[2,0,-0.0251,0],[5,0,0.0397,0]]},"flyIncline:dumbbell":{"pads":[[3,0,-0.0425,0]]},"pecDeck:machine":{"pads":[[2,0,-0.0154,0]]},"ohpSeated:barbell":{"pads":[[2,0,-0.018,0],[7,0,0.0145,0]],"h":[[106,7,0,106,7,0],[130,9,0,130,9,0],[148,10,0,148,10,0],[159,11,0,159,11,0],[163,11,0,163,11,0],[164,11,0,164,11,0],[162,11,0,162,11,0],[154,11,0,154,11,0],[137,10,0,137,10,0],[114,8,0,114,8,0],[88,6,0,88,6,0],[60,4,0,60,4,0],[36,3,0,36,3,0],[27,2,0,27,2,0],[40,3,0,40,3,0],[67,5,0,67,5,0],[97,7,0,97,7,0],[126,9,0,126,9,0],[147,10,0,147,10,0],[158,11,0,158,11,0],[162,11,0,162,11,0],[163,11,0,163,11,0],[162,11,0,162,11,0],[159,11,0,159,11,0],[151,11,0,151,11,0],[135,9,0,135,9,0],[115,8,0,115,8,0],[91,6,0,91,6,0],[76,5,0,76,5,0],[84,6,0,84,6,0],[106,7,0,106,7,0]]},"ohpSeated:dumbbell":{"pads":[[2,0,-0.018,0],[7,0,0.0035,0]]},"arnoldPress:dumbbell":{"h":[[30,34,-91,31,34,92],[30,35,-91,31,35,92],[30,38,-90,30,38,91],[28,39,-86,29,39,87],[26,39,-80,27,39,81],[25,39,-76,25,39,76],[22,38,-71,23,38,71],[18,35,-60,18,35,60],[11,28,-43,11,28,43],[6,19,-26,6,19,26],[2,11,-13,2,11,13],[1,4,-5,1,4,5],[0,1,-1,0,1,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,1,-1,0,1,1],[1,4,-5,1,4,5],[3,11,-16,3,11,16],[8,21,-34,8,22,34],[15,32,-53,15,33,53],[21,39,-67,20,40,67],[24,42,-74,24,43,74],[25,42,-77,25,43,77],[27,42,-81,27,43,81],[29,41,-86,29,41,87],[30,37,-90,30,38,91],[30,34,-91,31,34,92]]},"ohpMachine:machine":{"pads":[[2,0,-0.018,0]]},"pushPress:barbell":{"h":[[2,0,0,2,0,0],[2,0,0,2,0,0],[8,0,0,8,0,0],[20,0,0,20,0,0],[39,0,0,39,0,0],[62,0,0,62,0,0],[81,0,0,81,0,0],[92,-1,0,92,-1,0],[96,-1,0,96,-1,0],[96,-1,0,96,-1,0],[96,-1,0,96,-1,0],[95,-1,0,95,-1,0],[91,0,0,91,0,0],[79,0,0,79,0,0],[60,0,0,60,0,0],[49,0,0,49,0,0],[63,0,0,63,0,0],[91,0,0,91,0,0],[116,0,0,116,0,0],[133,0,0,133,0,0],[140,0,0,140,0,0],[141,0,0,141,0,0],[139,0,0,139,0,0],[128,0,0,128,0,0],[109,0,0,109,0,0],[86,0,0,86,0,0],[61,0,0,61,0,0],[37,0,0,37,0,0],[18,0,0,18,0,0],[7,0,0,7,0,0],[2,0,0,2,0,0]]},"lateralRaiseMachine:machine":{"pads":[[2,0,-0.0088,0]]},"reverseFlyMachine:machine":{"pads":[[2,0,-0.0531,0],[4,0,-0.0096,0]]},"yRaise:dumbbell":{"h":[[119,65,-45,119,65,45],[114,65,-44,114,65,44],[110,65,-44,110,65,44],[106,64,-43,106,64,43],[98,61,-41,98,61,41],[83,54,-36,82,53,36],[64,44,-29,61,41,28],[43,31,-21,41,28,19],[26,19,-13,23,17,12],[13,10,-7,12,9,6],[5,4,-3,5,4,3],[1,1,-1,1,1,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,1,-1,1,1,1],[4,3,-2,4,3,2],[9,8,-5,9,8,5],[20,16,-10,20,16,10],[34,26,-16,34,27,16],[52,38,-24,52,38,24],[70,49,-31,70,50,31],[88,58,-37,88,59,37],[101,64,-40,101,65,41],[109,66,-42,108,67,42],[114,67,-43,114,68,43],[119,67,-45,119,68,45],[122,67,-46,122,68,46],[123,66,-46,123,67,46],[122,66,-46,122,66,46],[119,65,-45,119,65,45]]},"rackPull:barbell":{"pads":[[8,0,-0.025,0]]},"chinup:none":{"b":[[-46,-4],[-69,-6],[-94,-9],[-115,-12],[-125,-13],[-128,-14],[-127,-14],[-122,-13],[-110,-13],[-93,-11],[-74,-9],[-54,-7],[-37,-5],[-36,-5],[-50,-6],[-69,-9],[-87,-10],[-103,-12],[-115,-13],[-123,-13],[-127,-13],[-127,-13],[-126,-13],[-117,-11],[-99,-9],[-77,-6],[-54,-4],[-32,-2],[-21,-1],[-27,-2],[-46,-4]]},"pullupNeutral:none":{"b":[[-130,-8],[-146,-10],[-153,-11],[-156,-12],[-156,-12],[-155,-12],[-151,-12],[-142,-11],[-126,-11],[-106,-11],[-87,-11],[-73,-11],[-66,-11],[-65,-11],[-68,-11],[-77,-11],[-92,-11],[-110,-11],[-128,-11],[-142,-12],[-151,-12],[-155,-12],[-156,-12],[-157,-12],[-156,-11],[-151,-10],[-139,-8],[-121,-6],[-107,-5],[-112,-5],[-130,-8]]},"pendlayRow:barbell":{"h":[[2,-19,0,2,-19,0],[2,-28,0,2,-28,0],[4,-40,0,4,-40,0],[5,-55,0,5,-55,0],[6,-72,0,6,-72,0],[8,-91,0,8,-91,0],[10,-111,0,10,-111,0],[11,-130,0,11,-130,0],[13,-146,0,13,-146,0],[13,-152,0,13,-152,0],[13,-152,0,13,-152,0],[13,-151,0,13,-151,0],[13,-151,0,13,-151,0],[13,-152,0,13,-152,0],[13,-153,0,13,-153,0],[13,-153,0,13,-153,0],[13,-146,0,13,-146,0],[11,-126,0,11,-126,0],[9,-103,0,9,-103,0],[7,-81,0,7,-81,0],[5,-62,0,5,-62,0],[4,-46,0,4,-46,0],[3,-33,0,3,-33,0],[2,-22,0,2,-22,0],[1,-14,0,1,-14,0],[1,-8,0,1,-8,0],[0,-4,0,0,-4,0],[0,-3,0,0,-3,0],[1,-6,0,1,-6,0],[1,-11,0,1,-11,0],[2,-19,0,2,-19,0]]},"seatedRowOneArm:cable":{"pads":[[5,0.0315,-0.0102,0],[6,0.0321,-0.0104,0]]},"seatedRowMachine:machine":{"pads":[[2,0,-0.0531,0],[4,0,-0.0107,0]]},"pulldownClose:cable":{"pads":[[2,0,-0.0321,0],[4,0,-0.0333,0],[5,0,0.0264,0],[12,0,-0.009,0]]},"pulldownUnder:cable":{"pads":[[2,0,-0.0321,0],[4,0,-0.0333,0],[5,0,0.0264,0],[12,0,-0.009,0]],"h":[[64,14,0,64,14,0],[85,20,0,85,20,0],[100,25,0,100,25,0],[108,28,0,108,28,0],[110,29,0,110,29,0],[111,29,0,111,29,0],[110,29,0,110,29,0],[108,28,0,108,28,0],[101,27,0,101,27,0],[88,24,0,88,24,0],[71,20,0,71,20,0],[51,15,0,51,15,0],[35,11,0,35,11,0],[33,10,0,33,10,0],[46,14,0,46,14,0],[64,19,0,64,19,0],[80,23,0,80,23,0],[93,25,0,93,25,0],[102,27,0,102,27,0],[109,28,0,109,28,0],[111,28,0,111,28,0],[112,28,0,112,28,0],[111,28,0,111,28,0],[109,27,0,109,27,0],[102,25,0,102,25,0],[88,21,0,88,21,0],[70,15,0,70,15,0],[48,10,0,48,10,0],[36,7,0,36,7,0],[43,9,0,43,9,0],[64,14,0,64,14,0]]},"pulldownOneArm:cable":{"pads":[[2,0,-0.0321,0],[4,0,-0.0333,0],[5,0,0.0264,0],[12,0,-0.009,0]]},"hyperextWeighted:none":{"pads":[[2,0,0.028,0]]},"superman:none":{"pads":[[2,0,-0.0099,0]]},"singleLegRdl:dumbbell":{"h":[[0,0,0,-17,21,115],[0,0,0,-17,21,114],[0,0,0,-17,21,113],[0,0,0,-17,20,113],[0,0,0,-15,19,111],[0,0,0,-11,16,105],[0,0,0,-5,12,90],[0,0,0,0,7,67],[0,0,0,2,3,41],[0,0,0,1,1,21],[0,0,0,1,0,8],[0,0,0,0,0,2],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,1,0,2],[0,0,0,3,-1,7],[0,0,0,6,-2,17],[0,0,0,12,-3,34],[0,0,0,18,-4,54],[0,0,0,22,-2,76],[0,0,0,26,5,95],[0,0,0,27,12,107],[0,0,0,28,15,113],[0,0,0,28,17,114],[0,0,0,28,17,114],[0,0,0,26,18,115],[0,0,0,14,19,115],[0,0,0,-6,20,115],[0,0,0,-16,20,115],[0,0,0,-17,21,115]]},"powerClean:barbell":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[3,0,0,3,0,0],[8,1,0,8,1,0],[17,1,0,17,1,0],[27,2,0,27,2,0],[36,2,0,36,2,0],[44,2,0,44,2,0],[49,2,0,49,2,0],[51,1,0,51,1,0],[51,-2,0,51,-2,0],[50,-3,0,50,-3,0],[45,-3,0,45,-3,0],[38,-3,0,38,-3,0],[33,-3,0,33,-3,0],[31,-3,0,31,-3,0],[31,-3,0,31,-3,0],[31,-3,0,31,-3,0],[31,-2,0,31,-2,0],[30,-1,0,30,-1,0],[27,-1,0,27,-1,0],[20,-1,0,20,-1,0],[11,0,0,11,0,0],[5,0,0,5,0,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"frontSquatBar:barbell":{"h":[[61,-6,0,61,-6,0],[59,-8,0,59,-8,0],[57,-10,0,57,-10,0],[56,-11,0,56,-11,0],[55,-12,0,55,-12,0],[53,-13,0,53,-13,0],[51,-13,0,51,-13,0],[48,-13,0,48,-13,0],[45,-13,0,45,-13,0],[41,-13,0,41,-13,0],[38,-13,0,38,-13,0],[36,-13,0,36,-13,0],[35,-13,0,35,-13,0],[34,-13,0,34,-13,0],[35,-13,0,35,-13,0],[37,-13,0,37,-13,0],[40,-13,0,40,-13,0],[43,-13,0,43,-13,0],[46,-13,0,46,-13,0],[49,-13,0,49,-13,0],[51,-13,0,51,-13,0],[53,-13,0,53,-13,0],[55,-12,0,55,-12,0],[55,-11,0,55,-11,0],[56,-10,0,56,-10,0],[57,-8,0,57,-8,0],[59,-6,0,59,-6,0],[61,-5,0,61,-5,0],[61,-4,0,61,-4,0],[61,-5,0,61,-5,0],[61,-6,0,61,-6,0]]},"squatDb:dumbbell":{"h":[[-83,6,-34,-81,6,33],[-98,7,-38,-97,7,38],[-107,7,-40,-106,7,40],[-112,2,-41,-111,2,41],[-117,-8,-41,-116,-8,41],[-126,-14,-41,-125,-14,41],[-138,-14,-41,-137,-14,41],[-147,-14,-40,-146,-14,40],[-151,-13,-39,-149,-14,38],[-152,-12,-38,-150,-12,36],[-152,-10,-37,-150,-10,36],[-152,-10,-37,-151,-9,36],[-151,-10,-37,-151,-9,36],[-151,-10,-37,-151,-9,36],[-151,-10,-37,-151,-9,36],[-151,-10,-37,-151,-10,36],[-151,-11,-36,-150,-13,36],[-151,-12,-37,-150,-15,36],[-148,-13,-38,-147,-15,38],[-140,-13,-40,-139,-16,41],[-129,-13,-41,-129,-16,42],[-120,-12,-41,-120,-15,42],[-114,-7,-41,-115,-12,42],[-111,2,-41,-111,-5,42],[-106,6,-41,-107,3,41],[-99,6,-39,-99,6,40],[-86,6,-36,-86,5,36],[-68,4,-30,-68,4,30],[-57,4,-26,-56,4,26],[-65,5,-29,-63,5,27],[-83,6,-34,-81,6,33]]},"legPressHoriz:machine":{"pads":[[8,0,-0.0128,0]]},"legPressSingle:machine":{"pads":[[2,-0.0039,-0.0372,0],[5,0,-0.045,0]]},"legExtSingle:machine":{"pads":[[2,0,-0.0187,0],[5,0,0.022,0]]},"reverseLunge:dumbbell":{"h":[[-26,-1,-15,0,0,0],[-29,-1,-16,0,0,0],[-35,-1,-19,0,0,0],[-38,-1,-21,0,0,0],[-40,-1,-22,0,0,0],[-40,-1,-22,0,0,0],[-41,0,-22,0,0,0],[-40,4,-23,0,0,0],[-40,9,-27,0,0,0],[-11,14,-34,0,0,0],[49,19,-42,0,0,0],[86,23,-49,0,0,0],[94,25,-53,0,0,0],[96,26,-54,0,0,0],[96,26,-54,0,0,0],[96,26,-54,0,0,0],[96,26,-54,0,0,0],[96,26,-54,0,0,0],[94,25,-53,0,0,0],[86,23,-49,0,0,0],[49,19,-42,0,0,0],[-11,14,-34,0,0,0],[-40,9,-27,0,0,0],[-40,4,-23,0,0,0],[-40,0,-22,0,0,0],[-40,-1,-22,0,0,0],[-40,-1,-22,0,0,0],[-38,-1,-21,0,0,0],[-35,-1,-19,0,0,0],[-29,-1,-16,0,0,0],[-26,-1,-15,0,0,0]]},"lungeAlt:dumbbell":{"h":[[-9,0,-5,-2,0,1],[-21,0,-10,0,0,0],[-36,0,-17,0,0,0],[-52,0,-23,0,0,0],[-63,0,-28,0,0,0],[-67,-1,-29,0,0,0],[-68,-1,-30,0,0,0],[-69,-1,-30,0,0,0],[-68,-1,-29,-1,0,1],[-64,-1,-28,-5,0,3],[-54,-1,-24,-9,-1,5],[-39,-1,-18,-12,-1,7],[-25,-1,-13,-13,-1,8],[-13,-1,-8,-13,-1,8],[-6,0,-4,-13,-1,8],[-2,0,-1,-13,-1,8],[0,0,0,-18,0,10],[0,0,0,-30,0,15],[0,0,0,-46,1,21],[0,0,0,-60,1,26],[0,0,0,-68,1,29],[0,0,0,-71,1,30],[0,0,0,-72,1,30],[0,0,0,-71,1,30],[0,0,0,-69,1,29],[0,0,0,-63,1,27],[0,0,0,-51,1,22],[0,0,0,-34,0,16],[0,0,0,-19,0,10],[-3,0,-2,-8,0,5],[-9,0,-5,-2,0,1]]},"lateralLunge:dumbbell":{"h":[[21,-18,0,21,-18,0],[21,-18,0,21,-18,0],[21,-18,0,21,-18,0],[21,-18,0,21,-18,0],[21,-18,0,21,-18,0],[21,-18,0,21,-18,0],[21,-19,0,21,-19,0],[21,-21,0,21,-21,0],[21,-23,0,21,-23,0],[21,-24,0,21,-24,0],[20,-26,0,20,-26,0],[18,-26,0,18,-26,0],[15,-26,0,15,-26,0],[12,-26,0,12,-26,0],[10,-26,0,10,-26,0],[11,-26,0,11,-26,0],[14,-26,0,14,-26,0],[17,-26,0,17,-26,0],[19,-26,0,19,-26,0],[21,-25,0,21,-25,0],[21,-23,0,21,-23,0],[21,-21,0,21,-21,0],[21,-19,0,21,-19,0],[21,-18,0,21,-18,0],[21,-18,0,21,-18,0],[21,-18,0,21,-18,0],[21,-18,0,21,-18,0],[21,-18,0,21,-18,0],[21,-18,0,21,-18,0],[21,-18,0,21,-18,0],[21,-18,0,21,-18,0]]},"lungeSmith:machine":{"pads":[[51,0,-0.015,0]]},"stepUp:dumbbell":{"h":[[0,0,0,-1,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,-1,0,1],[0,0,0,-5,-1,3],[0,0,0,-10,-2,6],[0,0,0,-14,-2,8],[0,0,0,-15,-2,8],[0,0,0,-14,-2,8],[0,0,0,-10,-2,6],[0,0,0,-5,-1,3],[0,0,0,-1,0,1],[0,0,0,-1,0,1],[0,0,0,-4,0,3],[0,0,0,-10,-1,6],[0,0,0,-13,-1,9],[0,0,0,-14,-1,9],[0,0,0,-13,-1,9],[0,0,0,-10,-1,6],[0,0,0,-4,0,3],[0,0,0,-1,0,1],[0,0,0,0,0,0],[0,0,0,-1,0,1],[0,0,0,-5,0,3],[0,0,0,-11,-1,6],[0,0,0,-15,-1,8],[0,0,0,-15,-1,9],[0,0,0,-15,-1,8],[0,0,0,-11,-1,6],[0,0,0,-5,0,3],[0,0,0,-1,0,1]]},"legCurlSeated:machine":{"pads":[[4,0,-0.0187,0]]},"gluteBridge:none":{"pads":[[2,0,-0.01,0]]},"gluteBridgeBar:barbell":{"pads":[[2,0,-0.01,0]]},"abductionMachine:machine":{"pads":[[2,0,-0.011,0]]},"adductionMachine:machine":{"pads":[[2,0,-0.011,0]]},"frogPump:none":{"pads":[[2,0,-0.01,0]]},"thruster:barbell":{"h":[[71,-10,0,71,-10,0],[65,-11,0,65,-11,0],[62,-13,0,62,-13,0],[61,-13,0,61,-13,0],[59,-13,0,59,-13,0],[58,-14,0,58,-14,0],[56,-14,0,56,-14,0],[54,-14,0,54,-14,0],[52,-14,0,52,-14,0],[54,-14,0,54,-14,0],[64,-14,0,64,-14,0],[83,-14,0,83,-14,0],[105,-14,0,105,-14,0],[127,-14,0,127,-14,0],[142,-13,0,142,-13,0],[148,-13,0,148,-13,0],[149,-13,0,149,-13,0],[148,-13,0,148,-13,0],[141,-12,0,141,-12,0],[125,-11,0,125,-11,0],[111,-8,0,111,-8,0],[109,-6,0,109,-6,0],[112,-4,0,112,-4,0],[112,-3,0,112,-3,0],[112,-3,0,112,-3,0],[111,-3,0,111,-3,0],[107,-3,0,107,-3,0],[101,-4,0,101,-4,0],[92,-5,0,92,-5,0],[81,-8,0,81,-8,0],[71,-10,0,71,-10,0]]},"cableCrunch:cable":{"h":[[52,-26,0,52,-26,0],[52,-30,0,52,-30,0],[52,-33,0,52,-33,0],[51,-35,0,51,-35,0],[48,-36,0,48,-36,0],[44,-36,0,44,-36,0],[37,-36,0,37,-36,0],[31,-36,0,31,-36,0],[24,-35,0,24,-35,0],[19,-34,0,19,-34,0],[15,-34,0,15,-34,0],[12,-34,0,12,-34,0],[10,-34,0,10,-34,0],[9,-34,0,9,-34,0],[11,-34,0,11,-34,0],[14,-34,0,14,-34,0],[17,-34,0,17,-34,0],[20,-34,0,20,-34,0],[25,-35,0,25,-35,0],[31,-36,0,31,-36,0],[37,-36,0,37,-36,0],[43,-36,0,43,-36,0],[47,-36,0,47,-36,0],[50,-35,0,50,-35,0],[51,-33,0,51,-33,0],[52,-30,0,52,-30,0],[52,-27,0,52,-27,0],[52,-24,0,52,-24,0],[52,-23,0,52,-23,0],[52,-23,0,52,-23,0],[52,-26,0,52,-26,0]]},"machineCrunch:machine":{"pads":[[2,0,-0.0222,0]]},"sitUp:none":{"pads":[[2,0,-0.01,0]]},"vUp:none":{"pads":[[2,0,-0.0083,0]]},"turkishGetUp:kettlebell":{"pads":[[2,0,-0.01,0]]},"treadmillIncline:machine":{"pads":[[2,0,-0.0073,0],[3,0,-0.015,0]]},"roadCycling:none":{"pads":[[25,0.0026,-0.0293,0]]},"kbClean:kettlebell":{"h":[[-2,2,6,-2,2,6],[-2,3,9,-2,3,9],[1,4,11,1,4,11],[9,5,12,9,5,12],[17,5,13,17,5,13],[20,5,5,20,5,5],[21,4,-10,21,4,-10],[20,4,-17,20,4,-17],[17,3,-17,17,3,-17],[11,2,-13,11,2,-13],[5,1,-8,5,1,-8],[1,0,-3,1,0,-3],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[-1,1,2,-1,1,2],[-2,2,6,-2,2,6],[-4,4,11,-4,4,11],[-5,5,15,-5,5,15],[-5,5,16,-5,5,16],[-6,5,17,-6,5,17],[-5,5,16,-5,5,16],[-5,5,15,-5,5,15],[-4,4,11,-4,4,11],[-2,2,7,-2,2,7],[-2,2,6,-2,2,6]]},"pullThrough:cable":{"h":[[86,-67,0,86,-67,0],[104,-82,0,104,-82,0],[120,-94,0,120,-94,0],[131,-100,0,131,-100,0],[136,-101,0,136,-101,0],[137,-100,0,137,-100,0],[137,-97,0,137,-97,0],[133,-91,0,133,-91,0],[122,-81,0,122,-81,0],[109,-70,0,109,-70,0],[97,-60,0,97,-60,0],[86,-49,0,86,-49,0],[77,-40,0,77,-40,0],[76,-37,0,76,-37,0],[83,-43,0,83,-43,0],[94,-53,0,94,-53,0],[104,-63,0,104,-63,0],[115,-73,0,115,-73,0],[127,-83,0,127,-83,0],[139,-93,0,139,-93,0],[143,-99,0,143,-99,0],[143,-102,0,143,-102,0],[142,-104,0,142,-104,0],[138,-104,0,138,-104,0],[129,-102,0,129,-102,0],[113,-92,0,113,-92,0],[92,-74,0,92,-74,0],[71,-58,0,71,-58,0],[62,-50,0,62,-50,0],[69,-54,0,69,-54,0],[86,-67,0,86,-67,0]]},"cleanPress:barbell":{"h":[[29,-40,0,29,-40,0],[28,-47,0,28,-47,0],[30,-53,0,30,-53,0],[33,-55,0,33,-55,0],[38,-56,0,38,-56,0],[46,-55,0,46,-55,0],[53,-52,0,53,-52,0],[58,-46,0,58,-46,0],[60,-37,0,60,-37,0],[64,-26,0,64,-26,0],[73,-16,0,73,-16,0],[85,-10,0,85,-10,0],[96,-6,0,96,-6,0],[101,-5,0,101,-5,0],[103,-5,0,103,-5,0],[103,-5,0,103,-5,0],[104,-4,0,104,-4,0],[110,-4,0,110,-4,0],[124,-4,0,124,-4,0],[138,-5,0,138,-5,0],[145,-8,0,145,-8,0],[146,-14,0,146,-14,0],[145,-20,0,145,-20,0],[139,-25,0,139,-25,0],[125,-29,0,125,-29,0],[105,-31,0,105,-31,0],[83,-31,0,83,-31,0],[63,-32,0,63,-32,0],[47,-32,0,47,-32,0],[35,-34,0,35,-34,0],[29,-40,0,29,-40,0]]},"cleanJerk:barbell":{"h":[[30,-53,0,30,-53,0],[30,-51,0,30,-51,0],[33,-50,0,33,-50,0],[37,-49,0,37,-49,0],[42,-50,0,42,-50,0],[47,-49,0,47,-49,0],[51,-48,0,51,-48,0],[52,-45,0,52,-45,0],[53,-38,0,53,-38,0],[52,-28,0,52,-28,0],[51,-18,0,51,-18,0],[49,-10,0,49,-10,0],[48,-6,0,48,-6,0],[48,-4,0,48,-4,0],[48,-3,0,48,-3,0],[48,-3,0,48,-3,0],[48,-2,0,48,-2,0],[48,-2,0,48,-2,0],[47,-1,0,47,-1,0],[44,-1,0,44,-1,0],[37,-1,0,37,-1,0],[27,-4,0,27,-4,0],[17,-8,0,17,-8,0],[12,-16,0,12,-16,0],[15,-26,0,15,-26,0],[20,-36,0,20,-36,0],[25,-45,0,25,-45,0],[29,-51,0,29,-51,0],[30,-53,0,30,-53,0],[30,-54,0,30,-54,0],[30,-53,0,30,-53,0]]},"snatch:barbell":{"h":[[76,-77,0,76,-77,0],[82,-81,0,82,-81,0],[96,-86,0,96,-86,0],[114,-89,0,114,-89,0],[137,-89,0,137,-89,0],[163,-89,0,163,-89,0],[187,-89,0,187,-89,0],[205,-89,0,205,-89,0],[213,-86,0,213,-86,0],[216,-81,0,216,-81,0],[216,-72,0,216,-72,0],[216,-61,0,216,-61,0],[213,-51,0,213,-51,0],[204,-41,0,204,-41,0],[187,-34,0,187,-34,0],[160,-29,0,160,-29,0],[130,-32,0,130,-32,0],[104,-41,0,104,-41,0],[92,-52,0,92,-52,0],[93,-62,0,93,-62,0],[97,-71,0,97,-71,0],[98,-80,0,98,-80,0],[99,-87,0,99,-87,0],[99,-92,0,99,-92,0],[99,-95,0,99,-95,0],[98,-95,0,98,-95,0],[98,-95,0,98,-95,0],[96,-92,0,96,-92,0],[90,-87,0,90,-87,0],[81,-80,0,81,-80,0],[76,-77,0,76,-77,0]]},"devilPress:dumbbell":{"h":[[72,9,-27,71,10,25],[70,9,-23,70,9,22],[66,9,-20,65,9,20],[55,8,-16,55,9,17],[40,7,-11,39,8,12],[24,6,-7,24,6,7],[11,3,-3,11,3,3],[6,1,-2,6,1,2],[8,0,-2,8,0,2],[18,-2,-6,18,-2,6],[32,-2,-11,32,-2,11],[47,2,-16,47,2,16],[61,14,-22,61,14,22],[73,29,-28,73,29,28],[83,41,-33,83,41,33],[89,47,-37,89,47,37],[91,49,-38,92,49,38],[92,49,-38,92,49,38],[91,49,-38,92,49,38],[88,47,-36,88,47,36],[78,41,-31,78,41,31],[59,31,-23,60,31,23],[37,19,-17,37,19,16],[23,8,-19,23,8,16],[31,2,-25,32,3,21],[52,4,-30,53,6,26],[66,8,-32,66,10,30],[71,9,-33,70,11,30],[72,9,-32,71,11,30],[72,9,-30,71,10,28],[72,9,-27,71,10,25]]},"pullupAssisted:machine":{"b":[[-53,-4],[-77,-7],[-100,-10],[-118,-12],[-127,-13],[-128,-14],[-127,-14],[-122,-13],[-112,-13],[-95,-11],[-76,-9],[-57,-7],[-41,-6],[-39,-5],[-52,-7],[-70,-9],[-88,-11],[-103,-12],[-115,-13],[-123,-13],[-127,-13],[-128,-13],[-126,-13],[-118,-12],[-101,-10],[-79,-7],[-55,-4],[-33,-2],[-23,-1],[-31,-2],[-53,-4]]},"curlEz:barbell":{"h":[[147,0,0,147,0,0],[145,0,0,145,0,0],[139,0,0,139,0,0],[128,0,0,128,0,0],[115,0,0,115,0,0],[102,0,0,102,0,0],[90,0,0,90,0,0],[77,0,0,77,0,0],[63,0,0,63,0,0],[48,0,0,48,0,0],[34,0,0,34,0,0],[23,0,0,23,0,0],[15,0,0,15,0,0],[10,0,0,10,0,0],[12,0,0,12,0,0],[20,0,0,20,0,0],[31,0,0,31,0,0],[43,0,0,43,0,0],[56,0,0,56,0,0],[69,0,0,69,0,0],[82,0,0,82,0,0],[96,0,0,96,0,0],[109,0,0,109,0,0],[121,0,0,121,0,0],[131,0,0,131,0,0],[141,0,0,141,0,0],[145,0,0,145,0,0],[146,0,0,146,0,0],[146,0,0,146,0,0],[147,0,0,147,0,0],[147,0,0,147,0,0]]},"hipThrustDb:dumbbell":{"h":[[-1,85,9,-1,85,9],[-1,83,9,-1,83,9],[2,80,8,2,80,8],[4,78,8,4,78,8],[5,76,8,5,76,8],[5,73,7,5,73,7],[5,65,5,5,65,5],[5,55,4,5,55,4],[5,46,3,5,46,3],[4,39,2,4,39,2],[3,35,2,3,35,2],[0,33,2,0,33,2],[-2,32,1,-2,32,1],[-2,31,1,-2,31,1],[0,32,1,0,32,1],[3,34,1,3,34,1],[5,35,1,5,35,1],[6,38,2,6,38,2],[6,44,3,6,44,3],[6,53,4,6,53,4],[6,63,5,6,63,5],[6,70,7,6,70,7],[5,75,8,5,75,8],[5,77,9,5,77,9],[2,78,10,2,78,10],[0,79,10,0,79,10],[-1,81,10,-1,81,10],[-1,83,10,-1,83,10],[-1,85,10,-1,85,10],[-1,85,9,-1,85,9],[-1,85,9,-1,85,9]]},"calfDbSingle:dumbbell":{"h":[[0,0,0,-53,-2,28],[0,0,0,-55,-2,28],[0,0,0,-57,-2,28],[0,0,0,-59,-2,29],[0,0,0,-59,-2,29],[0,0,0,-59,-2,29],[0,0,0,-59,-2,29],[0,0,0,-59,-2,29],[0,0,0,-59,-2,28],[0,0,0,-58,-2,28],[0,0,0,-58,-2,28],[0,0,0,-58,-2,28],[0,0,0,-57,-2,28],[0,0,0,-57,-2,28],[0,0,0,-58,-2,28],[0,0,0,-58,-2,28],[0,0,0,-58,-2,28],[0,0,0,-59,-2,28],[0,0,0,-59,-2,28],[0,0,0,-59,-2,28],[0,0,0,-59,-2,28],[0,0,0,-59,-2,29],[0,0,0,-59,-2,29],[0,0,0,-58,-2,29],[0,0,0,-57,-2,28],[0,0,0,-55,-2,28],[0,0,0,-54,-2,28],[0,0,0,-52,-2,28],[0,0,0,-51,-2,28],[0,0,0,-52,-2,28],[0,0,0,-53,-2,28]]},"pecDeckFly:machine":{"pads":[[2,0,-0.0154,0]]},"pullupWeighted:none":{"b":[[-53,-4],[-77,-7],[-100,-10],[-118,-12],[-127,-13],[-128,-14],[-127,-14],[-122,-13],[-112,-13],[-95,-11],[-76,-9],[-57,-7],[-41,-6],[-39,-5],[-52,-7],[-70,-9],[-88,-11],[-103,-12],[-115,-13],[-123,-13],[-127,-13],[-128,-13],[-126,-13],[-118,-12],[-101,-10],[-79,-7],[-55,-4],[-33,-2],[-23,-1],[-31,-2],[-53,-4]]},"pullupWide:none":{"b":[[-126,-8],[-140,-10],[-148,-12],[-151,-13],[-151,-13],[-151,-13],[-148,-13],[-141,-13],[-129,-12],[-114,-11],[-94,-10],[-74,-8],[-56,-6],[-51,-6],[-63,-7],[-83,-9],[-102,-11],[-119,-12],[-132,-13],[-142,-13],[-147,-13],[-150,-13],[-150,-13],[-150,-13],[-149,-12],[-144,-11],[-134,-9],[-119,-6],[-107,-5],[-111,-6],[-126,-8]]},"chinupWeighted:none":{"b":[[-46,-4],[-69,-6],[-94,-9],[-115,-12],[-125,-13],[-128,-14],[-127,-14],[-122,-13],[-110,-13],[-93,-11],[-74,-9],[-54,-7],[-37,-5],[-36,-5],[-50,-6],[-69,-9],[-87,-10],[-103,-12],[-115,-13],[-123,-13],[-127,-13],[-127,-13],[-126,-13],[-117,-11],[-99,-9],[-77,-6],[-54,-4],[-32,-2],[-21,-1],[-27,-2],[-46,-4]]},"chinupAssisted:machine":{"b":[[-46,-4],[-69,-6],[-94,-9],[-115,-12],[-125,-13],[-128,-14],[-127,-14],[-122,-13],[-110,-13],[-93,-11],[-74,-9],[-54,-7],[-37,-5],[-36,-5],[-50,-6],[-69,-9],[-87,-10],[-103,-12],[-115,-13],[-123,-13],[-127,-13],[-127,-13],[-126,-13],[-117,-11],[-99,-9],[-77,-6],[-54,-4],[-32,-2],[-21,-1],[-27,-2],[-46,-4]]},"sideBendDb:dumbbell":{"h":[[0,0,0,-142,7,43],[0,0,0,-140,6,44],[0,0,0,-134,6,44],[0,0,0,-127,4,44],[0,0,0,-119,2,43],[0,0,0,-108,-1,41],[0,0,0,-91,-2,36],[0,0,0,-68,-2,28],[0,0,0,-44,-2,19],[0,0,0,-24,-1,11],[0,0,0,-11,-1,6],[0,0,0,-4,0,2],[0,0,0,-1,0,1],[0,0,0,0,0,0],[0,0,0,-1,0,1],[0,0,0,-4,0,2],[0,0,0,-10,-1,6],[0,0,0,-22,-1,11],[0,0,0,-39,-1,18],[0,0,0,-60,-2,26],[0,0,0,-81,-2,33],[0,0,0,-100,-1,39],[0,0,0,-113,2,42],[0,0,0,-121,4,43],[0,0,0,-128,5,44],[0,0,0,-135,6,44],[0,0,0,-140,6,43],[0,0,0,-142,7,42],[0,0,0,-143,7,42],[0,0,0,-143,7,42],[0,0,0,-142,7,43]]},"fly:cable":{"pads":[[2,0,-0.0382,0]]},"row:kettlebell":{"h":[[4,2,0,4,2,0],[12,6,-1,12,6,-1],[25,16,-1,25,16,-1],[43,32,-1,43,32,-1],[63,51,1,63,51,1],[79,66,2,79,66,2],[90,76,3,90,76,3],[98,81,2,98,81,2],[102,83,1,102,83,1],[104,83,0,104,83,0],[104,83,-1,104,83,-1],[104,83,-1,104,83,-1],[104,83,0,104,83,0],[103,82,1,103,82,1],[103,82,1,103,82,1],[102,82,1,102,82,1],[102,82,0,102,82,0],[100,81,1,100,81,1],[97,80,2,97,80,2],[91,76,2,91,76,2],[84,71,2,84,71,2],[73,60,1,73,60,1],[58,45,0,58,45,0],[40,28,-1,40,28,-1],[24,14,-1,24,14,-1],[11,6,-1,11,6,-1],[3,1,0,3,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[4,2,0,4,2,0]]},"ohp:kettlebell":{"h":[[37,-6,0,37,-6,0],[71,4,0,71,4,0],[94,33,0,94,33,0],[102,53,0,102,53,0],[102,58,0,102,58,0],[97,58,-1,97,58,-1],[75,55,-1,75,55,-1],[38,40,0,38,40,0],[11,18,0,11,18,0],[1,4,0,1,4,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,4,0,1,4,0],[12,21,0,12,21,0],[40,46,0,40,46,0],[76,62,0,76,62,0],[98,66,1,98,66,1],[104,66,1,104,66,1],[104,61,1,104,61,1],[101,36,1,101,36,1],[85,1,1,85,1,1],[53,-11,1,53,-11,1],[20,-5,0,20,-5,0],[5,-2,0,5,-2,0],[11,-3,0,11,-3,0],[37,-6,0,37,-6,0]]},"lateral:kettlebell":{"h":[[55,18,-1,55,18,-1],[54,18,-1,54,18,-1],[52,17,0,52,17,0],[43,13,0,43,13,0],[26,7,0,26,7,0],[10,2,0,10,2,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[2,1,0,2,1,0],[13,3,0,13,3,0],[32,8,0,32,8,0],[47,14,0,47,14,0],[53,17,-1,53,17,-1],[54,18,-1,54,18,-1],[55,18,-1,55,18,-1],[55,18,-1,55,18,-1],[55,18,-1,55,18,-1],[55,18,-1,55,18,-1]]},"curl:kettlebell":{"h":[[59,21,0,59,21,0],[59,21,0,59,21,0],[59,21,0,59,21,0],[58,21,0,58,21,0],[55,19,0,55,19,0],[45,14,0,45,14,0],[27,6,0,27,6,0],[10,2,0,10,2,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[2,0,0,2,0,0],[10,1,0,10,1,0],[26,4,0,26,4,0],[43,10,0,43,10,0],[54,16,0,54,16,0],[58,20,0,58,20,0],[59,21,0,59,21,0],[59,21,0,59,21,0],[59,21,0,59,21,0],[59,21,0,59,21,0],[59,20,0,59,20,0],[59,20,0,59,20,0],[59,21,0,59,21,0]]},"calf:barbell":{"h":[[146,0,0,146,0,0],[147,0,0,147,0,0],[149,0,0,149,0,0],[151,0,0,151,0,0],[152,0,0,152,0,0],[152,0,0,152,0,0],[152,0,0,152,0,0],[151,0,0,151,0,0],[150,0,0,150,0,0],[149,0,0,149,0,0],[148,0,0,148,0,0],[147,0,0,147,0,0],[146,0,0,146,0,0],[145,0,0,145,0,0],[145,0,0,145,0,0],[146,0,0,146,0,0],[147,0,0,147,0,0],[148,0,0,148,0,0],[149,0,0,149,0,0],[150,0,0,150,0,0],[151,0,0,151,0,0],[152,0,0,152,0,0],[151,0,0,151,0,0],[151,0,0,151,0,0],[150,0,0,150,0,0],[148,0,0,148,0,0],[146,0,0,146,0,0],[144,0,0,144,0,0],[144,0,0,144,0,0],[145,0,0,145,0,0],[146,0,0,146,0,0]]},"cableFlySeated:cable":{"pads":[[2,0,-0.0122,0]]},"benchSqueeze:dumbbell":{"pads":[[2,0,-0.0382,0]],"h":[[4,4,0,4,4,0],[10,10,-1,10,10,1],[21,19,-4,21,19,4],[37,31,-8,37,31,8],[55,44,-14,55,44,13],[73,56,-20,73,57,19],[89,66,-26,89,67,25],[102,74,-30,103,75,29],[113,81,-33,113,81,32],[118,85,-34,118,85,33],[119,86,-35,120,87,33],[119,87,-35,119,87,33],[118,87,-35,119,87,33],[118,87,-35,119,87,33],[118,87,-35,120,87,33],[118,87,-35,120,87,33],[117,85,-34,118,85,33],[112,81,-33,114,82,32],[104,76,-30,105,76,29],[93,70,-26,94,70,26],[80,63,-21,80,63,21],[63,52,-15,63,52,14],[45,39,-9,45,39,8],[28,25,-4,28,25,4],[14,14,-2,14,13,2],[6,6,-1,6,6,1],[2,2,0,2,2,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,1,0,1,1,0],[4,4,0,4,4,0]]},"benchWide:barbell":{"pads":[[2,0,-0.0382,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,1,0,0,1,0],[0,3,0,0,3,0],[0,8,0,0,8,0],[0,16,0,0,16,0],[0,25,0,0,25,0],[0,32,0,0,32,0],[0,37,0,0,37,0],[0,40,0,0,40,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,40,0,0,40,0],[0,37,0,0,37,0],[0,32,0,0,32,0],[0,26,0,0,26,0],[0,18,0,0,18,0],[0,10,0,0,10,0],[0,4,0,0,4,0],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"benchFeetUp:barbell":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,1,0,0,1,0],[0,3,0,0,3,0],[0,8,0,0,8,0],[0,16,0,0,16,0],[0,25,0,0,25,0],[0,32,0,0,32,0],[0,36,0,0,36,0],[0,40,0,0,40,0],[0,41,0,0,41,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,40,0,0,40,0],[0,36,0,0,36,0],[0,32,0,0,32,0],[0,25,0,0,25,0],[0,16,0,0,16,0],[0,8,0,0,8,0],[0,3,0,0,3,0],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"floorPress:dumbbell":{"pads":[[2,0,-0.01,0]]},"chestPressDecline:machine":{"pads":[[2,0,-0.0251,0],[5,0,0.0539,0]]},"chestPressConverge:machine":{"pads":[[2,0,-0.0251,0],[5,0,0.0435,0]]},"benchLarsen:barbell":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,1,0,0,1,0],[0,3,0,0,3,0],[0,8,0,0,8,0],[0,16,0,0,16,0],[0,25,0,0,25,0],[0,32,0,0,32,0],[0,36,0,0,36,0],[0,40,0,0,40,0],[0,41,0,0,41,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,42,0,0,42,0],[0,40,0,0,40,0],[0,36,0,0,36,0],[0,32,0,0,32,0],[0,25,0,0,25,0],[0,16,0,0,16,0],[0,8,0,0,8,0],[0,3,0,0,3,0],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"aroundWorldDb:dumbbell":{"pads":[[2,0,-0.0382,0]],"h":[[-4,13,-39,-4,13,39],[-4,12,-38,-4,12,38],[-3,11,-33,-3,11,33],[-2,8,-22,-2,8,22],[-1,3,-9,-1,3,9],[0,1,-2,0,1,2],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,1,-2,0,1,2],[-1,3,-9,-1,3,9],[-2,8,-22,-2,8,22],[-3,11,-33,-3,11,33],[-4,12,-38,-4,12,38],[-4,13,-39,-4,13,39]]},"lateralRaiseSeated:dumbbell":{"pads":[[2,0,-0.0135,0]]},"tatePress:dumbbell":{"pads":[[2,0,-0.0382,0]],"h":[[0,1,-1,0,1,1],[-1,5,-4,-1,5,4],[-2,13,-10,-2,13,10],[-3,26,-20,-4,26,20],[-4,41,-33,-4,41,33],[-2,56,-48,-2,55,48],[4,70,-61,4,69,61],[9,81,-74,8,80,74],[12,87,-83,11,86,83],[13,88,-87,12,87,88],[13,88,-89,12,87,90],[13,88,-89,12,87,90],[13,87,-89,12,86,90],[13,87,-89,12,86,90],[13,87,-89,12,86,90],[13,87,-89,12,86,90],[13,87,-88,11,86,88],[12,86,-83,11,85,83],[6,80,-74,6,79,75],[-2,70,-63,-3,70,63],[-7,60,-52,-7,60,52],[-6,49,-40,-6,49,40],[-5,36,-27,-5,36,27],[-4,22,-15,-4,22,15],[-2,11,-7,-2,11,7],[-1,4,-3,-1,4,3],[0,1,-1,0,1,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,1,-1,0,1,1]]},"torsoRotationMachine:machine":{"pads":[[2,0,-0.0139,0]]},"hangSnatch:barbell":{"h":[[88,-16,0,88,-16,0],[91,-17,0,91,-17,0],[99,-18,0,99,-18,0],[113,-22,0,113,-22,0],[132,-28,0,132,-28,0],[157,-34,0,157,-34,0],[184,-41,0,184,-41,0],[206,-46,0,206,-46,0],[216,-48,0,216,-48,0],[219,-49,0,219,-49,0],[216,-48,0,216,-48,0],[205,-46,0,205,-46,0],[182,-40,0,182,-40,0],[151,-34,0,151,-34,0],[118,-26,0,118,-26,0],[86,-19,0,86,-19,0],[64,-13,0,64,-13,0],[60,-8,0,60,-8,0],[65,-6,0,65,-6,0],[72,-6,0,72,-6,0],[77,-6,0,77,-6,0],[82,-7,0,82,-7,0],[84,-7,0,84,-7,0],[85,-8,0,85,-8,0],[86,-9,0,86,-9,0],[86,-10,0,86,-10,0],[86,-11,0,86,-11,0],[86,-13,0,86,-13,0],[87,-14,0,87,-14,0],[87,-15,0,87,-15,0],[88,-16,0,88,-16,0]]},"powerSnatch:barbell":{"h":[[76,-78,0,76,-78,0],[82,-82,0,82,-82,0],[96,-88,0,96,-88,0],[114,-90,0,114,-90,0],[137,-90,0,137,-90,0],[164,-90,0,164,-90,0],[189,-90,0,189,-90,0],[207,-90,0,207,-90,0],[216,-88,0,216,-88,0],[219,-82,0,219,-82,0],[220,-73,0,220,-73,0],[219,-62,0,219,-62,0],[216,-51,0,216,-51,0],[207,-42,0,207,-42,0],[189,-33,0,189,-33,0],[161,-29,0,161,-29,0],[130,-32,0,130,-32,0],[104,-41,0,104,-41,0],[92,-52,0,92,-52,0],[93,-62,0,93,-62,0],[97,-71,0,97,-71,0],[98,-80,0,98,-80,0],[99,-87,0,99,-87,0],[99,-92,0,99,-92,0],[99,-95,0,99,-95,0],[98,-95,0,98,-95,0],[98,-95,0,98,-95,0],[96,-92,0,96,-92,0],[90,-87,0,90,-87,0],[81,-80,0,81,-80,0],[76,-78,0,76,-78,0]]},"splitJerk:barbell":{"h":[[31,-1,0,31,-1,0],[32,-1,0,32,-1,0],[33,-1,0,33,-1,0],[36,-1,0,36,-1,0],[41,-1,0,41,-1,0],[48,-1,0,48,-1,0],[55,-1,0,55,-1,0],[60,-1,0,60,-1,0],[61,-1,0,61,-1,0],[59,-1,0,59,-1,0],[50,-1,0,50,-1,0],[32,0,0,32,0,0],[14,0,0,14,0,0],[4,0,0,4,0,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[2,0,0,2,0,0],[5,0,0,5,0,0],[11,0,0,11,0,0],[19,-1,0,19,-1,0],[25,-1,0,25,-1,0],[29,-1,0,29,-1,0],[31,-1,0,31,-1,0],[31,-1,0,31,-1,0],[31,-1,0,31,-1,0],[31,-1,0,31,-1,0],[31,-1,0,31,-1,0],[31,-1,0,31,-1,0]]},"uprightRow:dumbbell":{"h":[[-37,-62,-209,-37,-61,208],[-37,-69,-209,-37,-69,209],[-36,-73,-208,-37,-73,208],[-36,-74,-204,-36,-74,204],[-18,-74,-198,-19,-74,198],[17,-74,-193,16,-74,192],[35,-74,-186,35,-74,186],[37,-73,-174,36,-73,174],[38,-73,-159,38,-73,159],[39,-72,-148,38,-72,149],[39,-72,-145,38,-72,147],[39,-71,-145,38,-71,148],[38,-70,-145,39,-70,148],[37,-69,-145,40,-69,148],[37,-70,-145,40,-69,148],[37,-70,-145,40,-70,147],[37,-71,-144,40,-70,147],[37,-72,-147,40,-71,151],[37,-73,-158,40,-72,163],[37,-74,-174,39,-74,177],[37,-75,-186,38,-75,187],[19,-75,-192,20,-76,192],[-17,-75,-198,-17,-76,198],[-35,-75,-204,-37,-76,203],[-36,-74,-207,-37,-75,207],[-36,-71,-208,-37,-72,208],[-36,-64,-208,-37,-65,207],[-36,-54,-207,-37,-54,207],[-36,-46,-207,-37,-47,206],[-36,-51,-207,-37,-51,207],[-37,-62,-209,-37,-61,208]]},"curlOne:dumbbell":{"h":[[0,0,0,49,28,176],[0,0,0,49,26,176],[0,0,0,47,23,176],[0,0,0,45,20,175],[0,0,0,41,18,169],[0,0,0,35,16,156],[0,0,0,26,13,136],[0,0,0,16,9,108],[0,0,0,7,5,77],[0,0,0,2,2,47],[0,0,0,0,1,25],[0,0,0,0,0,10],[0,0,0,0,0,3],[0,0,0,0,0,1],[0,0,0,1,0,3],[0,0,0,3,1,10],[0,0,0,8,2,23],[0,0,0,15,4,42],[0,0,0,24,7,67],[0,0,0,33,11,93],[0,0,0,39,16,119],[0,0,0,44,19,141],[0,0,0,48,22,158],[0,0,0,49,23,170],[0,0,0,50,25,175],[0,0,0,50,27,176],[0,0,0,50,29,176],[0,0,0,50,29,175],[0,0,0,49,29,174],[0,0,0,49,29,175],[0,0,0,49,28,176]]},"curlSpider:barbell":{"pads":[[2,0,-0.065,0],[5,0,-0.0348,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[3,-3,0,3,-3,0],[9,-9,0,9,-9,0],[21,-21,0,21,-21,0],[35,-35,0,35,-35,0],[46,-46,0,46,-46,0],[51,-51,0,51,-51,0],[52,-52,0,52,-52,0],[52,-52,0,52,-52,0],[52,-52,0,52,-52,0],[52,-52,0,52,-52,0],[52,-52,0,52,-52,0],[52,-52,0,52,-52,0],[51,-51,0,51,-51,0],[45,-45,0,45,-45,0],[35,-35,0,35,-35,0],[22,-22,0,22,-22,0],[11,-11,0,11,-11,0],[4,-4,0,4,-4,0],[1,-1,0,1,-1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"curlDrag:barbell":{"h":[[82,0,0,82,0,0],[82,0,0,82,0,0],[81,0,0,81,0,0],[79,0,0,79,0,0],[74,0,0,74,0,0],[67,0,0,67,0,0],[61,0,0,61,0,0],[56,0,0,56,0,0],[52,0,0,52,0,0],[50,0,0,50,0,0],[49,0,0,49,0,0],[48,0,0,48,0,0],[47,0,0,47,0,0],[47,0,0,47,0,0],[48,0,0,48,0,0],[50,0,0,50,0,0],[51,0,0,51,0,0],[51,0,0,51,0,0],[53,0,0,53,0,0],[55,0,0,55,0,0],[60,0,0,60,0,0],[66,0,0,66,0,0],[71,0,0,71,0,0],[77,0,0,77,0,0],[80,0,0,80,0,0],[81,0,0,81,0,0],[81,0,0,81,0,0],[81,0,0,81,0,0],[81,0,0,81,0,0],[82,0,0,82,0,0],[82,0,0,82,0,0]]},"curlWaiter:dumbbell":{"h":[[12,-22,0,12,-22,0],[14,-25,0,14,-25,0],[14,-28,0,14,-28,0],[15,-28,0,15,-28,0],[14,-28,0,14,-28,0],[13,-25,0,13,-25,0],[11,-20,0,11,-20,0],[7,-12,0,7,-12,0],[3,-5,0,3,-5,0],[1,-1,0,1,-1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,-1,0,1,-1,0],[3,-5,0,3,-5,0],[7,-13,0,7,-13,0],[11,-20,0,11,-20,0],[13,-25,0,13,-25,0],[14,-27,0,14,-27,0],[14,-27,0,14,-27,0],[14,-27,0,14,-27,0],[13,-26,0,13,-26,0],[13,-23,0,13,-23,0],[11,-20,0,11,-20,0],[11,-18,0,11,-18,0],[11,-19,0,11,-19,0],[12,-22,0,12,-22,0]]},"curlKb:kettlebell":{"h":[[59,21,0,59,21,0],[59,21,0,59,21,0],[59,21,0,59,21,0],[58,21,0,58,21,0],[55,19,0,55,19,0],[45,14,0,45,14,0],[27,6,0,27,6,0],[10,2,0,10,2,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[2,0,0,2,0,0],[10,1,0,10,1,0],[26,4,0,26,4,0],[43,10,0,43,10,0],[54,16,0,54,16,0],[58,20,0,58,20,0],[59,21,0,59,21,0],[59,21,0,59,21,0],[59,21,0,59,21,0],[59,21,0,59,21,0],[59,20,0,59,20,0],[59,20,0,59,20,0],[59,21,0,59,21,0]]},"concentrationCurlRev:dumbbell":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,-1,2],[0,0,0,1,-3,8],[0,0,0,3,-6,17],[0,0,0,4,-8,24],[0,0,0,4,-9,27],[0,0,0,4,-9,27],[0,0,0,4,-9,27],[0,0,0,4,-9,27],[0,0,0,3,-9,27],[0,0,0,3,-9,26],[0,0,0,3,-8,23],[0,0,0,2,-6,15],[0,0,0,1,-3,6],[0,0,0,0,-1,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"curlCross:dumbbell":{"h":[[0,0,-90,0,0,113],[0,0,-69,0,0,130],[0,0,-50,0,0,138],[0,0,-35,0,0,140],[0,0,-25,0,0,139],[0,0,-19,0,0,133],[0,0,-17,0,0,124],[0,0,-16,0,0,118],[0,0,-17,0,0,119],[0,0,-21,0,0,123],[0,0,-29,0,0,124],[0,0,-42,0,0,124],[0,0,-60,0,0,123],[0,0,-80,0,0,119],[0,0,-99,0,0,108],[0,0,-116,0,0,90],[0,0,-128,0,0,69],[0,0,-134,0,0,49],[0,0,-135,0,0,32],[0,0,-134,0,0,19],[0,0,-129,0,0,9],[0,0,-120,0,0,4],[0,0,-116,0,0,1],[0,0,-119,0,0,2],[0,0,-123,0,0,5],[0,0,-124,0,0,14],[0,0,-124,0,0,28],[0,0,-123,0,0,47],[0,0,-119,0,0,68],[0,0,-108,0,0,91],[0,0,-90,0,0,113]]},"curlReverse:dumbbell":{"h":[[0,0,-178,0,0,177],[0,0,-178,0,0,177],[0,0,-178,0,0,177],[0,0,-177,0,0,176],[0,0,-172,0,0,171],[0,0,-159,0,0,158],[0,0,-138,0,0,137],[0,0,-109,0,0,109],[0,0,-76,0,0,76],[0,0,-46,0,0,46],[0,0,-24,0,0,24],[0,0,-10,0,0,10],[0,0,-3,0,0,3],[0,0,-1,0,0,1],[0,0,-3,0,0,3],[0,0,-10,0,0,10],[0,0,-24,0,0,24],[0,0,-46,0,0,46],[0,0,-75,0,0,75],[0,0,-107,0,0,106],[0,0,-135,0,0,134],[0,0,-157,0,0,156],[0,0,-171,0,0,170],[0,0,-177,0,0,177],[0,0,-178,0,0,178],[0,0,-178,0,0,178],[0,0,-178,0,0,177],[0,0,-177,0,0,177],[0,0,-177,0,0,176],[0,0,-177,0,0,176],[0,0,-178,0,0,177]]},"curlZottman:dumbbell":{"h":[[0,0,-180,0,0,180],[0,0,-181,0,0,180],[0,0,-181,0,0,181],[0,0,-179,0,0,179],[0,0,-173,0,0,173],[0,0,-159,0,0,159],[0,0,-138,0,0,137],[0,0,-109,0,0,109],[0,0,-77,0,0,77],[0,0,-47,0,0,47],[0,0,-25,0,0,25],[0,0,-10,0,0,10],[0,0,-3,0,0,3],[0,0,-1,0,0,1],[0,0,-1,0,0,1],[0,0,-3,0,0,3],[0,0,-10,0,0,10],[0,0,-25,0,0,25],[0,0,-47,0,0,47],[0,0,-78,0,0,78],[0,0,-111,0,0,111],[0,0,-140,0,0,140],[0,0,-161,0,0,161],[0,0,-174,0,0,174],[0,0,-180,0,0,179],[0,0,-181,0,0,181],[0,0,-181,0,0,181],[0,0,-180,0,0,180],[0,0,-180,0,0,180],[0,0,-180,0,0,180],[0,0,-180,0,0,180]]},"floorDip:none":{"pads":[[2,0,-0.01,0]]},"ohExtSeated:dumbbell":{"pads":[[2,0,-0.0135,0]],"h":[[-36,261,7,-36,261,7],[-39,264,7,-39,264,7],[-41,268,7,-41,268,7],[-43,270,7,-43,270,7],[-43,270,7,-43,270,7],[-43,263,7,-43,263,7],[-39,226,6,-39,226,6],[-29,155,5,-29,155,5],[-18,88,4,-18,88,4],[-10,44,2,-10,44,2],[-4,18,1,-4,18,1],[-2,6,0,-2,6,0],[0,1,0,0,1,0],[0,0,0,0,0,0],[0,1,0,0,1,0],[-1,3,1,-1,3,1],[-3,11,1,-3,11,1],[-8,31,3,-8,31,3],[-16,71,5,-16,71,5],[-29,139,7,-29,139,7],[-41,214,8,-41,214,8],[-45,257,8,-45,257,8],[-45,268,9,-45,268,9],[-44,269,9,-44,269,9],[-43,268,9,-43,268,9],[-41,265,9,-41,265,9],[-39,263,8,-39,263,8],[-37,261,7,-37,261,7],[-36,260,7,-36,260,7],[-35,260,7,-35,260,7],[-36,261,7,-36,261,7]]},"uprightRowDb:dumbbell":{"h":[[-25,-32,-169,-24,-31,169],[-25,-37,-169,-23,-38,169],[-9,-40,-169,-8,-40,169],[23,-41,-167,23,-41,167],[38,-41,-162,38,-41,162],[38,-41,-153,38,-41,153],[38,-41,-142,38,-41,142],[36,-40,-127,36,-41,127],[34,-39,-108,34,-39,108],[33,-36,-90,33,-36,91],[32,-32,-79,32,-32,80],[32,-28,-74,32,-28,75],[32,-25,-72,32,-25,74],[32,-24,-72,32,-24,74],[32,-26,-73,32,-26,74],[32,-29,-74,32,-29,75],[32,-32,-79,32,-32,80],[32,-36,-90,32,-36,91],[32,-38,-108,32,-38,108],[32,-39,-127,32,-39,127],[32,-40,-141,31,-40,141],[31,-40,-151,31,-40,151],[15,-40,-159,15,-40,159],[-15,-40,-165,-15,-40,165],[-31,-39,-168,-31,-39,167],[-31,-38,-168,-30,-38,167],[-30,-35,-168,-30,-35,167],[-29,-27,-166,-29,-27,166],[-27,-20,-165,-27,-19,166],[-25,-23,-167,-24,-21,167],[-25,-32,-169,-24,-31,169]]},"benchPause:barbell":{"pads":[[2,0,-0.0382,0]]},"rowYates:barbell":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,-1,0,1,-1,0],[5,-4,0,5,-4,0],[10,-9,0,10,-9,0],[16,-14,0,16,-14,0],[20,-18,0,20,-18,0],[22,-20,0,22,-20,0],[23,-20,0,23,-20,0],[23,-20,0,23,-20,0],[23,-20,0,23,-20,0],[23,-20,0,23,-20,0],[23,-20,0,23,-20,0],[22,-20,0,22,-20,0],[22,-20,0,22,-20,0],[20,-18,0,20,-18,0],[16,-14,0,16,-14,0],[11,-10,0,11,-10,0],[6,-5,0,6,-5,0],[2,-2,0,2,-2,0],[1,-1,0,1,-1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"preacherCurlRev:barbell":{"pads":[[4,0,-0.0225,0]]},"curlInclineHammer:dumbbell":{"pads":[[2,0,0.0118,0],[3,0,-0.0425,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,-2,0,0,2],[0,0,-9,0,0,9],[0,0,-21,0,0,21],[0,0,-39,0,0,38],[0,0,-55,0,0,54],[0,0,-63,0,0,63],[0,0,-65,0,0,64],[0,0,-65,0,0,64],[0,0,-63,0,0,63],[0,0,-57,0,0,57],[0,0,-53,0,0,53],[0,0,-57,0,0,57],[0,0,-63,0,0,63],[0,0,-65,0,0,64],[0,0,-65,0,0,64],[0,0,-63,0,0,63],[0,0,-55,0,0,54],[0,0,-39,0,0,38],[0,0,-21,0,0,21],[0,0,-9,0,0,9],[0,0,-2,0,0,2],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"dbRowKb:kettlebell":{"pads":[[2,0,-0.0099,0]]},"pulloverBar:barbell":{"pads":[[2,0,-0.0382,0]]},"frontSquatSmith:machine":{"pads":[[51,0,-0.015,0]]},"benchGuillotine:barbell":{"pads":[[2,0,-0.0382,0]]},"ohpZ:barbell":{"h":[[111,2,0,111,2,0],[131,2,0,131,2,0],[146,3,0,146,3,0],[154,3,0,154,3,0],[157,3,0,157,3,0],[157,3,0,157,3,0],[156,3,0,156,3,0],[151,3,0,151,3,0],[141,3,0,141,3,0],[123,2,0,123,2,0],[97,2,0,97,2,0],[68,1,0,68,1,0],[43,1,0,43,1,0],[34,1,0,34,1,0],[48,1,0,48,1,0],[74,1,0,74,1,0],[102,2,0,102,2,0],[128,2,0,128,2,0],[146,3,0,146,3,0],[155,3,0,155,3,0],[157,3,0,157,3,0],[157,3,0,157,3,0],[157,3,0,157,3,0],[154,3,0,154,3,0],[147,2,0,147,2,0],[135,2,0,135,2,0],[118,2,0,118,2,0],[97,1,0,97,1,0],[84,1,0,84,1,0],[91,1,0,91,1,0],[111,2,0,111,2,0]]},"suitcaseCarry:dumbbell":{"h":[[0,0,0,-180,-15,40],[0,0,0,-180,-13,40],[0,0,0,-180,-12,40],[0,0,0,-181,-11,39],[0,0,0,-184,-11,39],[0,0,0,-185,-10,37],[0,0,0,-186,-4,33],[0,0,0,-186,9,26],[0,0,0,-186,18,18],[0,0,0,-186,21,14],[0,0,0,-185,23,17],[0,0,0,-183,25,22],[0,0,0,-180,27,25],[0,0,0,-180,29,27],[0,0,0,-181,29,27],[0,0,0,-181,29,27],[0,0,0,-181,29,23],[0,0,0,-181,28,12],[0,0,0,-181,26,2],[0,0,0,-179,23,5],[0,0,0,-173,12,10],[0,0,0,-163,-7,12],[0,0,0,-157,-16,13],[0,0,0,-155,-17,16],[0,0,0,-156,-17,21],[0,0,0,-159,-17,27],[0,0,0,-166,-17,32],[0,0,0,-173,-17,37],[0,0,0,-178,-16,39],[0,0,0,-180,-16,40],[0,0,0,-180,-15,40]]},"gluteBridgeBand:none":{"pads":[[2,0,-0.01,0]]},"plankLegLift:none":{"pads":[[2,0,-0.0059,0]]},"ohpSmith:machine":{"pads":[[2,0,-0.018,0],[58,0,-0.014,0]]},"pullupSternum:none":{"b":[[-128,-38],[-132,-40],[-134,-43],[-135,-46],[-136,-50],[-140,-55],[-146,-61],[-154,-67],[-162,-73],[-169,-78],[-172,-80],[-171,-80],[-167,-79],[-163,-79],[-164,-79],[-166,-79],[-165,-78],[-160,-74],[-151,-68],[-143,-61],[-138,-56],[-136,-51],[-134,-46],[-134,-43],[-133,-42],[-132,-41],[-128,-39],[-120,-35],[-115,-33],[-120,-35],[-128,-38]]},"pullupBand:none":{"b":[[-53,-4],[-77,-7],[-100,-10],[-118,-12],[-127,-13],[-128,-14],[-127,-14],[-122,-13],[-112,-13],[-95,-11],[-76,-9],[-57,-7],[-41,-6],[-39,-5],[-52,-7],[-70,-9],[-88,-11],[-103,-12],[-115,-13],[-123,-13],[-127,-13],[-128,-13],[-126,-13],[-118,-12],[-101,-10],[-79,-7],[-55,-4],[-33,-2],[-23,-1],[-31,-2],[-53,-4]]},"pullupRings:none":{"b":[[-37,-3],[-59,-6],[-81,-9],[-97,-11],[-104,-12],[-106,-13],[-107,-13],[-106,-13],[-104,-13],[-97,-12],[-83,-11],[-63,-8],[-45,-6],[-40,-6],[-53,-7],[-73,-10],[-90,-11],[-103,-13],[-110,-13],[-113,-13],[-114,-13],[-113,-13],[-108,-13],[-97,-11],[-79,-8],[-57,-5],[-36,-3],[-18,-2],[-11,-1],[-18,-2],[-37,-3]]},"backExtMachine:machine":{"pads":[[2,0,-0.0197,0]]},"bandPulldown:none":{"pads":[[2,0,-0.0319,0]]},"highRowMachine:machine":{"pads":[[2,0,-0.0105,0],[7,0,0.0208,0]]},"rowDb:dumbbell":{"h":[[62,23,-21,63,24,21],[66,29,-22,67,30,21],[69,33,-22,70,34,22],[73,36,-22,74,36,22],[79,39,-22,78,39,22],[85,42,-23,84,42,22],[89,44,-23,88,44,22],[92,44,-24,90,44,23],[93,44,-23,91,44,22],[94,44,-23,92,43,22],[94,43,-22,92,42,22],[94,41,-22,92,40,22],[94,40,-22,92,39,22],[94,39,-22,92,39,22],[94,41,-22,92,40,22],[94,43,-22,92,42,22],[94,44,-22,92,44,22],[93,45,-23,91,45,22],[92,45,-23,90,45,23],[90,45,-23,89,45,23],[88,45,-23,87,44,23],[84,42,-22,83,42,22],[78,39,-22,78,39,22],[73,36,-21,73,36,23],[69,34,-21,70,34,23],[66,30,-21,67,30,23],[63,25,-21,64,25,22],[60,19,-21,62,20,22],[58,15,-21,60,16,21],[59,17,-21,61,18,21],[62,23,-21,63,24,21]]},"seatedRowWide:cable":{"pads":[[5,0.0315,-0.0102,0],[6,0.0321,-0.0104,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[2,0,0,2,0,0],[6,0,0,6,0,0],[8,1,0,8,1,0],[9,1,0,9,1,0],[9,1,0,9,1,0],[9,1,0,9,1,0],[9,1,0,9,1,0],[9,1,0,9,1,0],[9,1,0,9,1,0],[8,1,0,8,1,0],[5,0,0,5,0,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"seatedRowBar:cable":{"pads":[[5,0.0315,-0.0102,0],[6,0.0321,-0.0104,0]],"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[2,0,0,2,0,0],[6,0,0,6,0,0],[8,1,0,8,1,0],[9,1,0,9,1,0],[9,1,0,9,1,0],[9,1,0,9,1,0],[9,1,0,9,1,0],[9,1,0,9,1,0],[9,1,0,9,1,0],[8,1,0,8,1,0],[5,0,0,5,0,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"splitSquat:dumbbell":{"h":[[14,3,-11,0,0,0],[15,3,-12,0,0,0],[18,5,-15,0,0,0],[24,6,-19,0,0,0],[33,9,-25,0,0,0],[45,12,-32,0,0,0],[57,15,-37,0,0,0],[68,18,-41,0,0,0],[78,21,-45,0,0,0],[88,24,-50,0,0,0],[94,26,-53,0,0,0],[96,26,-54,0,0,0],[96,27,-54,0,0,0],[96,27,-54,0,0,0],[96,27,-54,0,0,0],[96,27,-54,0,0,0],[96,27,-54,0,0,0],[96,27,-54,0,0,0],[96,27,-54,0,0,0],[95,26,-53,0,0,0],[92,25,-52,0,0,0],[84,23,-49,0,0,0],[73,20,-44,0,0,0],[62,16,-40,0,0,0],[51,13,-35,0,0,0],[39,10,-29,0,0,0],[28,7,-21,0,0,0],[19,5,-15,0,0,0],[15,3,-12,0,0,0],[13,2,-11,0,0,0],[14,3,-11,0,0,0]]},"sumoSquatDb:dumbbell":{"h":[[20,-19,0,20,-19,0],[20,-19,0,20,-19,0],[20,-20,0,20,-20,0],[20,-21,0,20,-21,0],[20,-22,0,20,-22,0],[19,-23,0,19,-23,0],[18,-24,0,18,-24,0],[17,-24,0,17,-24,0],[16,-24,0,16,-24,0],[15,-24,0,15,-24,0],[14,-24,0,14,-24,0],[13,-24,0,13,-24,0],[13,-24,0,13,-24,0],[13,-24,0,13,-24,0],[13,-24,0,13,-24,0],[14,-24,0,14,-24,0],[14,-24,0,14,-24,0],[15,-24,0,15,-24,0],[16,-24,0,16,-24,0],[17,-24,0,17,-24,0],[18,-23,0,18,-23,0],[19,-23,0,19,-23,0],[20,-22,0,20,-22,0],[20,-21,0,20,-21,0],[20,-20,0,20,-20,0],[20,-20,0,20,-20,0],[20,-19,0,20,-19,0],[20,-19,0,20,-19,0],[20,-18,0,20,-18,0],[20,-19,0,20,-19,0],[20,-19,0,20,-19,0]]},"curtsyLunge:dumbbell":{"h":[[-49,-2,-28,-50,-5,28],[-49,-2,-28,-49,-3,28],[-49,-3,-28,-49,-2,28],[-50,-5,-28,-49,-2,28],[-51,-6,-28,-49,-2,28],[-51,-7,-27,-47,-2,27],[-51,-7,-27,-40,-2,23],[-49,-7,-25,-30,-2,18],[-42,-7,-20,-19,-2,12],[-34,-6,-16,-14,-1,9],[-35,-6,-18,-18,-1,11],[-43,-6,-23,-29,-2,17],[-49,-6,-26,-41,-2,23],[-50,-6,-28,-47,-2,27],[-50,-6,-28,-49,-2,28],[-50,-5,-28,-49,-2,28],[-49,-3,-28,-49,-2,28],[-49,-2,-28,-49,-3,28],[-49,-2,-28,-51,-5,28],[-49,-2,-28,-52,-7,28],[-47,-2,-27,-52,-8,27],[-40,-2,-23,-52,-8,27],[-30,-2,-18,-50,-8,25],[-19,-1,-12,-43,-7,21],[-14,-1,-10,-35,-6,17],[-18,-1,-11,-35,-6,18],[-29,-2,-17,-43,-6,23],[-41,-2,-23,-49,-7,26],[-47,-2,-27,-50,-6,27],[-49,-2,-28,-50,-6,28],[-49,-2,-28,-50,-5,28]]},"singleLegRdlBar:barbell":{"h":[[132,-19,0,132,-19,0],[132,-19,0,132,-19,0],[131,-19,0,131,-19,0],[127,-19,0,127,-19,0],[119,-19,0,119,-19,0],[109,-18,0,109,-18,0],[97,-18,0,97,-18,0],[85,-16,0,85,-16,0],[72,-15,0,72,-15,0],[59,-13,0,59,-13,0],[46,-11,0,46,-11,0],[34,-9,0,34,-9,0],[24,-7,0,24,-7,0],[18,-5,0,18,-5,0],[22,-6,0,22,-6,0],[31,-8,0,31,-8,0],[43,-11,0,43,-11,0],[54,-13,0,54,-13,0],[66,-15,0,66,-15,0],[78,-16,0,78,-16,0],[90,-17,0,90,-17,0],[102,-18,0,102,-18,0],[112,-19,0,112,-19,0],[121,-19,0,121,-19,0],[127,-19,0,127,-19,0],[130,-19,0,130,-19,0],[131,-19,0,131,-19,0],[132,-19,0,132,-19,0],[132,-19,0,132,-19,0],[132,-19,0,132,-19,0],[132,-19,0,132,-19,0]]},"clamshell:none":{"pads":[[2,0,-0.01,0]]},"sideLegRaise:none":{"pads":[[2,0,-0.01,0]]},"fireHydrant:none":{"pads":[[2,0,-0.01,0]]},"hipThrustSingle:dumbbell":{"h":[[-21,68,118,-21,68,118],[-21,68,126,-21,68,126],[-9,68,132,-9,68,132],[16,68,137,16,68,137],[31,67,139,31,67,139],[35,65,139,35,65,139],[38,62,139,38,62,139],[40,56,140,40,56,140],[42,46,141,42,46,141],[43,33,142,43,33,142],[44,19,143,44,19,143],[44,10,143,44,10,143],[44,7,143,44,7,143],[44,7,142,44,7,142],[44,7,141,44,7,141],[44,9,140,44,9,140],[43,16,140,43,16,140],[42,29,140,42,29,140],[41,44,140,41,44,140],[39,55,140,39,55,140],[36,62,140,36,62,140],[33,64,139,33,64,139],[30,65,139,30,65,139],[16,66,138,16,66,138],[-9,67,136,-9,67,136],[-21,68,131,-21,68,131],[-21,68,123,-21,68,123],[-21,68,115,-21,68,115],[-21,68,109,-21,68,109],[-21,68,111,-21,68,111],[-21,68,118,-21,68,118]]},"hipThrustSmith:machine":{"pads":[[56,0,-0.0134,0]]},"deadliftSmith:machine":{"pads":[[51,0,-0.015,0]]},"gluteBridgeSingle:none":{"pads":[[2,0,-0.01,0]]},"gluteBridgeBarPartial:barbell":{"pads":[[2,0,-0.01,0]]},"sitUpWeighted:none":{"pads":[[2,0,-0.01,0]]},"crunchWeighted:none":{"pads":[[2,0,-0.01,0]]},"crunchOblique:none":{"pads":[[2,0,-0.01,0]]},"heelTouch:none":{"pads":[[2,0,-0.01,0]]},"neckExtension:none":{"pads":[[2,0,-0.01,0]]},"neckFlexionWeighted:none":{"pads":[[2,0,-0.01,0]]},"neckFlexion:none":{"pads":[[2,0,-0.01,0]]},"dbSnatch:dumbbell":{"h":[[0,0,0,94,-10,-41],[0,0,0,107,-24,-47],[0,0,0,113,-36,-50],[0,0,0,115,-44,-51],[0,0,0,115,-49,-52],[0,0,0,115,-50,-26],[0,0,0,113,-51,25],[0,0,0,107,-51,51],[0,0,0,95,-51,51],[0,0,0,82,-51,51],[0,0,0,69,-51,51],[0,0,0,60,-50,51],[0,0,0,56,-49,50],[0,0,0,54,-46,49],[0,0,0,55,-45,48],[0,0,0,56,-47,49],[0,0,0,56,-49,49],[0,0,0,57,-49,50],[0,0,0,58,-50,50],[0,0,0,61,-50,50],[0,0,0,67,-50,49],[0,0,0,77,-49,49],[0,0,0,89,-49,43],[0,0,0,99,-48,19],[0,0,0,104,-44,-12],[0,0,0,105,-37,-24],[0,0,0,104,-27,-23],[0,0,0,99,-17,-22],[0,0,0,89,-7,-25],[0,0,0,85,-2,-32],[0,0,0,94,-10,-41]]},"squatClean:barbell":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[5,0,0,5,0,0],[11,0,0,11,0,0],[19,1,0,19,1,0],[26,1,0,26,1,0],[31,0,0,31,0,0],[32,-4,0,32,-4,0],[31,-8,0,31,-8,0],[30,-11,0,30,-11,0],[30,-12,0,30,-12,0],[31,-12,0,31,-12,0],[32,-12,0,32,-12,0],[33,-12,0,33,-12,0],[33,-12,0,33,-12,0],[33,-11,0,33,-11,0],[33,-10,0,33,-10,0],[33,-7,0,33,-7,0],[33,-4,0,33,-4,0],[32,-2,0,32,-2,0],[29,-1,0,29,-1,0],[22,-1,0,22,-1,0],[13,0,0,13,0,0],[5,0,0,5,0,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"hangClean:barbell":{"h":[[17,1,0,17,1,0],[27,1,0,27,1,0],[37,0,0,37,0,0],[45,-2,0,45,-2,0],[52,-3,0,52,-3,0],[55,-5,0,55,-5,0],[55,-5,0,55,-5,0],[54,-5,0,54,-5,0],[51,-5,0,51,-5,0],[44,-5,0,44,-5,0],[37,-5,0,37,-5,0],[33,-5,0,33,-5,0],[32,-5,0,32,-5,0],[31,-5,0,31,-5,0],[31,-4,0,31,-4,0],[31,-3,0,31,-3,0],[31,-2,0,31,-2,0],[31,-2,0,31,-2,0],[30,-1,0,30,-1,0],[28,-1,0,28,-1,0],[22,-1,0,22,-1,0],[15,-1,0,15,-1,0],[8,0,0,8,0,0],[3,0,0,3,0,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[2,0,0,2,0,0],[5,0,0,5,0,0],[10,0,0,10,0,0],[17,1,0,17,1,0]]},"jumpShrug:barbell":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[2,0,0,2,0,0],[6,0,0,6,0,0],[9,1,0,9,1,0],[11,1,0,11,1,0],[11,1,0,11,1,0],[11,1,0,11,1,0],[8,1,0,8,1,0],[4,0,0,4,0,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"highPull:barbell":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[3,0,0,3,0,0],[8,1,0,8,1,0],[15,1,0,15,1,0],[24,2,0,24,2,0],[34,2,0,34,2,0],[44,3,0,44,3,0],[53,4,0,53,4,0],[60,4,0,60,4,0],[64,4,0,64,4,0],[65,5,0,65,5,0],[65,5,0,65,5,0],[65,4,0,65,4,0],[65,4,0,65,4,0],[64,3,0,64,3,0],[60,2,0,60,2,0],[53,2,0,53,2,0],[43,1,0,43,1,0],[30,1,0,30,1,0],[18,0,0,18,0,0],[9,0,0,9,0,0],[3,0,0,3,0,0],[1,0,0,1,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"uprightRowKb:kettlebell":{"h":[[64,30,-1,64,30,-1],[65,30,0,65,30,0],[65,30,0,65,30,0],[65,29,1,65,29,1],[65,27,1,65,27,1],[65,23,1,65,23,1],[63,16,1,63,16,1],[58,9,0,58,9,0],[45,3,0,45,3,0],[26,1,0,26,1,0],[10,0,0,10,0,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,0,1,0,0],[6,0,0,6,0,0],[19,1,0,19,1,0],[35,2,0,35,2,0],[49,5,0,49,5,0],[60,10,0,60,10,0],[65,16,0,65,16,0],[67,23,0,67,23,0],[67,26,0,67,26,0],[67,28,0,67,28,0],[67,29,-1,67,29,-1],[66,30,-1,66,30,-1],[65,30,-1,65,30,-1],[64,30,-1,64,30,-1],[64,30,-1,64,30,-1],[64,30,-1,64,30,-1],[64,30,-1,64,30,-1]]},"cleanPull:barbell":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[2,0,0,2,0,0],[5,0,0,5,0,0],[7,0,0,7,0,0],[7,0,0,7,0,0],[7,0,0,7,0,0],[7,0,0,7,0,0],[7,0,0,7,0,0],[7,0,0,7,0,0],[5,0,0,5,0,0],[2,0,0,2,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"seatedCalfDb:dumbbell":{"pads":[[3,0,-0.0087,0]]},"reverseLungeDeficit:dumbbell":{"h":[[-5,0,-4,0,0,0],[-7,0,-4,0,0,0],[-14,-1,-8,0,0,0],[-20,-1,-12,0,0,0],[-23,-1,-13,0,0,0],[-23,-1,-13,0,0,0],[-23,-1,-13,0,0,0],[-21,-1,-13,0,0,0],[-15,0,-9,0,0,0],[-6,0,-5,0,0,0],[3,1,-3,-1,0,0],[10,2,-5,-4,-1,2],[14,3,-7,-9,-2,5],[15,3,-8,-12,-3,7],[15,4,-8,-13,-3,7],[15,4,-8,-13,-3,7],[15,4,-8,-13,-3,7],[15,3,-8,-12,-3,7],[14,3,-7,-9,-2,5],[10,2,-5,-4,-1,2],[3,1,-3,-1,0,0],[-6,0,-5,0,0,0],[-15,0,-9,0,0,0],[-21,-1,-12,0,0,0],[-23,-1,-13,0,0,0],[-23,-1,-13,0,0,0],[-23,-1,-13,0,0,0],[-21,-1,-12,0,0,0],[-17,-1,-10,0,0,0],[-11,0,-7,0,0,0],[-5,0,-4,0,0,0]]},"kbSwingOne:kettlebell":{"h":[[-3,3,15,-3,3,15],[-4,4,20,-4,4,20],[-5,4,23,-5,4,23],[-5,5,25,-5,5,25],[-5,5,26,-5,5,26],[-5,5,26,-5,5,26],[-5,6,26,-5,6,26],[-5,6,26,-5,6,26],[-3,6,25,-3,6,25],[2,6,24,2,6,24],[4,6,23,4,6,23],[4,5,22,4,5,22],[4,5,20,4,5,20],[4,5,19,4,5,19],[3,4,16,3,4,16],[2,2,13,2,2,13],[1,1,9,1,1,9],[1,1,5,1,1,5],[0,0,2,0,0,2],[0,0,1,0,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,1,0,0,1],[0,0,2,0,0,2],[0,0,5,0,0,5],[1,1,9,1,1,9],[1,1,14,1,1,14],[1,2,18,1,2,18],[1,3,21,1,3,21],[1,4,22,1,4,22],[1,5,23,1,5,23],[1,6,24,1,6,24],[0,7,24,0,7,24],[-3,8,25,-3,8,25],[-5,7,25,-5,7,25],[-5,6,25,-5,6,25],[-5,5,25,-5,5,25],[-5,4,25,-5,4,25],[-4,3,25,-4,3,25],[-4,3,23,-4,3,23],[-4,2,20,-4,2,20],[-3,1,15,-3,1,15],[-2,1,10,-2,1,10],[-1,1,6,-1,1,6],[-1,1,6,-1,1,6],[-2,2,10,-2,2,10],[-3,3,15,-3,3,15]]},"kbSnatch:kettlebell":{"h":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,0,3,1,0,3],[4,0,8,4,0,8],[9,1,14,9,1,14],[14,2,18,14,2,18],[17,2,21,17,2,21],[17,2,22,17,2,22],[17,2,23,17,2,23],[13,2,22,13,2,22],[7,1,20,7,1,20],[1,0,14,1,0,14],[-1,0,7,-1,0,7],[0,0,2,0,0,2],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"manMaker:dumbbell":{"h":[[-12,4,-13,-10,6,14],[-3,2,-7,-1,3,8],[0,1,-3,1,1,3],[1,0,-1,1,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,1,-1,1,1,1],[1,3,-2,1,3,2],[2,6,-6,2,6,6],[-1,11,-11,-1,12,11],[-10,18,-19,-11,19,19],[-24,26,-28,-25,28,28],[-38,33,-35,-39,35,35],[-50,37,-39,-52,39,39],[-58,38,-41,-60,41,42],[-61,39,-43,-63,41,43],[-62,39,-44,-64,41,45],[-62,39,-45,-64,41,46],[-62,38,-46,-64,41,46],[-61,37,-46,-64,40,47],[-60,35,-46,-62,37,46],[-55,32,-45,-57,34,45],[-48,27,-41,-50,28,42],[-39,20,-36,-40,21,36],[-28,14,-28,-30,14,28],[-18,8,-19,-19,9,19],[-10,4,-12,-11,5,12],[-4,2,-6,-4,2,6],[1,3,-5,1,3,5],[3,5,-8,3,5,8],[-2,8,-14,-2,8,14],[-17,11,-20,-18,11,20],[-37,13,-26,-37,14,26],[-53,15,-30,-54,15,31],[-65,15,-34,-65,15,36],[-74,15,-39,-73,15,40],[-81,15,-44,-77,15,44],[-86,15,-48,-79,15,48],[-87,15,-51,-79,15,52],[-87,15,-53,-79,15,54],[-86,15,-53,-78,15,54],[-79,14,-52,-73,15,54],[-67,12,-48,-63,14,51],[-53,11,-40,-53,13,44],[-39,9,-30,-39,11,34],[-25,7,-21,-24,9,24],[-12,4,-13,-10,6,14]]},"lowRowMachine:machine":{"pads":[[2,0,-0.0531,0],[4,0,-0.0107,0]]},"pulloverMachine:machine":{"pads":[[2,0,-0.0165,0]]}}; // se rellena con colisiones precalculadas (ver más abajo)
   var GRIP_R = 0.016, FING_R = 0.0075; // radio del agarre y grosor de un dedo (m)
   var MUSCLE_IDS = { none: 0, pecs: 1, abs: 2, lats: 3, traps: 4, lowback: 5, glutes: 6, delts: 7, biceps: 8, triceps: 9, forearms: 10, quads: 11, hams: 12, calves: 13 };
   function boneKey(name) { return name.replace(/^mixamorig[:_]?/i, ''); }
@@ -2756,6 +2912,7 @@
       var g = m.geometry, pos = g.attributes.position, nor = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
       var n = pos.count, W = {}; MUSCLES.forEach(function (k) { W[k] = new Float32Array(n); });
       W.__x = new Float32Array(n);
+      W.__f = new Float32Array(n);
       if (/eye|head/i.test(m.name) && !/body|layer/i.test(m.name)) { cache[m.name] = W; return; }
       var bones = m.skeleton.bones.map(function (b) { return boneKey(b.name); });
       // en reposo: hacia dónde mira la palma y hacia dónde queda el pulgar (por lado)
@@ -2873,6 +3030,68 @@
           W.tibialis[i] = ssm(0.3, 0.6, shW) * tW(sk.t, 0.08, 0.72, 0.05) * angW(sk.ang, 22, 8 + 26 * spin(sk.t, 0.0, 0.8, 0.5), 10);
           W.soleus[i] = ssm(0.3, 0.6, shW) * tW(sk.t, 0.4, 0.84, 0.04) * angW(sk.ang, 180, 10 + 95 * spin(sk.t, 0.3, 0.9, 0.5), 12);
         }
+        // porciones: cortes de los músculos de arriba (mismas coordenadas)
+        // formas completas: abdomen hasta abajo, trapecio hasta la pendiente del hombro, cuello entero y antebrazo hasta la muñeca
+        W.abs[i] = ssm(0.25, 0.6, torso + gw('UpLeg') * 0.5) * front * soft(sup(x, y, 0, 133, 8.2, 15), 0.12);
+        var slope = ssm(0.3, 0.6, torso + gw('Neck', 'Head') * 0.5) * ssm(0.15, 0.5, nv.y) * ssm(162, 165, y) * (1 - ssm(176, 179, y)) * (1 - ssm(15, 18, x)) * (1 - ssm(0.4, 0.75, nv.z));
+        W.traps[i] = Math.max(W.traps[i], slope); W.trapsU[i] = Math.max(W.trapsU[i], slope);
+        W.neck[i] = Math.max(W.neck[i], ssm(0.3, 0.6, torso + gw('Head')) * ssm(166, 169, y) * (1 - ssm(177, 180, y)) * soft(x / 6.8, 0.18) * (1 - slope));
+        if (faW > 0.15) {
+          var wr = ssm(0.3, 0.6, faW) * tW(fa.t, 0.02, 0.9, 0.05);
+          W.forearms[i] = wr; W.forearmFlex[i] = wr * ssm(-0.15, 0.35, pd); W.forearmExt[i] = wr * ssm(0.15, -0.35, pd);
+        }
+        var pc = W.pecs[i]; if (pc) { var hi = ssm(158.5, 161.5, y), lo = 1 - ssm(151.5, 154.5, y); W.pecsU[i] = pc * hi; W.pecsL[i] = pc * lo; W.pecsM[i] = pc * (1 - hi) * (1 - lo); }
+        var ab = W.abs[i]; if (ab) { var au = ssm(138, 140.5, y), al = 1 - ssm(129.5, 132, y); W.absU[i] = ab * au; W.absL[i] = ab * al; W.absM[i] = ab * (1 - au) * (1 - al); }
+        var ob = W.obliques[i]; if (ob) { var ou = ssm(131.5, 134.5, y); W.oblUp[i] = ob * ou; W.oblLow[i] = ob * (1 - ou); }
+        // serrato: costado de las costillas, bajo la axila
+        W.serratus[i] = ssm(0.25, 0.6, torso) * ssm(0.25, 0.6, nv.x * sg) * ssm(-0.25, 0.1, nv.z) * soft(ell(x, y, 14, 146, 4.5, 6.5, -0.4), 0.18) * (1 - W.pecs[i]);
+        var lt0 = W.lats[i]; if (lt0) { var lu = ssm(142, 147, y); W.latsUp[i] = lt0 * lu; W.latsLow[i] = lt0 * (1 - lu); }
+        W.infraspinatus[i] = tm * back * soft(ell(x, y, 9.6, 154.5, 4.6, 4.2, 0.2), 0.16) * ssm(3.5, 5.5, x);
+        W.teresMajor[i] = tm * back * soft(ell(x, y, 12.2, 148.2, 4.4, 2.4, 0.55), 0.18);
+        W.rhomboids[i] = tm * back * soft(ell(x, y, 3.8, 154, 2.4, 6.5, -0.3), 0.18) * ssm(0.6, 1.4, x);
+        var nf = ssm(-0.1, 0.2, nv.z); W.neckSCM[i] = W.neck[i] * nf;
+        // la nuca es la parte del trapecio superior que sube por el cuello
+        W.neckBack[i] = W.trapsU[i] * ssm(169, 172, y) * soft(x / 5.5, 0.18);
+        var gt = W.glutes[i]; if (gt) { var gu = ssm(109.5, 112.5, y); W.gluteUp[i] = gt * gu; W.gluteLow[i] = gt * (1 - gu); }
+        W.trapsL[i] = W.traps[i] * (1 - ssm(150, 154, y));
+        if (armW > 0.15) {
+          if (W.biceps[i]) { var bl = ssm(8, 20, ua.ang); W.bicLong[i] = W.biceps[i] * bl; W.bicShort[i] = W.biceps[i] * (1 - bl); }
+          W.brachialis[i] = ssm(0.55, 0.8, armW) * tW(ua.t, 0.55, 0.95, 0.04) * angW(ua.ang, 78, 26, 10);
+          if (W.triceps[i]) { var md = ssm(0.68, 0.76, ua.t), lt = angW(ua.ang, 125, 50, 8); W.triMed[i] = W.triceps[i] * md; W.triLat[i] = W.triceps[i] * (1 - md) * lt; W.triLong[i] = W.triceps[i] * (1 - md) * (1 - lt); }
+        }
+        if (thW > 0.15) {
+          if (W.quads[i]) { var rf = angW(th.ang, 22, 22, 7) * (1 - ssm(0.72, 0.8, th.t)), lat = ssm(18, 30, th.ang); W.rectFem[i] = W.quads[i] * rf; W.vastLat[i] = W.quads[i] * (1 - rf) * lat; W.vastMed[i] = W.quads[i] * (1 - rf) * (1 - lat); }
+          if (W.hams[i]) { var hl = angW(th.ang, 135, 46, 8); W.hamLat[i] = W.hams[i] * hl; W.hamMed[i] = W.hams[i] * (1 - hl); var st0 = angW(th.ang, -167, 18, 6); W.semiTend[i] = W.hamMed[i] * st0; W.semiMem[i] = W.hamMed[i] * (1 - st0); }
+          var tg = ssm(0.3, 0.6, thW);
+          W.sartorius[i] = tg * tW(th.t, 0.02, 0.9, 0.04) * angW(th.ang, 55 - 135 * clamp(th.t, 0, 0.9), 9, 4);
+          W.addLong[i] = W.adductorsV[i];
+          W.gracilis[i] = tg * ssm(1.5, 3, x) * tW(th.t, 0.08, 0.92, 0.04) * angW(th.ang, -96, 12, 5);
+          W.addMagnus[i] = tg * tW(th.t, 0.06, 0.66, 0.04) * angW(th.ang, -128, 24, 8);
+        }
+        W.tfl[i] = ssm(0.3, 0.6, torso + gw('UpLeg')) * ssm(0.1, 0.45, nv.x * sg) * ssm(-0.1, 0.2, nv.z) * soft(ell(x, y, 13.6, 110, 3.6, 8, 0.15), 0.18);
+        if (faW > 0.15) { var rd = ssm(-0.1, 0.2, td); W.flexRad[i] = W.forearmFlex[i] * rd; W.flexUln[i] = W.forearmFlex[i] * (1 - rd); W.extRad[i] = W.forearmExt[i] * rd; W.extUln[i] = W.forearmExt[i] * (1 - rd); }
+        if (shW > 0.15) W.peroneals[i] = ssm(0.3, 0.6, shW) * tW(sk.t, 0.1, 0.78, 0.05) * angW(sk.ang, 88, 20, 8);
+        if (shW > 0.15 && W.calves[i]) { var cl = angW(sk.ang, 135, 46, 8); W.calfLat[i] = W.calves[i] * cl; W.calfMed[i] = W.calves[i] * (1 - cl); }
+        // músculos profundos: se pintan sobre la zona que tienen debajo
+        W.pecMinor[i] = tm * front * soft(ell(x, y, 11.8, 160, 3.8, 5, 0.5), 0.18);
+        W.teresMinor[i] = tm * back * soft(ell(x, y, 12.6, 151.4, 3.4, 1.7, 0.5), 0.18);
+        W.gluteMin[i] = W.gluteMed[i] * soft(ell(x, y, 14, 115, 3.6, 5.5, 0.25), 0.18);
+        W.oblInt[i] = ssm(0.25, 0.6, torso) * ssm(-0.1, 0.3, nv.z) * soft(ell(x, y, 10.8, 127.5, 3.2, 6.5, -0.35), 0.18);
+        W.transverse[i] = ssm(0.3, 0.6, torso) * ssm(-0.3, 0.1, nv.z) * ssm(121, 123.5, y) * (1 - ssm(128.5, 131, y)) * soft(x / 15.5, 0.12);
+        if (thW > 0.15) W.vastInt[i] = W.quads[i] * angW(th.ang, 22, 34, 8) * tW(th.t, 0.35, 0.78, 0.05);
+        // coordenada transversal a las fibras (cm), para dibujarlas
+        var fu = y, rolled = function (a, r) { return (a > 90 ? a - 180 : (a < -90 ? a + 180 : a)) * 0.01745 * r; };
+        if (W.pecs[i] > 0.1) fu = Math.atan2(y - 158, 21 - x) * 12;
+        else if (W.abs[i] > 0.1 || W.lowback[i] > 0.1) fu = x;
+        else if (W.traps[i] > 0.1) fu = Math.atan2(y - 161, 19 - x) * 12;
+        else if (W.lats[i] > 0.1) fu = Math.atan2(151 - y, 16 - x) * 13;
+        else if (W.obliques[i] > 0.1 || W.serratus[i] > 0.1) fu = (x + y) * 0.7;
+        else if (W.glutes[i] > 0.1 || W.gluteMed[i] > 0.1) fu = (x - y) * 0.7;
+        else if (thW > 0.5) fu = rolled(th.ang, 8);
+        else if (shW > 0.5) fu = rolled(sk.ang, 5.5);
+        else if (faW > 0.5) fu = rolled(fa.ang, 4);
+        else if (armW > 0.5) fu = rolled(ua.ang, 5);
+        W.__f[i] = fu;
       }
       // suavizado: promedio con vecinos (2 pasadas) para bordes limpios
       var idx = g.index ? g.index.array : null;
@@ -2961,18 +3180,25 @@
     var mat = new T.MeshStandardMaterial({ color: baseHex, roughness: 0.6, metalness: 0, side: T.DoubleSide });
     mat.extensions = { derivatives: true };
     mat.onBeforeCompile = function (sh) {
-      sh.vertexShader = 'attribute vec2 mw;\nattribute float cav;\nvarying vec2 vMw;\nvarying float vCav;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMw = mw; vCav = cav;');
-      sh.fragmentShader = 'varying vec2 vMw;\nvarying float vCav;\n' +sh.fragmentShader.replace('#include <color_fragment>', [
+      sh.vertexShader = 'attribute vec2 mw;\nattribute vec2 sf;\nattribute float cav;\nvarying vec2 vMw;\nvarying vec2 vSf;\nvarying float vCav;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMw = mw; vSf = sf; vCav = cav;');
+      sh.fragmentShader = 'varying vec2 vMw;\nvarying vec2 vSf;\nvarying float vCav;\n' +sh.fragmentShader.replace('#include <color_fragment>', [
         '#include <color_fragment>',
         ' float TH = 0.36;',
-        ' float ap = fwidth(vMw.x) * 0.9 + 0.004, as = fwidth(vMw.y) * 0.9 + 0.004;',
+        ' float ap = fwidth(vMw.x) * 1.4 + 0.07, as = fwidth(vMw.y) * 1.4 + 0.07;', // borde más ancho: en triángulos grandes el corte duro dibuja rectas
         ' float pa = smoothstep(TH - ap, TH + ap, vMw.x);',
         ' float sa = smoothstep(TH - as, TH + as, vMw.y);',
-        ' vec3 pc = mix(vec3(0.60, 0.04, 0.05), vec3(0.84, 0.12, 0.11), smoothstep(TH, 0.95, vMw.x));',
-        ' vec3 sc = mix(vec3(0.86, 0.36, 0.05), vec3(0.98, 0.56, 0.16), smoothstep(TH, 0.95, vMw.y));',
+        ' float fk = vSf.y / 1.5;',
+        ' float amp = 1.0 - smoothstep(0.25, 0.6, fwidth(fk));',
+        ' float fib = 1.0 + amp * (0.13 * sin(fk * 6.2832) + 0.05 * sin(fk * 15.1 + 1.7));',
+        ' vec3 pc = vec3(0.80, 0.09, 0.08) * fib;',
+        ' vec3 sc = vec3(0.97, 0.50, 0.09) * fib;',
+        ' vec3 tendon = vec3(0.93, 0.86, 0.80);',
+        ' pc = mix(pc, tendon, 0.65 * (1.0 - smoothstep(TH, TH + 0.2, vMw.x)));',
+        ' sc = mix(sc, tendon, 0.65 * (1.0 - smoothstep(TH, TH + 0.2, vMw.y)));',
         ' vec3 skin = diffuseColor.rgb;',
         ' vec3 colM = mix(skin, sc, sa);',
         ' colM = mix(colM, pc, pa);',
+        ' colM = mix(colM, tendon, 0.7 * max(pa, sa) * (1.0 - smoothstep(0.05, 0.4, vSf.x)));',
         ' colM *= 1.0 - 0.5 * max(vCav, 0.0) + 0.06 * max(-vCav, 0.0);',
         ' diffuseColor.rgb = colM;'
       ].join('\n'));
@@ -2996,15 +3222,19 @@
       var n = g.attributes.position.count, W = MUSCLE_CACHE[m.name] || {};
       if (!dbg) {
         // pesos por vértice (principal, secundario); el borde nítido se recorta en el sombreador
-        var mw = new Float32Array(n * 2);
+        var mw = new Float32Array(n * 2), sf = new Float32Array(n * 2), all = active.p.concat(active.s);
         if (!eyes) for (var q = 0; q < n; q++) {
           var a = 0, b = 0;
           var sx = W.__x ? clamp(W.__x[q] / 2.5, -1, 1) : 0, sm = active.side ? ssm(-0.25, 0.6, active.side === 'L' ? sx : -sx) : 1;
-          active.p.forEach(function (k) { if (W[k]) a = Math.max(a, W[k][q] * (k === 'abs' || k === 'lowback' || active.both.indexOf(k) >= 0 ? 1 : sm)); });
-          active.s.forEach(function (k) { if (W[k]) b = Math.max(b, W[k][q] * (k === 'abs' || k === 'lowback' || active.both.indexOf(k) >= 0 ? 1 : sm)); });
+          active.p.forEach(function (k) { if (W[k]) a = Math.max(a, W[k][q] * (/^abs|^lowback/.test(k) || active.both.some(function (m) { return m === k || (FAM[m] && FAM[m].test(k)); }) ? 1 : sm)); });
+          active.s.forEach(function (k) { if (W[k]) b = Math.max(b, W[k][q] * (/^abs|^lowback/.test(k) || active.both.some(function (m) { return m === k || (FAM[m] && FAM[m].test(k)); }) ? 1 : sm)); });
           mw[q * 2] = a; mw[q * 2 + 1] = b;
+          var w1 = 0, w2 = 0;
+          for (var z = 0; z < all.length; z++) { var wz = W[all[z]] ? W[all[z]][q] : 0; if (wz > w1) { w2 = w1; w1 = wz; } else if (wz > w2) w2 = wz; }
+          sf[q * 2] = (w2 > 0.2 && w1 + w2 < 1.15 && w1 < 0.82) ? w1 - w2 : 1; sf[q * 2 + 1] = W.__f ? W.__f[q] : 0;
         }
         g.setAttribute('mw', new T.BufferAttribute(mw, 2));
+        g.setAttribute('sf', new T.BufferAttribute(sf, 2));
         m.material = muscleMaterial(eyes ? 0xc9ccd3 : 0xe9eaee);
         m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
         return;
@@ -3100,8 +3330,33 @@
         var eu = clamp((elev - rad(70)) / rad(100), 0, 1); eu = eu * eu * (3 - 2 * eu);
         var shoT = j.sho[k].clone().add(j.up.clone().multiplyScalar(0.042 * eu)).add(j.fwd.clone().multiplyScalar(-0.012 * eu));
         aim(S + 'Shoulder', S + 'Arm', shoT.sub(shB), V(0, 1, 0), j.up);
-        var a0 = worldPos(S + 'Arm'), el = j.el[k], hand = j.hand[k];
+        var a0 = worldPos(S + 'Arm'), el = j.el[k], hand = j.hand[k], FAf = 0;
+        // con agarre, el codo se recalcula con las medidas del modelo (antebrazo + mano hasta la raíz de los dedos): si no, la barra queda en la muñeca
+        if (j.handMode[k] !== 'flat' && j.handMode[k] !== 'relax' && !(j.autoRelax && j.autoRelax[k]) && !(j.armSup && j.armSup[k])) {
+          var UAm = rp(S + 'ForeArm').distanceTo(rp(S + 'Arm')), FAf = rp(S + 'Hand').distanceTo(rp(S + 'ForeArm')), HLm = 0.86 * rp(S + 'HandMiddle1').distanceTo(rp(S + 'Hand'));
+          var flex0 = 180 - deg(a0.clone().sub(el).angleTo(hand.clone().sub(el))), sgk = k === 'L' ? -1 : 1;
+          var faOf = function () { // antebrazo + mano hasta el agarre (la mano puede ir doblada: el agarre no está en la línea del antebrazo)
+            if (j.fdT && j.fdT[k]) return j.fdT[k].clone().multiplyScalar(FAf).add(j.handDir[k].clone().multiplyScalar(HLm)).add(j.palm[k].clone().multiplyScalar(GRIP_R + 0.011)).length(); // muñeca doblada: medidas con el antebrazo real
+            var fd0 = hand.clone().sub(el).normalize(), hd0 = j.handDir[k].clone();
+            var wl0 = (j.wrist && j.wrist[k]) ? 85 : 35; if (hd0.angleTo(fd0) > rad(wl0)) { var ax0 = fd0.clone().cross(hd0); if (ax0.lengthSq() > 1e-8) hd0 = fd0.clone().applyAxisAngle(ax0.normalize(), rad(wl0)); }
+            return fd0.multiplyScalar(FAf).add(hd0.multiplyScalar(HLm)).add(j.palm[k].clone().multiplyScalar(GRIP_R + 0.011)).length();
+          };
+          // el brazo del modelo es más largo que el del esqueleto: el hombro (escápula) baja o se retrae hasta 5 cm para que el codo conserve su ángulo
+          var FAm = faOf(), Lreq = Math.sqrt(UAm * UAm + FAm * FAm + 2 * UAm * FAm * Math.cos(rad(flex0))), sSh = clamp(Lreq - hand.distanceTo(a0), 0, flex0 < 30 ? 0.085 : 0.05); // brazo que debe quedar recto (bloqueo de press, colgado): el omóplato cede más
+          if (sSh > 0.002) { aim(S + 'Shoulder', S + 'Arm', a0.clone().add(a0.clone().sub(hand).normalize().multiplyScalar(sSh)).sub(shB), V(0, 1, 0), j.up); a0 = worldPos(S + 'Arm'); }
+          var sOv = clamp(hand.distanceTo(a0) - (UAm + FAm) + 0.003, 0, 0.05); // mano más lejos que el brazo del modelo: el omóplato se acerca a ella (encogimiento arriba, depresión al colgar)
+          if (sOv > 0.002) { aim(S + 'Shoulder', S + 'Arm', a0.clone().add(hand.clone().sub(a0).normalize().multiplyScalar(sOv)).sub(shB), V(0, 1, 0), j.up); a0 = worldPos(S + 'Arm'); }
+          for (var ri = 0; ri < 4; ri++) {
+            if (ri) FAm = faOf();
+            var dH = hand.distanceTo(a0), flexOf = function (F) { return 180 - deg(Math.acos(clamp((UAm * UAm + F * F - dH * dH) / (2 * UAm * F), -1, 1))); };
+            if (flexOf(FAm) > flex0 + 8) { var fLo = Math.max(0.05, dH - UAm), fHi = FAm; for (var bi = 0; bi < 12; bi++) { var fm = (fLo + fHi) / 2; if (flexOf(fm) > flex0 + 8) fHi = fm; else fLo = fm; } FAm = fLo; } // lo que no cubre el hombro lo absorbe el agarre, no el codo
+            var axh = hand.clone().sub(a0).normalize(), po = el.clone().sub(a0); po.sub(axh.clone().multiplyScalar(po.dot(axh))); // mismo plano del codo que el cálculo original: sin vueltas
+            po = po.lengthSq() > 1e-8 ? po.normalize() : V(-0.2, -1, 0.7 * sgk);
+            el = ik(a0, hand, UAm, FAm, po, 0, V(-0.2, -1, 0.7 * sgk))[0]; // sin suavizado: el codo ya viene suavizado del primer cálculo
+          }
+        }
         var fdir = hand.clone().sub(el).normalize(), udir = el.clone().sub(a0).normalize();
+        if (j.fdT && j.fdT[k] && FAf) { var sumD = j.fdT[k].clone().multiplyScalar(FAf).add(j.handDir[k].clone().multiplyScalar(HLm)).add(j.palm[k].clone().multiplyScalar(GRIP_R + 0.011)).normalize(); fdir = j.fdT[k].clone().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(sumD, fdir)).normalize(); } // antebrazo fuera de la línea codo-agarre, como en el cálculo
         var wrist = el.clone().add(fdir.clone().multiplyScalar(FAW));
         // brazo: el plano de flexión del codo
         // giro del húmero: el pliegue del codo mira hacia donde se dobla el antebrazo;
@@ -3114,11 +3369,11 @@
         var bendRaw = perp(fdir, udir), bw = ssm(0.12, 0.4, bendRaw.length());
         var bend = bw > 0 ? dflt.clone().multiplyScalar(1 - bw).add(bendRaw.normalize().multiplyScalar(bw)).normalize() : dflt;
         aim(S + 'Arm', S + 'ForeArm', udir, bend0, bend);
-        var fist = j.handMode[k] !== 'flat';
+        var relax = j.handMode[k] === 'relax' || (j.autoRelax && j.autoRelax[k] && j.handMode[k] === 'fist'), fist = j.handMode[k] !== 'flat' && !relax;
         var knuckle = j.handDir[k].clone().cross(j.palm[k]).normalize();
         // la muñeca sigue al antebrazo (sin quiebres hacia atrás): la mano se limita a ±35° respecto al antebrazo
         var hd = j.handDir[k].clone();
-        var wlim = (j.wrist && j.wrist[k]) ? 85 : 35;
+        var wlim = relax ? 8 : (j.wrist && j.wrist[k]) ? 85 : 35; // mano suelta: muñeca recta, sin caer
         if (hd.angleTo(fdir) > rad(wlim)) { var ax = fdir.clone().cross(hd); if (ax.lengthSq() > 1e-8) hd = fdir.clone().applyAxisAngle(ax.normalize(), rad(wlim)); }
         var palmN = j.palm[k];
         function poseBase(fd) {
@@ -3131,10 +3386,11 @@
           for (var it = 0; it < 4; it++) {
             var pp = worldPos(S + 'Hand').lerp(worldPos(S + 'HandMiddle1'), 0.86).add(palmN.clone().multiplyScalar(GRIP_R + 0.011));
             var err = hand.clone().sub(pp);
-            if (err.length() < 0.003) break;
+            if (err.length() < 0.0002) break; // umbral fino: con uno grueso el número de pasos cambiaba entre fotogramas y el antebrazo saltaba
             fdir = worldPos(S + 'Hand').add(err).sub(el).normalize();
             poseBase(fdir);
           }
+          var ppF = worldPos(S + 'Hand').lerp(worldPos(S + 'HandMiddle1'), 0.86).add(palmN.clone().multiplyScalar(GRIP_R + 0.011)), eF = hand.clone().sub(ppF); j.gripErr = j.gripErr || {}; j.gripErr[k] = [eF.length(), eF.dot(fdir)]; // pruebas: desvío final y su parte a lo largo del antebrazo
         }
         // dedos con contacto: cada falange se cierra hasta tocar el agarre (no atraviesa la barra ni a los otros dedos)
         var gAx = knuckle.clone();
@@ -3150,14 +3406,14 @@
           var radDir = worldPos(S + 'HandIndex1').sub(worldPos(S + 'HandPinky1')); radDir.sub(palmN.clone().multiplyScalar(radDir.dot(palmN))).normalize();
           var supN = palmN.clone().negate();
           var P0 = worldPos(S + 'Hand').lerp(worldPos(S + 'HandMiddle1'), 0.75).add(palmN.clone().multiplyScalar(0.013));
-          var spreadA = { Index: 9, Middle: 2, Ring: -5, Pinky: -12 };
+          var spreadA = relax ? { Index: -3, Middle: 0, Ring: 3, Pinky: 6 } : { Index: 9, Middle: 2, Ring: -5, Pinky: -12 }; // suelta: dedos juntos
           ['Index', 'Middle', 'Ring', 'Pinky'].forEach(function (F) {
             if (!fingerSeg[S + F]) return;
             var sp = rad(spreadA[F]), hdF = hd.clone().multiplyScalar(Math.cos(sp)).add(radDir.clone().multiplyScalar(Math.sin(sp))).normalize();
             var knF = hdF.clone().cross(palmN).normalize();
             function setF(a1) {
               var cum = 0, tip = null;
-              [a1, 12, 8].forEach(function (a, n) {
+              (relax ? [a1, 40, 26] : [a1, 12, 8]).forEach(function (a, n) {
                 var i = n + 1, name = S + 'Hand' + F + i, seg = fingerSeg[S + F][i];
                 cum += a;
                 var dirF = hdF.clone().applyAxisAngle(knF, rad(cum)), nrm = palmN.clone().applyAxisAngle(knF, rad(cum));
@@ -3166,6 +3422,7 @@
               });
               return tip.sub(P0).dot(supN);
             }
+            if (relax) { setF({ Index: 30, Middle: 34, Ring: 38, Pinky: 42 }[F]); return; } // mano suelta: dedos juntos y semicerrados, sin cerrar el puño ni apoyar
             var lo = -35, hi = 40;
             for (var it2 = 0; it2 < 8; it2++) { var mid2 = (lo + hi) / 2; if (setF(mid2) > 0.006) lo = mid2; else hi = mid2; }
             setF((lo + hi) / 2);
@@ -3210,6 +3467,7 @@
             var rad1 = worldPos(S + 'HandIndex1').sub(worldPos(S + 'HandPinky1')); rad1.sub(palmN.clone().multiplyScalar(rad1.dot(palmN))).normalize();
             var tdir = hd.clone().multiplyScalar(0.55).add(rad1.clone().multiplyScalar(0.8)).add(palmN.clone().multiplyScalar(-0.12)).normalize();
             var tdir2 = hd.clone().multiplyScalar(0.8).add(rad1.clone().multiplyScalar(0.5)).add(palmN.clone().multiplyScalar(-0.1)).normalize();
+            if (relax) { tdir = hd.clone().multiplyScalar(0.7).add(rad1.clone().multiplyScalar(0.45)).add(palmN.clone().multiplyScalar(0.35)).normalize(); tdir2 = hd.clone().multiplyScalar(0.6).add(rad1.clone().multiplyScalar(0.1)).add(palmN.clone().multiplyScalar(0.6)).normalize(); } // suelta: el pulgar descansa junto al índice
             var trf = rest[S + 'HandThumb3'].p.clone().sub(rest[S + 'HandThumb2'].p).normalize();
             aim(S + 'HandThumb1', S + 'HandThumb2', tdir, palm0[S], palmN);
             aim(S + 'HandThumb2', S + 'HandThumb3', tdir2, palm0[S], palmN);
@@ -3221,11 +3479,24 @@
             var Cc = hand.clone().add(gAx.clone().multiplyScalar(worldPos(S + 'HandIndex1').sub(hand).dot(gAx)));
             var R2 = GRIP_R + FING_R * 1.15;
             function onC(a, b) { return Cc.clone().add(e1.clone().multiplyScalar(a).add(e2.clone().multiplyScalar(b)).normalize().multiplyScalar(R2)); }
-            var P2 = onC(0.35, -1), P3 = onC(-0.7, -0.6), Ptip = onC(-1, 0.35);
+            // cada falange llega al contorno del agarre según su largo real, avanzando en el sentido en que el pulgar lo rodea
+            function wrapPt(from, L) {
+              var d = from.clone().sub(Cc), u = d.dot(e1), v = d.dot(e2), ax = d.dot(gAx), th0 = Math.atan2(v, u), best = null, bd = -1;
+              for (var s = 4; s <= 300; s += 4) {
+                var th = th0 - rad(s), pu = R2 * Math.cos(th), pv = R2 * Math.sin(th), dd = Math.hypot(pu - u, pv - v);
+                if (dd > bd) { bd = dd; best = th; }
+                if (dd >= L) { best = th; break; }
+              }
+              return Cc.clone().add(gAx.clone().multiplyScalar(ax)).add(e1.clone().multiplyScalar(R2 * Math.cos(best))).add(e2.clone().multiplyScalar(R2 * Math.sin(best)));
+            }
             var tr = rest[S + 'HandThumb3'].p.clone().sub(rest[S + 'HandThumb2'].p).normalize();
-            aim(S + 'HandThumb1', S + 'HandThumb2', P2.clone().sub(worldPos(S + 'HandThumb1')), palm0[S], palmN);
-            aim(S + 'HandThumb2', S + 'HandThumb3', P3.clone().sub(worldPos(S + 'HandThumb2')), palm0[S], palmN);
-            aimD(S + 'HandThumb3', tr, Ptip.clone().sub(worldPos(S + 'HandThumb3')), palm0[S], palmN);
+            aim(S + 'HandThumb1', S + 'HandThumb2', onC(0.35, -1).sub(worldPos(S + 'HandThumb1')), palm0[S], palmN);
+            var q1 = worldPos(S + 'HandThumb1'), q2 = worldPos(S + 'HandThumb2');
+            aim(S + 'HandThumb1', S + 'HandThumb2', wrapPt(q1, q2.distanceTo(q1)).sub(q1), palm0[S], palmN);
+            q2 = worldPos(S + 'HandThumb2'); var q3 = worldPos(S + 'HandThumb3');
+            aim(S + 'HandThumb2', S + 'HandThumb3', wrapPt(q2, q3.distanceTo(q2)).sub(q2), palm0[S], palmN);
+            q2 = worldPos(S + 'HandThumb2'); q3 = worldPos(S + 'HandThumb3');
+            aimD(S + 'HandThumb3', tr, wrapPt(q3, 0.75 * q3.distanceTo(q2)).sub(q3), palm0[S], palmN);
           }
         }
         // piernas: la rodilla mira hacia la punta del pie
@@ -3256,15 +3527,445 @@
   // ---------------------------------------------------------------------------
   //  Escena
   // ---------------------------------------------------------------------------
+  var PAINT = {
+"bench":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF","triLat","triMed"]},
+"floorPress":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF","triLat","triMed"]},
+"chestPress":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF","triLat","triMed"]},
+"benchFeetUp":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF","triLat","triMed"]},
+"benchPause":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF","triLat","triMed"]},
+"benchLarsen":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF","triLat","triMed"]},
+"chestPressConverge":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF","triLat","triMed"]},
+"benchSqueeze":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF","triLat","triMed"]},
+"bandChestPress":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF","triLat","triMed"]},
+"cablePress":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF","triLat","triMed"]},
+"pushup":{"p":["pecsM"],"s":["pecsL","deltsF","triLat","triMed","serratus","absU","absM","absL","pecMinor"]},
+"pushupWeighted":{"p":["pecsM"],"s":["pecsL","deltsF","triLat","triMed","serratus","absU","absM","absL","pecMinor"]},
+"pushupKnee":{"p":["pecsM"],"s":["pecsL","deltsF","triLat","triMed","serratus","absU","absM","absL"]},
+"pushupRings":{"p":["pecsM"],"s":["pecsL","deltsF","triLat","triMed","serratus","absU","absM","absL"]},
+"pushupClap":{"p":["pecsM"],"s":["pecsL","deltsF","triLat","triMed","serratus","absU","absM","absL"]},
+"pushupOneArm":{"p":["pecsM"],"s":["triLong","triLat","triMed","deltsF","absU","absM","absL","oblUp","oblLow","oblInt"]},
+"benchWide":{"p":["pecsM","pecsL"],"s":["deltsF","triLat"]},
+"pushupWide":{"p":["pecsM","pecsL"],"s":["deltsF","triLat"]},
+"fly":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF"]},
+"cableFly":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF"]},
+"cableFlySeated":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF"]},
+"cableFlyOne":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF"]},
+"bandFly":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF"]},
+"trxFly":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF"]},
+"pecDeck":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF"]},
+"pecDeckFly":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF"]},
+"aroundWorldDb":{"p":["pecsM"],"s":["pecsU","pecsL","deltsF"]},
+"svendPress":{"p":["pecsM"],"s":["deltsF","triMed"]},
+"pecStretch":{"p":["pecsM","pecsU"],"s":["deltsF"]},
+"incline":{"p":["pecsU"],"s":["pecsM","deltsF","triLat","triMed"]},
+"chestPressIncline":{"p":["pecsU"],"s":["pecsM","deltsF","triLat","triMed"]},
+"pushupDecline":{"p":["pecsU"],"s":["pecsM","deltsF","triLat","triMed"]},
+"flyIncline":{"p":["pecsU"],"s":["pecsM","deltsF"]},
+"cableFlyLow":{"p":["pecsU"],"s":["pecsM","deltsF"]},
+"benchGuillotine":{"p":["pecsU","pecsM"],"s":["deltsF","triLat"]},
+"decline":{"p":["pecsL"],"s":["pecsM","triLat","triMed","deltsF"]},
+"declineSmith":{"p":["pecsL"],"s":["pecsM","triLat","triMed","deltsF"]},
+"chestPressDecline":{"p":["pecsL"],"s":["pecsM","triLat","triMed","deltsF"]},
+"pushupIncline":{"p":["pecsL","pecsM"],"s":["deltsF","triLat"]},
+"flyDecline":{"p":["pecsL"],"s":["pecsM","deltsF"]},
+"cableFlyHigh":{"p":["pecsL"],"s":["pecsM","deltsF"]},
+"dip":{"p":["pecsL"],"s":["triLat","triLong","triMed","deltsF","pecsM","pecMinor"]},
+"dipWeighted":{"p":["pecsL"],"s":["triLat","triLong","triMed","deltsF","pecsM","pecMinor"]},
+"dipAssisted":{"p":["pecsL"],"s":["triLat","triLong","triMed","deltsF","pecsM","pecMinor"]},
+"dipRings":{"p":["pecsL"],"s":["triLat","triLong","triMed","deltsF","pecsM","pecMinor"]},
+"pushdown":{"p":["triLat","triMed"],"s":["triLong"]},
+"pushdownRope":{"p":["triLat"],"s":["triLong","triMed"]},
+"pushdownOneArm":{"p":["triLat"],"s":["triLong","triMed"]},
+"pushdownReverse":{"p":["triMed"],"s":["triLong","triLat"]},
+"skullCrusher":{"p":["triLong"],"s":["triLat","triMed"]},
+"ohExt":{"p":["triLong"],"s":["triLat","triMed"]},
+"ohExtSeated":{"p":["triLong"],"s":["triLat","triMed"]},
+"trxTriceps":{"p":["triLong"],"s":["triLat","triMed"]},
+"kickback":{"p":["triLat"],"s":["triLong","triMed"]},
+"tatePress":{"p":["triLat"],"s":["triLong","triMed"]},
+"benchDip":{"p":["triLat","triMed"],"s":["triLong","pecsL","deltsF","pecMinor"]},
+"floorDip":{"p":["triLat","triMed"],"s":["triLong","pecsL","deltsF"]},
+"dipMachine":{"p":["triLat","triMed"],"s":["triLong","pecsL","deltsF","pecMinor"]},
+"dipTriceps":{"p":["triLat","triMed"],"s":["triLong","pecsL","deltsF","pecMinor"]},
+"dipTricepsAssisted":{"p":["triLat","triMed"],"s":["triLong","pecsL","deltsF","pecMinor"]},
+"dipTricepsWeighted":{"p":["triLat","triMed"],"s":["triLong","pecsL","deltsF","pecMinor"]},
+"benchClose":{"p":["triLat","triMed"],"s":["triLong","pecsM","deltsF"]},
+"benchJM":{"p":["triLat","triMed"],"s":["triLong","pecsM","deltsF"]},
+"pushupClose":{"p":["triLat","triMed"],"s":["triLong","pecsM","deltsF"]},
+"pushupDiamond":{"p":["triLat","triMed"],"s":["triLong","pecsM","deltsF"]},
+"curl":{"p":["bicLong","bicShort"],"s":["brachialis","brachiorad","flexRad","flexUln"]},
+"curlAlt":{"p":["bicLong","bicShort"],"s":["brachialis","brachiorad","flexRad","flexUln"]},
+"curlOne":{"p":["bicLong","bicShort"],"s":["brachialis","brachiorad","flexRad","flexUln"]},
+"curlPlate":{"p":["bicLong","bicShort"],"s":["brachialis","brachiorad","flexRad","flexUln"]},
+"curlKb":{"p":["bicLong","bicShort"],"s":["brachialis","brachiorad","flexRad","flexUln"]},
+"curlCableOne":{"p":["bicLong","bicShort"],"s":["brachialis","brachiorad","flexRad","flexUln"]},
+"curlEz":{"p":["bicLong","bicShort"],"s":["brachialis","brachiorad","flexRad","flexUln"]},
+"curl21":{"p":["bicLong","bicShort"],"s":["brachialis","brachiorad","flexRad","flexUln"]},
+"curlIncline":{"p":["bicLong"],"s":["bicShort","brachialis"]},
+"curlBayesian":{"p":["bicLong"],"s":["bicShort","brachialis"]},
+"curlDrag":{"p":["bicLong"],"s":["bicShort","brachialis"]},
+"preacherCurl":{"p":["bicShort"],"s":["bicLong","brachialis"]},
+"concentrationCurl":{"p":["bicShort"],"s":["bicLong","brachialis"]},
+"curlSpider":{"p":["bicShort"],"s":["bicLong","brachialis"]},
+"curlWaiter":{"p":["bicShort"],"s":["bicLong","brachialis"]},
+"cableCurlHigh":{"p":["bicShort"],"s":["bicLong","brachialis","deltsS"]},
+"trxCurl":{"p":["bicShort","bicLong"],"s":["brachialis","deltsR","absU","absM","absL"]},
+"curlHammer":{"p":["brachialis","brachiorad"],"s":["bicLong","extRad"]},
+"curlRope":{"p":["brachialis","brachiorad"],"s":["bicLong","extRad"]},
+"curlHammerBand":{"p":["brachialis","brachiorad"],"s":["bicLong","extRad"]},
+"curlInclineHammer":{"p":["brachialis","brachiorad"],"s":["bicLong","extRad"]},
+"curlCross":{"p":["brachialis","brachiorad"],"s":["bicLong","extRad"]},
+"curlReverse":{"p":["brachiorad","brachialis"],"s":["extRad","extUln","bicLong"]},
+"concentrationCurlRev":{"p":["brachiorad","brachialis"],"s":["extRad","extUln","bicLong"]},
+"preacherCurlRev":{"p":["brachiorad","brachialis"],"s":["extRad","extUln","bicLong"]},
+"curlZottman":{"p":["bicLong","bicShort"],"s":["brachiorad","extRad","extUln"]},
+"bicepStretch":{"p":["bicLong","bicShort"],"s":["deltsF","pecsM"]},
+"wristCurl":{"p":["flexRad","flexUln"],"s":[]},
+"wristCurlRev":{"p":["extRad","extUln"],"s":[]},
+"wristCurlBehind":{"p":["flexRad","flexUln"],"s":["brachiorad"]},
+"wristRoller":{"p":["flexRad","flexUln","extRad","extUln"],"s":["deltsF"]},
+"deadHang":{"p":["flexRad","flexUln"],"s":["latsUp","latsLow","deltsR"]},
+"ohp":{"p":["deltsF"],"s":["deltsS","triLong","triLat","trapsU","serratus"]},
+"ohpSeated":{"p":["deltsF"],"s":["deltsS","triLong","triLat","trapsU","serratus"]},
+"ohpMachine":{"p":["deltsF"],"s":["deltsS","triLong","triLat","trapsU","serratus"]},
+"ohpSmith":{"p":["deltsF"],"s":["deltsS","triLong","triLat","trapsU","serratus"]},
+"ohpZ":{"p":["deltsF"],"s":["deltsS","triLong","triLat","trapsU","serratus"]},
+"arnoldPress":{"p":["deltsF"],"s":["deltsS","triLong","triLat","trapsU","serratus"]},
+"kbPress":{"p":["deltsF"],"s":["deltsS","triLong","triLat","trapsU","serratus"]},
+"landminePress":{"p":["deltsF"],"s":["deltsS","triLong","triLat","trapsU","serratus"]},
+"pushPress":{"p":["deltsF"],"s":["deltsS","triLat","pecsU","rectFem","vastLat","vastMed","gluteUp","gluteLow","vastInt"]},
+"pikePushup":{"p":["deltsF"],"s":["triLat","triLong","deltsS","trapsU"]},
+"hspu":{"p":["deltsF"],"s":["triLat","triLong","deltsS","trapsU"]},
+"handstand":{"p":["deltsF"],"s":["trapsU","triMed","serratus","absU","absM","absL"]},
+"pressBehindNeck":{"p":["deltsF","deltsS"],"s":["triLat","trapsU"]},
+"pressBradford":{"p":["deltsF","deltsS"],"s":["triLat","trapsU"]},
+"kbHalo":{"p":["deltsS","deltsF"],"s":["triLong","trapsU","absU","absM","absL"]},
+"frontRaisePlate":{"p":["deltsF"],"s":["pecsU","deltsS"]},
+"frontRaiseBand":{"p":["deltsF"],"s":["pecsU","deltsS"]},
+"plateOverhead":{"p":["deltsF"],"s":["pecsU","deltsS"]},
+"trxFrontRaise":{"p":["deltsF"],"s":["pecsU","deltsS"]},
+"lateral":{"p":["deltsF"],"s":["pecsU","deltsS"]},
+"lateralRaise":{"p":["deltsS"],"s":["deltsF","trapsU"]},
+"lateralRaiseCable":{"p":["deltsS"],"s":["deltsF","trapsU"]},
+"lateralRaiseMachine":{"p":["deltsS"],"s":["deltsF","trapsU"]},
+"lateralRaiseBand":{"p":["deltsS"],"s":["deltsF","trapsU"]},
+"lateralRaiseSeated":{"p":["deltsS"],"s":["deltsF","trapsU"]},
+"lateralLeanAway":{"p":["deltsS"],"s":["deltsF","trapsU"]},
+"uprightRow":{"p":["deltsS","trapsU"],"s":["deltsF","bicLong"]},
+"uprightRowDb":{"p":["deltsS","trapsU"],"s":["deltsF","bicLong"]},
+"uprightRowKb":{"p":["deltsS","trapsU"],"s":["deltsF","bicLong"]},
+"reverseFlyDb":{"p":["deltsR"],"s":["infraspinatus","rhomboids","trapsM","deltsS","teresMinor"]},
+"reverseFlyMachine":{"p":["deltsR"],"s":["infraspinatus","rhomboids","trapsM","deltsS","teresMinor"]},
+"reverseFlyCable":{"p":["deltsR"],"s":["infraspinatus","rhomboids","trapsM","deltsS","teresMinor"]},
+"reverseFlyCableOne":{"p":["deltsR"],"s":["infraspinatus","rhomboids","trapsM","deltsS","teresMinor"]},
+"reverseFlyChest":{"p":["deltsR"],"s":["infraspinatus","rhomboids","trapsM","deltsS","teresMinor"]},
+"bandPullApart":{"p":["deltsR"],"s":["infraspinatus","rhomboids","trapsM","deltsS","teresMinor"]},
+"deltStretch":{"p":["deltsR"],"s":["infraspinatus","rhomboids","trapsM","deltsS"]},
+"facePull":{"p":["deltsR","infraspinatus"],"s":["rhomboids","trapsM","deltsS","brachialis","teresMinor"]},
+"extRotCable":{"p":["infraspinatus"],"s":["deltsR","teresMinor"]},
+"yRaise":{"p":["trapsL","deltsS"],"s":["deltsF"]},
+"shrug":{"p":["trapsU"],"s":["flexRad","flexUln"]},
+"jumpShrug":{"p":["trapsU"],"s":["flexRad","flexUln"]},
+"kelsoShrug":{"p":["rhomboids","trapsM","trapsL"],"s":["deltsR","latsUp"]},
+"scapPullup":{"p":["rhomboids","trapsM","trapsL"],"s":["deltsR","latsUp"]},
+"highPull":{"p":["trapsU","deltsS"],"s":["deltsF","gluteUp","gluteLow","hamLat","semiTend","semiMem"]},
+"pullup":{"p":["latsUp","latsLow","teresMajor"],"s":["bicLong","brachialis","deltsR","trapsL","rhomboids"]},
+"pullupWeighted":{"p":["latsUp","latsLow","teresMajor"],"s":["bicLong","brachialis","deltsR","trapsL","rhomboids"]},
+"pullupAssisted":{"p":["latsUp","latsLow","teresMajor"],"s":["bicLong","brachialis","deltsR","trapsL","rhomboids"]},
+"pullupBand":{"p":["latsUp","latsLow","teresMajor"],"s":["bicLong","brachialis","deltsR","trapsL","rhomboids"]},
+"pullupWide":{"p":["latsUp","latsLow","teresMajor"],"s":["bicLong","brachialis","deltsR","trapsL","rhomboids"]},
+"pullupRings":{"p":["latsUp","latsLow","teresMajor"],"s":["bicLong","brachialis","deltsR","trapsL","rhomboids"]},
+"negativePullup":{"p":["latsUp","latsLow","teresMajor"],"s":["bicLong","brachialis","deltsR","trapsL","rhomboids"]},
+"kippingPullup":{"p":["latsUp","latsLow","teresMajor"],"s":["bicLong","brachialis","deltsR","trapsL","rhomboids"]},
+"pulldown":{"p":["latsUp","latsLow","teresMajor"],"s":["bicLong","brachialis","deltsR","trapsL","rhomboids"]},
+"bandPulldown":{"p":["latsUp","latsLow","teresMajor"],"s":["bicLong","brachialis","deltsR","trapsL","rhomboids"]},
+"bandPulldownKneel":{"p":["latsUp","latsLow","teresMajor"],"s":["bicLong","brachialis","deltsR","trapsL","rhomboids"]},
+"pulldownOneArm":{"p":["latsLow","latsUp"],"s":["teresMajor","brachialis","bicLong","trapsM","rhomboids","deltsR"]},
+"pullupSternum":{"p":["latsLow","latsUp"],"s":["teresMajor","brachialis","bicLong","trapsM","rhomboids","deltsR"]},
+"pulldownClose":{"p":["latsLow","latsUp"],"s":["teresMajor","brachialis","bicLong","trapsM","rhomboids","deltsR"]},
+"pullupNeutral":{"p":["latsLow","latsUp"],"s":["teresMajor","brachialis","bicLong","trapsM","rhomboids","deltsR"]},
+"chinup":{"p":["latsLow","latsUp"],"s":["bicLong","bicShort","teresMajor","trapsL"]},
+"chinupAssisted":{"p":["latsLow","latsUp"],"s":["bicLong","bicShort","teresMajor","trapsL"]},
+"chinupWeighted":{"p":["latsLow","latsUp"],"s":["bicLong","bicShort","teresMajor","trapsL"]},
+"pulldownUnder":{"p":["latsLow","latsUp"],"s":["bicLong","bicShort","teresMajor","trapsL"]},
+"muscleUp":{"p":["latsUp","latsLow","triLong","triLat","triMed"],"s":["pecsL","bicLong","bicShort","absU","absM","absL"]},
+"latStretch":{"p":["latsUp","latsLow"],"s":["triLong","deltsR"]},
+"pullover":{"p":["latsUp","latsLow","teresMajor"],"s":["pecsL","triLong","serratus"]},
+"pulloverBar":{"p":["latsUp","latsLow","teresMajor"],"s":["pecsL","triLong","serratus"]},
+"pulloverMachine":{"p":["latsUp","latsLow","teresMajor"],"s":["pecsL","triLong","serratus"]},
+"straightArmPulldown":{"p":["latsLow","latsUp"],"s":["teresMajor","triLong","serratus"]},
+"straightArmPulldownRope":{"p":["latsLow","latsUp"],"s":["teresMajor","triLong","serratus"]},
+"row":{"p":["trapsM","rhomboids","latsUp","latsLow"],"s":["teresMajor","infraspinatus","deltsR","bicShort","brachialis","lowback"]},
+"pendlayRow":{"p":["trapsM","rhomboids","latsUp","latsLow"],"s":["teresMajor","infraspinatus","deltsR","bicShort","brachialis","lowback"]},
+"tBarRow":{"p":["trapsM","rhomboids","latsUp","latsLow"],"s":["teresMajor","infraspinatus","deltsR","bicShort","brachialis","lowback"]},
+"tbarChestRow":{"p":["trapsM","rhomboids","latsUp","latsLow"],"s":["teresMajor","infraspinatus","deltsR","bicShort","brachialis","lowback"]},
+"seatedRow":{"p":["trapsM","rhomboids","latsUp","latsLow"],"s":["teresMajor","infraspinatus","deltsR","bicShort","brachialis","lowback"]},
+"seatedRowBar":{"p":["trapsM","rhomboids","latsUp","latsLow"],"s":["teresMajor","infraspinatus","deltsR","bicShort","brachialis","lowback"]},
+"invertedRow":{"p":["trapsM","rhomboids","latsUp","latsLow"],"s":["teresMajor","infraspinatus","deltsR","bicShort","brachialis","lowback"]},
+"trxRow":{"p":["trapsM","rhomboids","latsUp","latsLow"],"s":["teresMajor","infraspinatus","deltsR","bicShort","brachialis","lowback"]},
+"bandRow":{"p":["trapsM","rhomboids","latsUp","latsLow"],"s":["teresMajor","infraspinatus","deltsR","bicShort","brachialis","lowback"]},
+"rowDb":{"p":["trapsM","rhomboids","latsUp","latsLow"],"s":["teresMajor","infraspinatus","deltsR","bicShort","brachialis","lowback"]},
+"chestSupportedRow":{"p":["trapsM","rhomboids","latsUp","latsLow"],"s":["teresMajor","infraspinatus","deltsR","bicShort","brachialis","lowback"]},
+"dbRow":{"p":["latsLow","latsUp"],"s":["teresMajor","rhomboids","trapsM","deltsR","bicShort","brachialis"]},
+"dbRowKb":{"p":["latsLow","latsUp"],"s":["teresMajor","rhomboids","trapsM","deltsR","bicShort","brachialis"]},
+"krocRow":{"p":["latsLow","latsUp"],"s":["teresMajor","rhomboids","trapsM","deltsR","bicShort","brachialis"]},
+"meadowsRow":{"p":["latsLow","latsUp"],"s":["teresMajor","rhomboids","trapsM","deltsR","bicShort","brachialis"]},
+"seatedRowOneArm":{"p":["latsLow","latsUp"],"s":["teresMajor","rhomboids","trapsM","deltsR","bicShort","brachialis"]},
+"gorillaRow":{"p":["latsLow","latsUp"],"s":["teresMajor","rhomboids","trapsM","deltsR","bicShort","brachialis"]},
+"renegadeRow":{"p":["latsLow","latsUp"],"s":["teresMajor","rhomboids","trapsM","deltsR","bicShort","brachialis"]},
+"seatedRowMachine":{"p":["latsLow","latsUp"],"s":["teresMajor","rhomboids","trapsM","deltsR","bicShort","brachialis"]},
+"lowRowMachine":{"p":["latsLow","latsUp"],"s":["teresMajor","rhomboids","trapsM","deltsR","bicShort","brachialis"]},
+"rowYates":{"p":["latsLow","latsUp"],"s":["teresMajor","rhomboids","trapsM","deltsR","bicShort","brachialis"]},
+"rowUnder":{"p":["latsLow","latsUp"],"s":["teresMajor","rhomboids","trapsM","deltsR","bicShort","brachialis"]},
+"seatedRowWide":{"p":["trapsM","rhomboids","deltsR"],"s":["latsUp","teresMajor","infraspinatus","trapsL","bicLong"]},
+"highRowMachine":{"p":["trapsM","rhomboids","deltsR"],"s":["latsUp","teresMajor","infraspinatus","trapsL","bicLong"]},
+"frontLever":{"p":["latsUp","latsLow","absU","absM","absL"],"s":["deltsR","triLong","lowback"]},
+"frontLeverRaise":{"p":["latsUp","latsLow","absU","absM","absL"],"s":["deltsR","triLong","lowback"]},
+"hyperext":{"p":["lowback"],"s":["gluteLow","hamLat","semiTend","semiMem"]},
+"hyperextWeighted":{"p":["lowback"],"s":["gluteLow","hamLat","semiTend","semiMem"]},
+"backExtMachine":{"p":["lowback"],"s":["gluteLow","hamLat","semiTend","semiMem"]},
+"superman":{"p":["lowback"],"s":["gluteLow","hamLat","semiTend","semiMem"]},
+"reversePlank":{"p":["lowback","gluteLow"],"s":["hamLat","semiTend","semiMem","deltsR","triLong"]},
+"birdDog":{"p":["lowback","gluteLow"],"s":["absL","deltsF","transverse"]},
+"deadlift":{"p":["gluteLow","hamLat","semiTend","semiMem","lowback"],"s":["vastLat","vastMed","addLong","gracilis","addMagnus","trapsU","flexRad","flexUln","vastInt"]},
+"deadliftSmith":{"p":["gluteLow","hamLat","semiTend","semiMem","lowback"],"s":["vastLat","vastMed","addLong","gracilis","addMagnus","trapsU","flexRad","flexUln","vastInt"]},
+"deadliftPause":{"p":["gluteLow","hamLat","semiTend","semiMem","lowback"],"s":["vastLat","vastMed","addLong","gracilis","addMagnus","trapsU","flexRad","flexUln","vastInt"]},
+"deadliftDeficit":{"p":["gluteLow","hamLat","semiTend","semiMem","lowback"],"s":["vastLat","vastMed","addLong","gracilis","addMagnus","trapsU","flexRad","flexUln","vastInt"]},
+"bandDeadlift":{"p":["gluteLow","hamLat","semiTend","semiMem","lowback"],"s":["vastLat","vastMed","addLong","gracilis","addMagnus","trapsU","flexRad","flexUln","vastInt"]},
+"deadliftSnatchGrip":{"p":["gluteLow","hamLat","semiTend","semiMem","lowback"],"s":["trapsM","trapsU","flexRad","flexUln"]},
+"rackPull":{"p":["lowback","gluteUp","trapsU"],"s":["hamLat","semiTend","semiMem","flexRad","flexUln"]},
+"sumoDeadlift":{"p":["gluteLow","addMagnus","vastLat","vastMed","vastInt"],"s":["addLong","hamLat","semiTend","semiMem","lowback","trapsU","flexRad","flexUln"]},
+"trapBarDeadlift":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["hamLat","semiTend","semiMem","lowback","trapsU","flexRad","flexUln"]},
+"rdl":{"p":["hamLat","semiTend","semiMem"],"s":["gluteLow","lowback","addMagnus"]},
+"stiffLeg":{"p":["hamLat","semiTend","semiMem"],"s":["gluteLow","lowback","addMagnus"]},
+"rdlKb":{"p":["hamLat","semiTend","semiMem"],"s":["gluteLow","lowback","addMagnus"]},
+"goodMorning":{"p":["hamLat","semiTend","semiMem"],"s":["gluteLow","lowback","addMagnus"]},
+"singleLegRdl":{"p":["hamLat","semiTend","semiMem","gluteLow"],"s":["gluteMed","lowback","gluteMin"]},
+"singleLegRdlBar":{"p":["hamLat","semiTend","semiMem","gluteLow"],"s":["gluteMed","lowback","gluteMin"]},
+"singleLegRdlKb":{"p":["hamLat","semiTend","semiMem","gluteLow"],"s":["gluteMed","lowback","gluteMin"]},
+"pullThrough":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","lowback","absU","absM","absL"]},
+"swing":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","lowback","absU","absM","absL"]},
+"swingDb":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","lowback","absU","absM","absL"]},
+"kbSwingOne":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","lowback","absU","absM","absL"]},
+"cleanPull":{"p":["gluteLow","hamLat","semiTend","semiMem","trapsU"],"s":["rectFem","vastLat","vastMed","lowback","vastInt"]},
+"reverseHyper":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","lowback"]},
+"hipThrust":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","vastMed"]},
+"hipThrustMachine":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","vastMed"]},
+"hipThrustSingle":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","vastMed"]},
+"hipThrustDb":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","vastMed"]},
+"hipThrustBW":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","vastMed"]},
+"hipThrustSmith":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","vastMed"]},
+"gluteBridge":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","vastMed"]},
+"gluteBridgeSingle":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","vastMed"]},
+"gluteBridgeBar":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","vastMed"]},
+"gluteBridgeBarPartial":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem","vastMed"]},
+"hipThrustBand":{"p":["gluteUp","gluteLow","gluteMed","gluteMin"],"s":["addLong","gracilis","addMagnus","hamLat","semiTend","semiMem"]},
+"gluteBridgeBand":{"p":["gluteUp","gluteLow","gluteMed","gluteMin"],"s":["addLong","gracilis","addMagnus","hamLat","semiTend","semiMem"]},
+"frogPump":{"p":["gluteUp","gluteLow","gluteMed","gluteMin"],"s":["addLong","gracilis","addMagnus","hamLat","semiTend","semiMem"]},
+"gluteKickback":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem"]},
+"gluteKickbackMachine":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem"]},
+"donkeyKick":{"p":["gluteLow","gluteUp"],"s":["hamLat","semiTend","semiMem"]},
+"abductionMachine":{"p":["gluteMed","tfl","gluteMin"],"s":["gluteUp"]},
+"bandAbduction":{"p":["gluteMed","tfl","gluteMin"],"s":["gluteUp"]},
+"clamshell":{"p":["gluteMed","gluteMin"],"s":["gluteUp","tfl"]},
+"fireHydrant":{"p":["gluteMed","gluteMin"],"s":["gluteUp","tfl"]},
+"sideLegRaise":{"p":["gluteMed","tfl","gluteMin"],"s":["gluteUp"]},
+"bandLateralWalk":{"p":["gluteMed","tfl","gluteMin"],"s":["gluteUp"]},
+"adductionMachine":{"p":["addLong","addMagnus","gracilis"],"s":[]},
+"curtsyLunge":{"p":["gluteMed","gluteLow","vastMed","gluteMin"],"s":["rectFem","vastLat","addLong","gracilis","addMagnus","vastInt"]},
+"legCurl":{"p":["hamLat","semiTend","semiMem"],"s":["calfMed","calfLat","sartorius","gracilis"]},
+"legCurlStanding":{"p":["hamLat","semiTend","semiMem"],"s":["calfMed","calfLat","sartorius","gracilis"]},
+"legCurlDb":{"p":["hamLat","semiTend","semiMem"],"s":["calfMed","calfLat","sartorius","gracilis"]},
+"legCurlSeated":{"p":["hamLat","semiTend","semiMem"],"s":["calfMed","calfLat","sartorius","gracilis"]},
+"nordic":{"p":["hamLat","semiTend","semiMem"],"s":["gluteLow","calfMed","calfLat"]},
+"ballLegCurl":{"p":["hamLat","semiTend","semiMem"],"s":["gluteLow","calfMed","calfLat"]},
+"legExt":{"p":["rectFem","vastLat","vastMed","vastInt"],"s":[]},
+"legExtSingle":{"p":["rectFem","vastLat","vastMed","vastInt"],"s":[]},
+"sissySquat":{"p":["rectFem","vastMed"],"s":["vastLat","sartorius","hipFlex","absU","absM","absL","vastInt"]},
+"sissySquatWeighted":{"p":["rectFem","vastMed"],"s":["vastLat","sartorius","hipFlex","absU","absM","absL","vastInt"]},
+"frontSquat":{"p":["vastLat","vastMed","rectFem","vastInt"],"s":["gluteLow","addLong","gracilis","addMagnus"]},
+"frontSquatBar":{"p":["vastLat","vastMed","rectFem","vastInt"],"s":["gluteLow","addLong","gracilis","addMagnus"]},
+"frontSquatSmith":{"p":["vastLat","vastMed","rectFem","vastInt"],"s":["gluteLow","addLong","gracilis","addMagnus"]},
+"squatSafetyBar":{"p":["vastLat","vastMed","rectFem","vastInt"],"s":["gluteLow","addLong","gracilis","addMagnus"]},
+"hackSquat":{"p":["vastLat","vastMed","rectFem","vastInt"],"s":["gluteLow","addLong","gracilis","addMagnus"]},
+"pendulumSquat":{"p":["vastLat","vastMed","rectFem","vastInt"],"s":["gluteLow","addLong","gracilis","addMagnus"]},
+"beltSquat":{"p":["vastLat","vastMed","rectFem","vastInt"],"s":["gluteLow","addLong","gracilis","addMagnus"]},
+"squat":{"p":["vastLat","vastMed","vastInt"],"s":["rectFem","gluteLow","addLong","gracilis","addMagnus"]},
+"squatDb":{"p":["vastLat","vastMed","vastInt"],"s":["rectFem","gluteLow","addLong","gracilis","addMagnus"]},
+"squatBW":{"p":["vastLat","vastMed","vastInt"],"s":["rectFem","gluteLow","addLong","gracilis","addMagnus"]},
+"squatPause":{"p":["vastLat","vastMed","vastInt"],"s":["rectFem","gluteLow","addLong","gracilis","addMagnus"]},
+"boxSquat":{"p":["vastLat","vastMed","vastInt"],"s":["rectFem","gluteLow","addLong","gracilis","addMagnus"]},
+"bandSquat":{"p":["vastLat","vastMed","vastInt"],"s":["rectFem","gluteLow","addLong","gracilis","addMagnus"]},
+"trxSquat":{"p":["vastLat","vastMed","vastInt"],"s":["rectFem","gluteLow","addLong","gracilis","addMagnus"]},
+"wallSit":{"p":["vastLat","vastMed","vastInt"],"s":["rectFem","gluteLow","addLong","gracilis","addMagnus"]},
+"legPress":{"p":["vastLat","vastMed","vastInt"],"s":["rectFem","gluteLow","addLong","gracilis","addMagnus"]},
+"legPressHoriz":{"p":["vastLat","vastMed","vastInt"],"s":["rectFem","gluteLow","addLong","gracilis","addMagnus"]},
+"legPressSingle":{"p":["vastLat","vastMed","vastInt"],"s":["rectFem","gluteLow","addLong","gracilis","addMagnus"]},
+"sumoSquat":{"p":["addMagnus","addLong","vastMed","gluteLow"],"s":["gracilis","vastLat","hamLat","semiTend","semiMem","vastInt"]},
+"sumoSquatBar":{"p":["addMagnus","addLong","vastMed","gluteLow"],"s":["gracilis","vastLat","hamLat","semiTend","semiMem","vastInt"]},
+"sumoSquatKb":{"p":["addMagnus","addLong","vastMed","gluteLow"],"s":["gracilis","vastLat","hamLat","semiTend","semiMem","vastInt"]},
+"sumoSquatDb":{"p":["addMagnus","addLong","vastMed","gluteLow"],"s":["gracilis","vastLat","hamLat","semiTend","semiMem","vastInt"]},
+"cossackSquat":{"p":["addMagnus","addLong","vastMed","gluteLow"],"s":["gracilis","vastLat","hamLat","semiTend","semiMem","vastInt"]},
+"lateralLunge":{"p":["addMagnus","addLong","vastMed","gluteLow"],"s":["gracilis","vastLat","hamLat","semiTend","semiMem","vastInt"]},
+"lateralLungeBW":{"p":["addMagnus","addLong","vastMed","gluteLow"],"s":["gracilis","vastLat","hamLat","semiTend","semiMem","vastInt"]},
+"lunge":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"lungeBar":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"lungeBW":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"lungeAlt":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"lungeSmith":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"reverseLunge":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"reverseLungeBar":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"reverseLungeBW":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"reverseLungeDeficit":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"walkingLungeBW":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"walkingLungeBag":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"splitSquat":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"bulgarian":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"bulgarianBar":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"stepUp":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"stepUpBW":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"lateralStepUp":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"jumpLunge":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","addLong","gracilis","addMagnus","gluteMed","gluteMin"]},
+"pistol":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","gluteMed","absU","absM","absL","gluteMin"]},
+"pistolAssisted":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["rectFem","gluteMed","absU","absM","absL","gluteMin"]},
+"jumpSquat":{"p":["rectFem","vastLat","vastMed","gluteLow","vastInt"],"s":["calfMed","calfLat","hamLat","semiTend","semiMem"]},
+"boxJump":{"p":["rectFem","vastLat","vastMed","gluteLow","vastInt"],"s":["calfMed","calfLat","hamLat","semiTend","semiMem"]},
+"tuckJump":{"p":["rectFem","vastLat","vastMed","gluteLow","hipFlex","vastInt"],"s":["calfMed","calfLat","absL"]},
+"lungeOverhead":{"p":["vastLat","vastMed","gluteLow","vastInt"],"s":["deltsF","absU","absL"]},
+"zercher":{"p":["rectFem","vastLat","vastMed","gluteLow","vastInt"],"s":["absU","absM","absL","trapsU","bicShort"]},
+"ohSquat":{"p":["rectFem","vastLat","vastMed","gluteLow","vastInt"],"s":["deltsF","trapsU","absU","absM","absL","triLat"]},
+"calf":{"p":["calfMed","calfLat"],"s":["soleus"]},
+"calfPress":{"p":["calfMed","calfLat"],"s":["soleus"]},
+"calfBar":{"p":["calfMed","calfLat"],"s":["soleus"]},
+"calfSingleBar":{"p":["calfMed","calfLat"],"s":["soleus"]},
+"calfSingleBW":{"p":["calfMed","calfLat"],"s":["soleus"]},
+"calfDbSingle":{"p":["calfMed","calfLat"],"s":["soleus"]},
+"seatedCalf":{"p":["soleus"],"s":["calfMed","calfLat"]},
+"seatedCalfDb":{"p":["soleus"],"s":["calfMed","calfLat"]},
+"tibialisRaise":{"p":["tibialis"],"s":["peroneals"]},
+"crunch":{"p":["absU","absM"],"s":["absL","oblUp","oblLow","oblInt"]},
+"cableCrunch":{"p":["absU","absM"],"s":["absL","oblUp","oblLow","oblInt"]},
+"machineCrunch":{"p":["absU","absM"],"s":["absL","oblUp","oblLow","oblInt"]},
+"crunchWeighted":{"p":["absU","absM"],"s":["absL","oblUp","oblLow","oblInt"]},
+"reverseCrunch":{"p":["absL","hipFlex"],"s":["absM","rectFem","sartorius","tfl"]},
+"legRaise":{"p":["absL","hipFlex"],"s":["absM","rectFem","sartorius","tfl"]},
+"lyingKneeRaise":{"p":["absL","hipFlex"],"s":["absM","rectFem","sartorius","tfl"]},
+"flutterKick":{"p":["absL","hipFlex"],"s":["absM","rectFem","sartorius","tfl"]},
+"scissorKick":{"p":["absL","hipFlex"],"s":["absM","rectFem","sartorius","tfl"]},
+"hangKnee":{"p":["absL","hipFlex"],"s":["absM","rectFem","sartorius","tfl"]},
+"hangLeg":{"p":["absL","hipFlex"],"s":["absM","rectFem","sartorius","tfl"]},
+"captainKneeRaise":{"p":["absL","hipFlex"],"s":["absM","rectFem","sartorius","tfl"]},
+"captainLegRaise":{"p":["absL","hipFlex"],"s":["absM","rectFem","sartorius","tfl"]},
+"toesToBar":{"p":["absL","absU","hipFlex"],"s":["latsUp","latsLow","flexRad","flexUln"]},
+"lSit":{"p":["absL","hipFlex"],"s":["rectFem","triMed","transverse"]},
+"mountainClimber":{"p":["hipFlex","absL"],"s":["absM","deltsF","rectFem","tfl","sartorius"]},
+"trxJackknife":{"p":["hipFlex","absL"],"s":["absM","deltsF","rectFem","tfl","sartorius"]},
+"highKnees":{"p":["hipFlex","absL"],"s":["absM","deltsF","rectFem","tfl","sartorius"]},
+"plank":{"p":["absU","absM","absL","transverse"],"s":["oblUp","oblLow","hipFlex","oblInt"]},
+"plankWeighted":{"p":["absU","absM","absL","transverse"],"s":["oblUp","oblLow","hipFlex","oblInt"]},
+"hollowHold":{"p":["absU","absM","absL","transverse"],"s":["oblUp","oblLow","hipFlex","oblInt"]},
+"hollowRock":{"p":["absU","absM","absL","transverse"],"s":["oblUp","oblLow","hipFlex","oblInt"]},
+"abWheel":{"p":["absU","absM","absL","transverse"],"s":["oblUp","oblLow","serratus","latsLow","hipFlex","oblInt"]},
+"dragonFlag":{"p":["absU","absM","absL"],"s":["oblUp","oblLow","hipFlex","oblInt","transverse"]},
+"sitUp":{"p":["absU","absM","absL"],"s":["oblUp","oblLow","hipFlex","oblInt"]},
+"sitUpWeighted":{"p":["absU","absM","absL"],"s":["oblUp","oblLow","hipFlex","oblInt"]},
+"vUp":{"p":["absU","absM","absL"],"s":["oblUp","oblLow","hipFlex","oblInt"]},
+"deadBug":{"p":["absU","absM","absL","transverse"],"s":["oblUp","oblLow","hipFlex","oblInt"]},
+"pilates":{"p":["absU","absM","absL"],"s":["oblUp","oblLow","hipFlex","oblInt"]},
+"toeTouch":{"p":["absU","absM","absL"],"s":["oblUp","oblLow","hipFlex","oblInt"]},
+"shoulderTap":{"p":["absU","absM","absL","oblUp","oblLow"],"s":["deltsF","gluteUp","oblInt","transverse"]},
+"spiderman":{"p":["absU","absM","absL","oblUp","oblLow"],"s":["deltsF","gluteUp","oblInt"]},
+"plankLegLift":{"p":["absU","absM","absL","oblUp","oblLow"],"s":["deltsF","gluteUp","oblInt","transverse"]},
+"crunchOblique":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","oblInt"]},
+"bicycleCrunch":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","oblInt"]},
+"heelTouch":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","oblInt"]},
+"torsoRotationMachine":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","oblInt"]},
+"russianTwist":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","oblInt"]},
+"russianTwistBW":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","oblInt"]},
+"russianTwistPlate":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","oblInt"]},
+"sideBend":{"p":["oblLow","oblUp"],"s":["absM","serratus","oblInt"]},
+"sideBendDb":{"p":["oblLow","oblUp"],"s":["absM","serratus","oblInt"]},
+"sidePlank":{"p":["oblLow","oblUp"],"s":["absM","serratus","oblInt","transverse"]},
+"woodchop":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","deltsF","oblInt"]},
+"woodchopLowHigh":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","deltsF","oblInt"]},
+"woodchopBand":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","deltsF","oblInt"]},
+"mbRotThrow":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","deltsF","oblInt"]},
+"landmine180":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","deltsF","oblInt"]},
+"pallof":{"p":["oblUp","oblLow","transverse"],"s":["absU","absM","absL","deltsF","oblInt"]},
+"pallofBand":{"p":["oblUp","oblLow","transverse"],"s":["absU","absM","absL","deltsF","oblInt"]},
+"kbAroundWorld":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","deltsF","oblInt"]},
+"suitcaseCarry":{"p":["oblUp","oblLow"],"s":["absU","absM","absL","deltsF","oblInt","transverse"]},
+"neckFlexion":{"p":["neckSCM"],"s":[]},
+"neckFlexionWeighted":{"p":["neckSCM"],"s":[]},
+"neckExtension":{"p":["neckBack"],"s":["trapsU"]},
+"snatch":{"p":["gluteLow","rectFem","vastLat","vastMed","trapsU","vastInt"],"s":["hamLat","semiTend","semiMem","deltsS","lowback","absU","absM","absL"]},
+"hangSnatch":{"p":["gluteLow","rectFem","vastLat","vastMed","trapsU","vastInt"],"s":["hamLat","semiTend","semiMem","deltsS","lowback","absU","absM","absL"]},
+"powerSnatch":{"p":["gluteLow","rectFem","vastLat","vastMed","trapsU","vastInt"],"s":["hamLat","semiTend","semiMem","deltsS","lowback","absU","absM","absL"]},
+"powerClean":{"p":["gluteLow","rectFem","vastLat","vastMed","trapsU","vastInt"],"s":["hamLat","semiTend","semiMem","deltsF","calfMed","calfLat","lowback"]},
+"squatClean":{"p":["gluteLow","rectFem","vastLat","vastMed","trapsU","vastInt"],"s":["hamLat","semiTend","semiMem","deltsF","calfMed","calfLat","lowback"]},
+"hangClean":{"p":["gluteLow","rectFem","vastLat","vastMed","trapsU","vastInt"],"s":["hamLat","semiTend","semiMem","deltsF","calfMed","calfLat","lowback"]},
+"cleanPress":{"p":["gluteLow","rectFem","vastLat","vastMed","deltsF","vastInt"],"s":["trapsU","triLat","hamLat","semiTend","semiMem","absU","absM","absL"]},
+"cleanJerk":{"p":["gluteLow","rectFem","vastLat","vastMed","deltsF","vastInt"],"s":["trapsU","triLat","hamLat","semiTend","semiMem","absU","absM","absL"]},
+"splitJerk":{"p":["gluteLow","rectFem","vastLat","vastMed","deltsF","vastInt"],"s":["trapsU","triLat","hamLat","semiTend","semiMem","absU","absM","absL"]},
+"pressUnder":{"p":["rectFem","vastLat","vastMed","gluteLow","trapsU","vastInt"],"s":["deltsF","triLat"]},
+"kbClean":{"p":["gluteLow","hamLat","semiTend","semiMem","deltsF"],"s":["trapsU","flexRad","flexUln","absU","absM","absL"]},
+"kbSnatch":{"p":["gluteLow","hamLat","semiTend","semiMem","deltsF"],"s":["trapsU","flexRad","flexUln","absU","absM","absL"]},
+"dbSnatch":{"p":["gluteLow","hamLat","semiTend","semiMem","deltsF"],"s":["trapsU","flexRad","flexUln","absU","absM","absL"]},
+"thruster":{"p":["rectFem","vastLat","vastMed","deltsF","vastInt"],"s":["gluteLow","triLat","absU","absM","absL"]},
+"thrusterKb":{"p":["rectFem","vastLat","vastMed","deltsF","vastInt"],"s":["gluteLow","triLat","absU","absM","absL"]},
+"landmineSquatPress":{"p":["rectFem","vastLat","vastMed","deltsF","vastInt"],"s":["gluteLow","triLat","absU","absM","absL"]},
+"wallBall":{"p":["rectFem","vastLat","vastMed","deltsF","vastInt"],"s":["gluteLow","triLat","absU","absM","absL"]},
+"burpee":{"p":["rectFem","vastLat","vastMed","gluteLow","pecsM","vastInt"],"s":["triLat","deltsF","absU","absM","absL"]},
+"devilPress":{"p":["rectFem","vastLat","vastMed","gluteLow","pecsM","vastInt"],"s":["triLat","deltsF","absU","absM","absL"]},
+"manMaker":{"p":["rectFem","vastLat","vastMed","gluteLow","pecsM","vastInt"],"s":["triLat","deltsF","absU","absM","absL"]},
+"bearCrawl":{"p":["rectFem","vastLat","vastMed","deltsF","absL","vastInt"],"s":["triLat","hipFlex"]},
+"turkishGetUp":{"p":["deltsF","absU","absM","absL","gluteMed","gluteMin"],"s":["oblUp","oblLow","triLat","rectFem","vastLat","vastMed","vastInt","oblInt","transverse"]},
+"squatRow":{"p":["rectFem","vastLat","vastMed","latsUp","latsLow","vastInt"],"s":["gluteLow","deltsR","bicShort"]},
+"ballSlam":{"p":["latsUp","latsLow","absU","absM","absL"],"s":["deltsF","triLong","gluteLow"]},
+"run":{"p":["rectFem","vastLat","vastMed","hamLat","semiTend","semiMem","calfMed","calfLat","gluteLow","vastInt"],"s":[]},
+"runOutdoor":{"p":["rectFem","vastLat","vastMed","hamLat","semiTend","semiMem","calfMed","calfLat","gluteLow","vastInt"],"s":[]},
+"walk":{"p":["flexRad","flexUln","trapsU"],"s":["rectFem","vastLat","vastMed","calfMed","calfLat","vastInt"]},
+"walkFree":{"p":["gluteLow","calfMed","calfLat"],"s":["rectFem","vastLat","vastMed","hamLat","semiTend","semiMem","tibialis","vastInt"]},
+"hike":{"p":["gluteLow","calfMed","calfLat"],"s":["rectFem","vastLat","vastMed","hamLat","semiTend","semiMem","tibialis","vastInt"]},
+"treadmillIncline":{"p":["gluteLow","calfMed","calfLat"],"s":["rectFem","vastLat","vastMed","hamLat","semiTend","semiMem","tibialis","vastInt"]},
+"stairClimber":{"p":["gluteLow","vastLat","vastMed","vastInt"],"s":["hamLat","semiTend","semiMem","calfMed","calfLat"]},
+"bike":{"p":["vastLat","vastMed","rectFem","vastInt"],"s":["gluteLow","calfMed","calfLat","hamLat","semiTend","semiMem"]},
+"roadCycling":{"p":["vastLat","vastMed","rectFem","vastInt"],"s":["gluteLow","calfMed","calfLat","hamLat","semiTend","semiMem"]},
+"airBike":{"p":["rectFem","vastLat","vastMed","gluteLow","vastInt"],"s":["deltsF","latsUp","latsLow","calfMed","calfLat"]},
+"elliptical":{"p":["rectFem","vastLat","vastMed","gluteLow","vastInt"],"s":["deltsF","latsUp","latsLow","calfMed","calfLat"]},
+"rowErg":{"p":["rectFem","vastLat","vastMed","latsUp","latsLow","vastInt"],"s":["gluteLow","hamLat","semiTend","semiMem","trapsM","bicShort"]},
+"skiErg":{"p":["latsUp","latsLow","triLong","absU","absM","absL"],"s":["deltsR","gluteLow"]},
+"swim":{"p":["latsUp","latsLow","deltsF"],"s":["triLong","pecsM","absU","absM","absL"]},
+"climbing":{"p":["latsUp","latsLow","flexRad","flexUln"],"s":["bicLong","rectFem","vastLat","vastMed","calfMed","calfLat","vastInt"]},
+"boxing":{"p":["deltsF","triLat"],"s":["serratus","oblUp","oblLow","pecsM","calfMed","calfLat","oblInt"]},
+"battleRopes":{"p":["deltsF","flexRad","flexUln"],"s":["bicShort","absU","absM","absL","rectFem","vastLat","vastMed","vastInt"]},
+"jumpRope":{"p":["calfMed","calfLat"],"s":["soleus","peroneals","flexRad","flexUln","deltsS"]},
+"jumpingJack":{"p":["deltsS","calfMed","calfLat"],"s":["rectFem","vastLat","vastMed","gluteMed","vastInt","gluteMin"]},
+"skating":{"p":["gluteMed","gluteLow","rectFem","vastLat","vastMed","vastInt","gluteMin"],"s":["addLong","gracilis","addMagnus","tfl","peroneals","calfMed","calfLat"]},
+"snowboard":{"p":["rectFem","vastLat","vastMed","gluteLow","vastInt"],"s":["hamLat","semiTend","semiMem","calfMed","calfLat","absU","absM","absL"]},
+"sledDrag":{"p":["rectFem","vastLat","vastMed","gluteLow","vastInt"],"s":["hamLat","semiTend","semiMem","calfMed","calfLat","absU","absM","absL"]},
+"sledPush":{"p":["rectFem","vastLat","vastMed","gluteLow","vastInt"],"s":["calfMed","calfLat","deltsF","triLat"]},
+"yoga":{"p":["rectFem","vastLat","vastMed","gluteLow","addLong","gracilis","addMagnus","vastInt"],"s":["deltsS","absU","absM","absL"]},
+"downDog":{"p":["hamLat","semiTend","semiMem","calfMed","calfLat"],"s":["deltsF","latsUp","latsLow"]},
+"stretching":{"p":["hamLat","semiTend","semiMem","lowback"],"s":["calfMed","calfLat"]}
+};
+  // grupo -> sus porciones
+  var FAM = { pecs: /^(pecs|pecMinor)/, abs: /^(abs|obl|serratus|transverse)/, lats: /^(lats|traps|teres|rhomb|infra)/, delts: /^delts/, biceps: /^(bic|brach)/, triceps: /^tri/, forearms: /^(forearm|brachiorad|flex|ext)/, quads: /^(quads|rectFem|vast|sartorius)/, hams: /^(ham|semi)/, glutes: /^(glute|tfl)/, calves: /^(calf|calves|soleus|peroneals)/ };
   function createStage(key, eq, muscleOverride, view) {
     var d = P[key] || P.curl;
     eq = eq || 'none';
+    if (d.eqOv && d.eqOv[eq]) d = Object.assign({}, d, typeof d.eqOv[eq] === 'function' ? d.eqOv[eq](d) : d.eqOv[eq]); // ajustes solo para un equipo (p. ej. la versión de máquina)
     var M = mats();
     var scene = new T.Scene();
-    var active = { p: (d.p || []).slice(), s: (d.s || []).slice(), side: d.side || null, both: d.both || [] }; // both: músculos que trabajan a los dos lados aunque el ejercicio sea a una mano
+    var pt = PAINT[key] || d;
+    var active = { p: (pt.p || []).slice(), s: (pt.s || []).slice(), side: d.side || null, both: d.both || [] }; // both: músculos que trabajan a los dos lados aunque el ejercicio sea a una mano
+    // el glúteo mayor trabaja entero: si una de sus porciones es principal, la otra también (si no, queda un parche pequeño)
+    ['p', 's'].forEach(function (g) { var a = active[g]; if (a.indexOf('gluteLow') >= 0 || a.indexOf('gluteUp') >= 0) ['gluteLow', 'gluteUp'].forEach(function (x) { if (a.indexOf(x) < 0 && active.p.indexOf(x) < 0) a.push(x); }); });
+    // igual con el cuádriceps: si trabajan los vastos, el recto femoral se pinta con ellos (si no, queda un bloque amarillo arriba del muslo)
+    if (['vastLat', 'vastMed', 'vastInt'].some(function (x) { return active.p.indexOf(x) >= 0; }) && active.p.indexOf('rectFem') < 0) { active.s = active.s.filter(function (x) { return x !== 'rectFem'; }); active.p.push('rectFem'); }
     if (muscleOverride && MUSCLE_MAP[muscleOverride]) {
       var mm = MUSCLE_MAP[muscleOverride];
-      if (active.p.indexOf(mm) < 0) { active.s = active.s.concat(active.p); active.p = [mm]; }
+      if (!active.p.concat(active.s).some(function (x) { return FAM[mm].test(x); })) { active.s = active.s.concat(active.p); active.p = [mm]; }
     }
     var solids = []; // superficies que el cuerpo no puede atravesar (para las pruebas)
     function solid(m) { solids.push(m); return m; }
@@ -3650,6 +4351,9 @@
       var fw = cylZ(G, 0.25, 0.14, M.plate, 1.08, 0.66, 0); fw.geometry = new T.CylinderGeometry(0.25, 0.25, 0.14, 40);
       [-1, 1].forEach(function (sg) { var fpl = box(G, 0.04, 0.3, 0.14, M.frameLight, 0.765, 0.42, sg * 0.12); fpl.rotation.z = rad(-28); });
       eqp.seat = box(G, 0.22, 0.06, 0.3, M.pad, 0, 0.36 - SEAT - 0.05, 0);
+      // mango del remo con la correa que entra en la carcasa del volante
+      eqp.rowH = new T.Group(); scene.add(eqp.rowH); cylZ(eqp.rowH, 0.016, 0.5, M.metal, 0, 0, 0); [-1, 1].forEach(function (sg) { cylZ(eqp.rowH, 0.021, 0.12, M.rubber, 0, 0, sg * 0.17); });
+      eqp.rowStrap = box(scene, 0.006, 1, 0.025, M.rubber, 0, 0, 0);
     }
 
     // Pilas y torres
@@ -3688,7 +4392,7 @@
       else if (['hands', 'handsFront', 'bar'].indexOf(d.load) >= 0) dbs.push(dumbbell(scene), dumbbell(scene));
       else if (d.load === 'hip') dbs.push(dumbbell(scene));
     }
-    if (eq === 'kettlebell' || d.load === 'kb') kb = kettlebell(scene);
+    if ((eq === 'kettlebell' && d.load !== 'kb2') || d.load === 'kb') kb = kettlebell(scene); // con dos pesas (kb2) no se añade una tercera
     function dHandle() { // agarre en D
       var g = new T.Group(); scene.add(g);
       cylZ(g, 0.016, 0.13, M.rubber, 0, 0, 0);
@@ -3700,23 +4404,24 @@
     else if ((d.load === 'facePull' || d.rope) && tw && !tw.compact) {
       // cuerda de tríceps/face pull: mosquetón, dos ramales trenzados y topes de goma
       handle = new T.Group(); scene.add(handle);
-      var ropeMat = new T.MeshStandardMaterial({ color: 0x24262c, roughness: 0.9 });
+      var ropeMat = new T.MeshStandardMaterial({ color: 0x8c8270, roughness: 0.9 }); // cuerda clara y gruesa: la oscura no se veía sobre el fondo
       handle.add(new T.Mesh(new T.SphereGeometry(0.018, 12, 10), M.metal));
-      ropeAtt = { strands: [0, 1, 2, 3].map(function () { var c = new T.Mesh(new T.CylinderGeometry(0.0075, 0.0075, 1, 8), ropeMat); c.castShadow = true; scene.add(c); return c; }),
-        knobs: [0, 1].map(function () { var k = new T.Mesh(new T.SphereGeometry(0.022, 16, 12), M.rubber); scene.add(k); return k; }) };
+      ropeAtt = { strands: [0, 1, 2, 3].map(function () { var c = new T.Mesh(new T.CylinderGeometry(0.011, 0.011, 1, 8), ropeMat); c.castShadow = true; scene.add(c); return c; }),
+        knobs: [0, 1].map(function () { var k = new T.Mesh(new T.SphereGeometry(0.028, 16, 12), M.rubber); scene.add(k); return k; }) };
     }
     else if (d.load !== 'cableR' && d.load !== 'cableL' && ((tw && !tw.compact) || d.load === 'pulldown')) {
       handle = new T.Group(); scene.add(handle);
-      var hw = d.handleW || (d.load === 'pulldown' ? 1.1 : (d.load === 'pushdown' ? 0.34 : (d.load === 'seatedRow' ? 0.16 : 0.12)));
+      var hw = d.handleW || (d.load === 'pulldown' ? 1.1 : (d.load === 'pushdown' ? 0.5 : (d.load === 'seatedRow' ? 0.16 : 0.12)));
       cylZ(handle, 0.015, hw, M.metal, 0, 0, 0);
+      if (d.load === 'pushdown' && !d.handleW) { [-1, 1].forEach(function (sg) { var e = cyl(handle, 0.02, 0.1, M.rubber); e.rotation.x = Math.PI / 2; e.position.set(0, 0, sg * 0.19); }); handle.add(new T.Mesh(new T.SphereGeometry(0.028, 12, 10), M.metal)); }
       if (d.load === 'pulldown' && !d.handleW) [-1, 1].forEach(function (sg) { var e = cyl(handle, 0.02, 0.12, M.rubber); e.rotation.x = Math.PI / 2; e.position.set(0, 0, sg * 0.48); });
     }
     var single = null, battle = null, mine = null, hexb = null, plateC = null, mball = null, sball = null, backPad = null, kpads = null;
     if (d.load === 'zercher') bar = barbell(scene);
-    var ssbH = null; if (d.ssb && bar) { mats(); ssbH = [cyl(scene, 0.017, 1, MAT.metal, 12), cyl(scene, 0.017, 1, MAT.metal, 12)]; } // mangos de la barra de seguridad
+    var ssbH = null; if (d.ssb && bar) { mats(); ssbH = [0, 1, 2, 3].map(function () { return cyl(scene, 0.022, 1, MAT.metal, 12); }); } // mangos de la barra de seguridad
     if (d.load === 'medball') { mball = new T.Mesh(new T.SphereGeometry(0.15, 28, 20), new T.MeshStandardMaterial({ color: 0x2d3038, roughness: 0.8 })); mball.castShadow = true; scene.add(mball); }
     if (d.load === 'stabBall') { sball = new T.Mesh(new T.SphereGeometry(0.31, 36, 26), new T.MeshStandardMaterial({ color: 0x3a6fc4, roughness: 0.55 })); sball.castShadow = true; scene.add(sball); }
-    if (d.backPad) { backPad = new T.Group(); scene.add(backPad); box(backPad, 0.62, 0.07, 0.32, M.pad, 0, 0, 0); [-1, 1].forEach(function (sg) { cylZ(backPad, 0.045, 0.12, M.pad, 0.28, -0.07, sg * 0.14); box(backPad, 0.035, 0.035, 0.2, M.frame, -0.25, 0.0, sg * 0.24); box(backPad, 0.034, 0.15, 0.034, M.frame, -0.25, -0.06, sg * 0.322); }); }
+    if (d.backPad) { backPad = new T.Group(); scene.add(backPad); box(backPad, 0.54, 0.07, 0.24, M.pad, 0, 0, 0); [-1, 1].forEach(function (sg) { cylZ(backPad, 0.045, 0.12, M.pad, 0.28, -0.07, sg * 0.14); box(backPad, 0.035, 0.035, 0.2, M.frame, -0.25, 0.0, sg * 0.24); box(backPad, 0.034, 0.15, 0.034, M.frame, -0.25, -0.06, sg * 0.322); }); }
     // Rueda abdominal: rueda con eje y empuñaduras; el centro del eje está entre las manos
     var abW = null;
     if (d.load === 'abWheel') {
@@ -3750,8 +4455,13 @@
     var pecH = null;
     if (d.pecHandles) pecH = [0, 1].map(function () { return { grip: cyl(scene, 0.017, 0.2, M.rubber, 16), arm: beam(scene, V(0, 0, 0), V(0, 1, 0), 0.04, M.frame), drop: beam(scene, V(0, 0, 0), V(0, 1, 0), 0.04, M.frame) }; });
     if (d.pecPads) pecP = [0, 1].map(function () { return { pad: box(scene, 0.07, 0.2, 0.05, M.pad, 0, 0, 0), arm: beam(scene, V(0, 0, 0), V(0, 1, 0), 0.04, M.frame), drop: beam(scene, V(0, 0, 0), V(0, 1, 0), 0.04, M.frame) }; });
-    if (d.hipPad) { hPad = { pad: cylZ(scene, 0.06, 0.62, M.pad, 0, 0, 0), lev: [0, 1].map(function () { return beam(scene, V(0, 0, 0), V(0, 1, 0), 0.05, M.frame); }) }; }
+    if (d.hipPad) { hPad = { pad: cylZ(scene, 0.06, 0.62, M.pad, 0, 0, 0), lev: [0, 1].map(function () { return beam(scene, V(0, 0, 0), V(0, 1, 0), 0.05, M.frame); }), grip: [0, 1].map(function () { return beam(scene, V(0, 0, 0), V(0, 1, 0), 0.032, M.rubber); }) }; }
     if (d.load === 'feetDb') fDb = dumbbell(scene);
+    var legLev = null;
+    if (d.legLever) { // hiperextensión inversa: péndulo con eje a la altura de la cadera (por fuera), rodillo en los tobillos y bocín con disco abajo
+      legLev = { arms: [0, 1].map(function () { return beam(scene, V(0, 0, 0), V(0, 1, 0), 0.045, M.frame); }), roll: cylZ(scene, 0.045, 0.34, M.pad, 0, 0, 0), horn: cylZ(scene, 0.025, 0.5, M.metal, 0, 0, 0), plates: [-1, 1].map(function (sg) { var p = cylZ(scene, 0.17, 0.035, M.plate, 0, 0, 0); p.geometry = new T.CylinderGeometry(0.17, 0.17, 0.035, 36); return p; }) };
+      var llA = solve(poseAt(d, 0).f).hip; [-1, 1].forEach(function (sg) { box(scene, 0.06, llA.y, 0.06, M.frame, llA.x, llA.y / 2, sg * 0.28); cylZ(scene, 0.04, 0.08, M.metal, llA.x, llA.y, sg * 0.28); });
+    }
     if (d.beltPlate) {
       belt = { plate: cylX(scene, 0.16, 0.035, M.plate, 0, 0, 0), ch: [0, 1].map(function () { return beam(scene, V(0, 0, 0), V(0, 1, 0), 0.008, M.metal); }) };
       belt.plate.geometry = new T.CylinderGeometry(0.16, 0.16, 0.035, 40);
@@ -3815,6 +4525,48 @@
       var mpv = d.minePivot || [1.75, 0.07, 0]; box(scene, 0.12, 0.08, 0.12, M.frame, mpv[0], 0.04, mpv[2] || 0);
     }
     if (d.load === 'grips') handles2 = [dHandle(), dHandle()];
+    var levers = null, rotFrame = null, yoke = null;
+    if (d.fixedGrips) { var fgH = solve(poseAt(d, 0).f).hand; ['L', 'R'].forEach(function (k) { var h = fgH[k]; cylX(scene, 0.017, 0.14, M.rubber, h.x, h.y, h.z); box(scene, 0.035, h.y - 0.02, 0.035, M.frame, h.x - 0.06, (h.y - 0.02) / 2, h.z); }); } // asas fijas donde descansan las manos (manos quietas)
+    if (d.yoke) { // almohadillas sobre los hombros con agarres; se sujetan a un eje ('auto' o [x, y]), a dos guías verticales (rail: x) o al respaldo (back)
+      var yk = d.yoke, mk = function (w, mat) { return box(scene, w, 1, w, mat, 0, 0, 0); };
+      yoke = { pads: [box(scene, 0.12, 0.06, 0.15, M.pad, 0, 0, 0), box(scene, 0.12, 0.06, 0.15, M.pad, 0, 0, 0)], cross: mk(0.045, M.frame), arms: [mk(0.045, M.frameLight), mk(0.045, M.frameLight)], grips: yk.grips ? [mk(0.03, M.rubber), mk(0.03, M.rubber)] : null };
+      if (yk.pivot) {
+        var ypv = yk.pivot;
+        if (ypv === 'auto') {
+          var ysA = solve(poseAt(d, 0).f).sho.R, ysB = solve(poseAt(d, 0.5).f).sho.R, ym = ysB.clone().sub(ysA), yml = Math.max(ym.length(), 1e-3), yt = V(-1, 0.7, 0), yn = yt.clone().sub(ym.clone().multiplyScalar(yt.dot(ym) / (yml * yml))).normalize();
+          var ypp = ysA.clone().add(ysB).multiplyScalar(0.5).add(yn.multiplyScalar(Math.max(0.55, yml)));
+          ypv = [ypp.x - 0.05, ypp.y + 0.05];
+        }
+        yoke.piv = ypv;
+        [-1, 1].forEach(function (sg) { cylZ(scene, 0.045, 0.08, M.metal, ypv[0], ypv[1], sg * 0.3); box(scene, 0.07, ypv[1], 0.07, M.frame, ypv[0], ypv[1] / 2, sg * 0.3); });
+        box(scene, 0.06, 0.06, 0.6, M.frame, ypv[0], ypv[1], 0);
+      }
+      if (yk.rail != null) { [-1, 1].forEach(function (sg) { box(scene, 0.07, 2.2, 0.07, M.frame, yk.rail, 1.1, sg * 0.32); }); box(scene, 0.07, 0.07, 0.71, M.frame, yk.rail, 2.2, 0); }
+    }
+    if (d.leverFrame === 'overhead') { // marco que gira sobre un eje vertical encima de la cabeza (rotación de tronco): brazo arriba, barra que baja y travesaño entre los agarres
+      var rfA = solve(poseAt(d, 0).f), rfX = rfA.hip.x, rfY = Math.max(1.42, rfA.head.y + 0.16);
+      box(scene, 0.06, 2.0 - rfY, 0.06, M.frame, rfX, (2.0 + rfY) / 2, 0);
+      if (tw) beam(scene, V(rfX, 2.0, 0), V(tw.group.position.x, 2.0, tw.group.position.z), 0.06, M.frame);
+      if (tw) box(scene, 0.06, 2.0 - 1.46, 0.06, M.frame, tw.group.position.x, (2.0 + 1.46) / 2, tw.group.position.z);
+      rotFrame = { top: V(rfX, rfY, 0), a: box(scene, 0.045, 1, 0.045, M.frameLight, 0, 0, 0), b: box(scene, 0.04, 1, 0.04, M.frameLight, 0, 0, 0), c: box(scene, 0.035, 1, 0.035, M.frameLight, 0, 0, 0) };
+    } else if (d.load === 'grips' && !d.noLever) { // palanca rígida de la máquina a cada agarre (eje fijo con soporte a la torre): el agarre nunca flota
+      var lvA = solve(poseAt(d, 0).f).hand, lvB = solve(poseAt(d, d.keys ? (d.thumb || 0.5) : 0.5).f).hand;
+      var lvT = tw ? tw.group.position.clone().setY(1.1) : V(-0.6, 1.1, 0);
+      levers = ['L', 'R'].map(function (k) {
+        var a = lvA[k], b = lvB[k], mid = a.clone().add(b).multiplyScalar(0.5), m = b.clone().sub(a), ml = m.length(), piv;
+        if (d.leverPivot) piv = V(d.leverPivot[0], d.leverPivot[1], (k === 'L' ? -1 : 1) * d.leverPivot[2]);
+        else {
+          var t = lvT.clone().setZ(mid.z).sub(mid), n = ml > 0.02 ? t.clone().sub(m.clone().multiplyScalar(t.dot(m) / (ml * ml))) : t.clone();
+          if (n.length() < 1e-3) n = V(0, 1, 0);
+          piv = mid.clone().add(n.normalize().multiplyScalar(Math.max(0.38, ml * 0.75)));
+        }
+        var arm = box(scene, 0.035, 1, 0.035, M.frameLight, 0, 0, 0);
+        cylZ(scene, 0.035, 0.07, M.metal, piv.x, piv.y, piv.z);
+        var lf = tw && !d.leverFloor ? V(tw.group.position.x, Math.min(1.42, Math.max(0.1, piv.y)), tw.group.position.z) : V(piv.x, 0, piv.z); // leverFloor: soporte vertical al suelo
+        if (lf.distanceTo(piv) > 0.05) beam(scene, piv, lf, 0.05, M.frame);
+        return { arm: arm, piv: piv };
+      });
+    }
     if (d.load === 'cableR' || d.load === 'cableL') single = dHandle();
     if (d.load === 'battle') {
       var bMat = new T.MeshStandardMaterial({ color: 0x2a2c31, roughness: 0.95 });
@@ -3866,10 +4618,16 @@
     var maxY = Math.max.apply(null, pts.map(function (p) { return p.y; })) + 0.18;
     var minX = Math.min.apply(null, pts.map(function (p) { return p.x; })) - 0.2, maxX = Math.max.apply(null, pts.map(function (p) { return p.x; })) + 0.2;
     if (tw && !tw.compact) maxY = Math.max(maxY, 2.35);
+    if (kb) maxY += 0.14; // la pesa rusa sobresale por encima de la mano
+    if (d.flight) { var jfm = solve(poseAt(d, (d.flight[0] + d.flight[1]) / 2).f); maxY = Math.max(maxY, (jfm.hand.L.y + jfm.hand.R.y) / 2 + d.flight[2] + 0.32); } // el balón lanzado no sale del cuadro
     var cx = (minX + maxX) / 2, cy = cam.y != null ? cam.y : maxY / 2;
-    var ext = Math.max(maxX - minX, maxY, 1.4);
+    var ext = Math.max(maxX - minX, maxY, 1.4, 2 * (maxY - cy), 2 * cy); // con altura de cámara fija, que no se corte la cabeza ni los pies
     var dist = (ext / 2) / Math.tan(rad(15)) * 1.08 * (cam.dist || 1);
     var tgt = V(cx, cy, 0);
+    if (bar && !d.ez) { // que los discos de la barra no se salgan del cuadro (con perspectiva)
+      var rgt = V(Math.cos(rad(az)), 0, -Math.sin(rad(az))), bck = V(Math.cos(rad(el)) * Math.sin(rad(az)), Math.sin(rad(el)), Math.cos(rad(el)) * Math.cos(rad(az)));
+      js.forEach(function (jj) { var hm2 = d.load === 'back' ? jj.shoC : jj.hand.L.clone().add(jj.hand.R).multiplyScalar(0.5); [-0.76, 0.76].forEach(function (z) { var e = V(hm2.x, hm2.y, z).sub(tgt); dist = Math.max(dist, (Math.abs(e.dot(rgt)) + 0.16) / Math.tan(rad(15)) + e.dot(bck)); }); });
+    }
     camera.position.set(tgt.x + dist * Math.cos(rad(el)) * Math.sin(rad(az)), tgt.y + dist * Math.sin(rad(el)), tgt.z + dist * Math.cos(rad(el)) * Math.cos(rad(az)));
     camera.lookAt(tgt);
 
@@ -3878,6 +4636,8 @@
     function orient(mesh, pos, axis) { mesh.position.copy(pos); mesh.quaternion.setFromUnitVectors(V(0, 0, 1), axis.clone().normalize()); }
 
     var state = { j: null, solids: solids, held: held, meshList: meshList };
+    var armSup = null;
+    var autoRelax = null; // manos que no tienen nada que agarrar en todo el ciclo: sueltas, no en puño
     function update(phase) {
       var pr = poseAt(d, phase), f = pr.f, u = pr.u;
       var A = f.arms || {};
@@ -3891,13 +4651,14 @@
           var dx = smithX - bp.x;
           f = Object.assign({}, f, { hip: [f.hip[0] + dx, f.hip[1]] }); bp.x = smithX;
         }
-        f = Object.assign({}, f, { arms: A.bar === 'ssb' ? { relC: [0.27, -0.06], gw: 0.19, pole: [0, -1, 0.4], palm: 'neu' } : { ik: [bp.x, bp.y], gw: gw2, pole: pole, palm: 'pro' } }); // ssb: barra de seguridad, manos en los mangos por delante
+        f = Object.assign({}, f, { arms: A.bar === 'ssb' ? { relC: [0.26, -0.01], gw: 0.19, pole: [0, -1, 0.4], palm: 'neu' } : { ik: [bp.x, bp.y], gw: gw2, pole: pole, palm: 'pro' } }); // ssb: barra de seguridad, manos en los mangos por delante
         f._bar = bp;
       }
       if (hoff) f = Object.assign({}, f, { _hOff: hoffAt(phase) });
       if (boff) { var bn = boff.length, bx = clamp(phase, 0, 1) * (bn - 1), b0 = Math.floor(bx), b1 = Math.min(bn - 1, b0 + 1), bt = bx - b0; f = Object.assign({}, f, { _bOff: [(boff[b0][0] * (1 - bt) + boff[b1][0] * bt) / 1000, (boff[b0][1] * (1 - bt) + boff[b1][1] * bt) / 1000] }); }
+      if (!d.noHang && (f._bar || /^(hands|handR|handL|bar|kb|kb2|plate|plates|hexbar|single)$/.test(d.load || ''))) f = Object.assign({}, f, { _free: 1 }); /* noHang: manos apoyadas sobre pesas (plancha) */ // peso libre en la mano: si el brazo cuelga, se estira del todo
       var j = solve(f);
-      state.j = j;
+      state.j = j; j.autoRelax = autoRelax; j.armSup = armSup;
       if (model) model.pose(j); else poseBody(body, j);
       var lift = d.cyclic || d.keys ? 0 : (liftAt === 1 ? u : 1 - u);
       var hm = j.hand.L.clone().add(j.hand.R).multiplyScalar(0.5);
@@ -3907,7 +4668,7 @@
         if (smithX != null) bpos = V(smithX, bpos.y, 0);
         bar.position.copy(bpos);
         if (smithM) smithM.carriage.position.y = bpos.y;
-        if (ssbH) ['L', 'R'].forEach(function (k, i) { var sg = k === 'L' ? -1 : 1; segment(ssbH[i], bpos.clone().add(j.sideT.clone().multiplyScalar(0.17 * sg)).add(j.up.clone().multiplyScalar(0.03)), j.hand[k]); });
+        if (ssbH) ['L', 'R'].forEach(function (k, i) { var sg = k === 'L' ? -1 : 1; var s0 = bpos.clone().add(j.sideT.clone().multiplyScalar(0.19 * sg)).add(j.up.clone().multiplyScalar(0.03)), mid = s0.clone().add(j.fwd.clone().multiplyScalar(0.15)).add(j.up.clone().multiplyScalar(0.05)); segment(ssbH[i], s0, mid); segment(ssbH[i + 2], mid, j.hand[k]); }); // mango curvo: sale hacia delante por encima del hombro y baja a la mano
       }
       if (dbs.length === 2) ['L', 'R'].forEach(function (k, i) { orient(dbs[i], j.hand[k], handFrame(j, k).k); });
       else if (dbs.length === 1) {
@@ -3917,7 +4678,7 @@
         else if (d.load === 'overhead') {
           // sujetada por el disco superior con ambas manos: cuelga a lo largo de los antebrazos
           var fd = j.hand.R.clone().sub(j.el.R).add(j.hand.L.clone().sub(j.el.L)).normalize();
-          orient(dbs[0], hm.clone().add(fd.clone().multiplyScalar(0.1)), fd);
+          orient(dbs[0], hm.clone().add(j.up.clone().multiplyScalar(-0.035)), j.up); // cuelga en vertical: el disco de arriba descansa sobre las palmas
         }
         else if (d.load === 'single') orient(dbs[0], hm, V(0, 0, 1));
         else if (d.load === 'hip') orient(dbs[0], hm.clone().add(j.fwd.clone().multiplyScalar(0.03)), V(0, 0, 1)); // mancuerna atravesada sobre la cadera
@@ -3928,7 +4689,7 @@
         var kRack = j.el[kk].clone().sub(kh).normalize().multiplyScalar(0.12).add(j.palm[kk].clone().multiplyScalar(-1)).normalize(), kHang = d.kbHand[2] === 'down' ? V(0, -1, 0) : kh.clone().sub(j.sho[kk]).normalize(); // 'down': movimiento lento, la pesa cuelga a plomo
         var kd = kHang.multiplyScalar(1 - kw).add(kRack.multiplyScalar(kw)); if (kd.lengthSq() < 1e-6) kd = V(0, -1, 0); kd.normalize(); // f.kbRack: 0 colgando, 1 sobre el antebrazo
         kb.position.copy(kh); kb.quaternion.setFromUnitVectors(V(0, -1, 0), kd);
-      } else if (kb) { kb.position.copy(hm); kb.quaternion.setFromUnitVectors(V(0, -1, 0), hm.clone().sub(j.shoC).normalize()); }
+      } else if (kb) { var kh = d.load === 'handL' ? j.hand.L : d.load === 'handR' ? j.hand.R : hm, ks = d.load === 'handL' ? j.sho.L : d.load === 'handR' ? j.sho.R : j.shoC; kb.position.copy(kh); kb.quaternion.setFromUnitVectors(V(0, -1, 0), kh.clone().sub(ks).normalize()); } // pesa rusa en una mano o entre las dos
       if (handle) {
         if (d.load === 'ankle' || d.load === 'ankleSide') handle.position.copy(j.ank.R);
         else handle.position.copy(hm);
@@ -3945,6 +4706,24 @@
         }
       }
       if (handles2) ['L', 'R'].forEach(function (k, i) { orient(handles2[i], j.hand[k], handFrame(j, k).k); });
+      if (yoke) {
+        var yP = ['L', 'R'].map(function (k) { return j.sho[k].clone().add(j.up.clone().multiplyScalar(0.13)); }), yB = yP.map(function (p) { return p.clone().add(j.fwd.clone().multiplyScalar(-0.07)); });
+        yoke.pads.forEach(function (p, i) { p.position.copy(yP[i]); p.quaternion.setFromUnitVectors(V(0, 1, 0), j.up.clone().normalize()); });
+        segment(yoke.cross, yB[0], yB[1]);
+        yoke.arms.forEach(function (a, i) {
+          var sg = i ? 1 : -1, end = yoke.piv ? V(yoke.piv[0], yoke.piv[1], sg * 0.3) : d.yoke.rail != null ? V(d.yoke.rail, yB[i].y, sg * 0.32) : yB[i].clone().add(j.fwd.clone().multiplyScalar(-0.1));
+          segment(a, yB[i], end);
+        });
+        if (yoke.grips) ['L', 'R'].forEach(function (k, i) { segment(yoke.grips[i], yP[i].clone().add(j.fwd.clone().multiplyScalar(0.05)), j.hand[k]); });
+      }
+      if (rotFrame) {
+        var rfm = j.hand.L.clone().add(j.hand.R).multiplyScalar(0.5), rfc = V(rfm.x, rotFrame.top.y, rfm.z);
+        segment(rotFrame.a, rotFrame.top, rfc); segment(rotFrame.b, rfc, rfm); segment(rotFrame.c, j.hand.L, j.hand.R);
+      }
+      if (levers) ['L', 'R'].forEach(function (k, i) { // la palanca se une al extremo del agarre más cercano al eje
+        var ax = handFrame(j, k).k.clone().multiplyScalar(0.075), e1 = j.hand[k].clone().add(ax), e2 = j.hand[k].clone().sub(ax);
+        segment(levers[i].arm, levers[i].piv, e1.distanceTo(levers[i].piv) < e2.distanceTo(levers[i].piv) ? e1 : e2);
+      });
       if (d.load === 'zercher' && bar) { bar.position.copy(j.el.L.clone().add(j.el.R).multiplyScalar(0.5).add(j.up.clone().multiplyScalar(0.03))); bar.quaternion.set(0, 0, 0, 1); }
       if (mball) {
         var fl = d.flight, hb = hm.clone().add((d.ballAlongArms ? hm.clone().sub(j.shoC).normalize() : j.fwdT.clone()).multiplyScalar(0.06)); // con el tronco girado, el balón sigue la dirección de los brazos
@@ -3952,7 +4731,7 @@
         mball.position.copy(hb);
       }
       if (sball) { var am = j.ank.L.clone().add(j.ank.R).multiplyScalar(0.5); var bdy = Math.max(0, am.y - 0.31); sball.position.set(am.x + Math.sqrt(Math.max(0, 0.385 * 0.385 - bdy * bdy)), 0.31, 0); }
-      if (backPad) { backPad.position.copy(j.hip.clone().add(j.up.clone().multiplyScalar(0.28)).add(j.fwd.clone().multiplyScalar(-BACK - 0.035))); backPad.quaternion.setFromUnitVectors(V(1, 0, 0), j.up.clone()); }
+      if (backPad) { backPad.position.copy(j.hip.clone().add(j.up.clone().multiplyScalar(0.24)).add(j.fwd.clone().multiplyScalar(-BACK - 0.045))); /* acaba bajo los omóplatos: no se mete en la parte trasera del hombro */ backPad.quaternion.setFromUnitVectors(V(1, 0, 0), j.up.clone()); }
       if (pack) { pack.position.copy(j.hip.clone().add(j.up.clone().multiplyScalar(0.3)).add(j.fwd.clone().multiplyScalar(-(BACK + 0.11)))); pack.quaternion.setFromUnitVectors(V(1, 0, 0), j.up.clone()); }
       if (kb2) ['L', 'R'].forEach(function (k, i) { kb2[i].position.copy(j.hand[k]); kb2[i].quaternion.setFromUnitVectors(V(0, -1, 0), V(0, -1, 0)); });
       if (bandM) {
@@ -3988,17 +4767,23 @@
       });
       if (pecP) ['L', 'R'].forEach(function (k, i) { // almohadilla vertical por dentro del antebrazo; el brazo de la máquina gira sobre un eje encima del hombro
         var sg = k === 'L' ? -1 : 1, fm = j.el[k].clone().lerp(j.hand[k], 0.64), inw = V(0, 0, -sg), elbF = j.hand[k].clone().sub(j.sho[k]); elbF.y = 0; elbF.normalize();
-        var pc = fm.clone().add(inw.clone().multiplyScalar(0.082)).add(elbF.clone().multiplyScalar(0.02)); pecP[i].pad.position.copy(pc); pecP[i].pad.quaternion.setFromUnitVectors(V(0, 1, 0), j.hand[k].clone().sub(j.el[k]).normalize()); // a lo largo del antebrazo
+        var pc = fm.clone().add(inw.clone().multiplyScalar(0.055)).add(elbF.clone().multiplyScalar(0.05)); // pegada al antebrazo por delante y por dentro, donde empuja pecP[i].pad.position.copy(pc); pecP[i].pad.quaternion.setFromUnitVectors(V(0, 1, 0), j.hand[k].clone().sub(j.el[k]).normalize()); // a lo largo del antebrazo
         var piv = V(j.sho[k].x, j.sho[k].y + 0.42, j.sho[k].z), top = pc.clone().add(V(0, 0.2, 0)); segment(pecP[i].arm, piv, V(top.x, piv.y, top.z)); segment(pecP[i].drop, V(top.x, piv.y, top.z), top);
       });
       if (hPad) { // almohadilla sobre la pelvis (cara anterior) y palancas hacia el eje detrás del banco
-        var hp0 = j.hip.clone().add(j.fwd.clone().multiplyScalar(0.17)).add(j.up.clone().multiplyScalar(0.07)); // sobre la pelvis, por encima del pliegue de la cadera hPad.pad.position.copy(hp0);
-        [-1, 1].forEach(function (sg, i) { segment(hPad.lev[i], V(hp0.x, hp0.y, sg * 0.33), V(d.hipPad[0], d.hipPad[1], sg * 0.33)); });
+        var hp0 = j.hip.clone().add(j.fwd.clone().multiplyScalar(0.2)).add(j.up.clone().multiplyScalar(0.12)); hPad.pad.position.copy(hp0); // sobre la pelvis, por encima del pliegue de la cadera
+        [-1, 1].forEach(function (sg, i) { segment(hPad.lev[i], V(hp0.x, hp0.y, sg * 0.33), V(d.hipPad[0], d.hipPad[1], sg * 0.33)); var hh = j.hand[sg < 0 ? 'L' : 'R']; segment(hPad.grip[i], hh, V(hh.x, hh.y, sg * 0.35)); /* asa corta de la mano a la palanca */ });
       }
       if (fDb) { // mancuerna sujeta entre los pies, a lo largo de las tibias
         var am2 = j.ank.L.clone().add(j.ank.R).multiplyScalar(0.5), shd = am2.clone().sub(j.knee.L.clone().add(j.knee.R).multiplyScalar(0.5)).normalize();
         var fdm = j.footDir.L.clone().add(j.footDir.R).normalize(), fum = j.footUp.L.clone().add(j.footUp.R).normalize(); fDb.position.copy(am2.clone().add(fdm.multiplyScalar(0.09)).add(fum.multiplyScalar(-0.05))); // el disco de arriba apoya en las plantas
         fDb.quaternion.setFromUnitVectors(V(0, 0, 1), shd);
+      }
+      if (legLev) {
+        var lam = j.ank.L.clone().add(j.ank.R).multiplyScalar(0.5), lpv = j.hip.clone(), ldir = lam.clone().sub(lpv).normalize(), lend = lam.clone().add(ldir.clone().multiplyScalar(0.12));
+        [-1, 1].forEach(function (sg, i) { segment(legLev.arms[i], V(lpv.x, lpv.y, sg * 0.28), V(lend.x, lend.y, sg * 0.28)); });
+        legLev.roll.position.copy(lam.clone().sub(ldir.clone().multiplyScalar(0.1)).add(V(ldir.y, -ldir.x, 0).multiplyScalar(0.09))); // por detrás de las pantorrillas (lado hacia el que suben)
+        legLev.horn.position.copy(lend); legLev.plates.forEach(function (p, i) { p.position.set(lend.x, lend.y, (i ? 1 : -1) * 0.2); p.rotation.set(Math.PI / 2, 0, 0); });
       }
       if (belt) { // disco colgando del cinturón por delante de los muslos
         var bh = j.hip.clone().add(j.fwd.clone().multiplyScalar(0.11)).add(j.up.clone().multiplyScalar(-0.02));
@@ -4033,7 +4818,7 @@
       if (kpads) ['L', 'R'].forEach(function (k, i) { var sg = k === 'L' ? -1 : 1, td = j.knee[k].clone().sub(j.hipJ[k]); td.y = 0; td.normalize(); var nn = V(-td.z, 0, td.x), kp = j.knee[k].clone().add(td.clone().multiplyScalar(-0.03)).add(nn.multiplyScalar(sg * (d.kneePads === 'out' ? 0.105 : -0.105))); kpads[i].position.copy(kp); kpads[i].rotation.y = -Math.atan2(td.z, td.x); });
       if (hexb) { hexb.position.copy(V(hm.x, hm.y, 0)); }
       if (plateC && d.plateAtHands) { // disco entre las manos: 'squeeze' apretado entre las palmas, 'grip' agarrado por los lados
-        plateC.position.copy(hm); if (d.plateAtHands === 'squeeze') plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.hand.R.clone().sub(j.hand.L).normalize()); else plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.fwdT.clone());
+        if (d.plateAtHands === 'forehead') { plateC.position.copy(j.head.clone().add(j.headFwd.clone().multiplyScalar(0.235))); plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.headFwd.clone()); } else { plateC.position.copy(hm); if (d.plateAtHands === 'squeeze') plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.hand.R.clone().sub(j.hand.L).normalize()); else plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.fwdT.clone()); }
       } else if (plateC) { plateC.position.copy(j.shoC.clone().add(j.fwdT.clone().multiplyScalar(0.235)).add(j.up.clone().multiplyScalar(-0.1))); plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.fwdT.clone()); }
       if (mine) { var mpv2 = d.minePivot || [1.75, 0.07, 0], pv = V(mpv2[0], mpv2[1], mpv2[2] || 0), hk = d.mineBoth ? j.hand.L.clone().add(j.hand.R).multiplyScalar(0.5) : j.hand[d.side === 'L' ? 'L' : 'R'], dirM = hk.clone().sub(pv).normalize(); mine.position.copy(pv); mine.quaternion.setFromUnitVectors(V(0, 0, 1), dirM); mine.scale.z = (hk.distanceTo(pv) + (d.mineOver || 0.02)) / 2.0; }
       if (single) { var sk2 = d.load === 'cableR' ? 'R' : 'L'; orient(single, j.hand[sk2], handFrame(j, sk2).k); }
@@ -4061,8 +4846,8 @@
       }
       if (eqp.handles) {
         [j.hand.L, j.hand.R].forEach(function (h, i) {
-          var z = i ? 0.27 : -0.27; eqp.handles[i].position.set(h.x, h.y, z);
-          segment(eqp.arms[i], V(eqp.pivot.x, eqp.pivot.y, i ? 0.34 : -0.34), V(h.x, h.y - 0.06, i ? 0.34 : -0.34));
+          var sg = i ? 1 : -1, ez = h.z + sg * 0.07; eqp.handles[i].position.set(h.x, h.y, h.z); // el agarre sigue a la mano (también en las máquinas convergentes)
+          segment(eqp.arms[i], V(eqp.pivot.x, eqp.pivot.y, sg * 0.34), V(h.x, h.y - 0.06, ez));
         });
       }
       if (eqp.kneePad) eqp.kneePad.position.set(j.knee.R.x - 0.02, j.knee.R.y + 0.1, 0);
@@ -4078,6 +4863,7 @@
         var kk = stp.userData.k + f.stairs, x = 0.17 - 0.25 * kk + 0.065, y = 0.44 - 0.2 * kk - 0.025;
         stp.position.set(x, y, 0); stp.visible = y > 0.02 && y < 0.7;
       });
+      if (eqp.rowH) { var rhm = j.hand.L.clone().add(j.hand.R).multiplyScalar(0.5); eqp.rowH.position.copy(rhm); segment(eqp.rowStrap, rhm, V(0.94, 0.6, 0)); }
       if (eqp.ell && f.ell) {
         var E = f.ell, cr0 = V(0.86, 0.33, 0);
         [['R', 1], ['L', -1]].forEach(function (q, i) {
@@ -4143,6 +4929,43 @@
         }
       }
     }
+    (function () {
+      var bodySet = new Set(body ? Object.keys(body.m).map(function (n) { return body.m[n]; }) : []); // sin modelo, el cuerpo de piezas también está en meshList
+      var eqA = meshList.concat(solids.filter(function (m) { return meshList.indexOf(m) < 0; })).filter(function (m) { var s = new T.Box3().setFromObject(m).getSize(V(0, 0, 0)); return !m.isSkinnedMesh && !bodySet.has(m) && s.x < 3 && s.y < 3 && s.z < 3 && s.x * s.y * s.z < 0.6; }), bx = new T.Box3(), far = { L: true, R: true };
+      [0, 0.25, 0.5, 0.75].forEach(function (ph) {
+        update(ph); scene.updateMatrixWorld(true);
+        ['L', 'R'].forEach(function (k) { var h = state.j.hand[k]; if (!far[k] || !h) return; if (h.y < 0.12) { far[k] = false; return; } /* apoyada en el suelo: la decide la postura */ eqA.forEach(function (m) { var o = m, vis = true; while (o) { if (!o.visible) vis = false; o = o.parent; } if (vis && bx.setFromObject(m).distanceToPoint(h) < 0.1) far[k] = false; }); });
+      });
+      // con carga, solo la mano libre de un ejercicio a una mano (las asas de polea y máquina no siempre están en meshList)
+      if (d.load !== 'none' && far.L && far.R) far = { L: false, R: false };
+      autoRelax = far;
+      // codo apoyado (banco Scott, respaldo, suelo): el codo lo fija la postura y no se recalcula con las medidas del modelo
+      var sup = { L: false, R: false }, eqV = eqA.filter(function (m) { return m.visible; }), snaps = [];
+      [0, 0.25, 0.5, 0.75].forEach(function (ph) { update(ph); scene.updateMatrixWorld(true); var jj = state.j; snaps.push({ b: eqV.map(function (m) { return new T.Box3().setFromObject(m); }), el: { L: jj.el.L && jj.el.L.clone(), R: jj.el.R && jj.el.R.clone() }, h: { L: jj.hand.L && jj.hand.L.clone(), R: jj.hand.R && jj.hand.R.clone() }, sh: { L: jj.sho.L.clone(), R: jj.sho.R.clone() } }); });
+      var fixed = eqV.map(function (m, i) { var z = snaps[0].b[i].getSize(V(0, 0, 0)); return z.x * z.y * z.z > 0.03 || !snaps.every(function (sn) { return ['L', 'R'].some(function (k) { return sn.h[k] && sn.b[i].distanceToPoint(sn.h[k]) < 0.12; }); }); }); // lo que va pegado a una mano todo el ciclo (pesas, asas) no es apoyo
+      snaps.forEach(function (sn) { ['L', 'R'].forEach(function (k) { var e = sn.el[k], h = sn.h[k]; if (!e || !h) return; if (e.y < 0.12) sup[k] = true; var pts = [e, e.clone().lerp(h, 0.25), e.clone().lerp(h, 0.5)]; /* solo codo y antebrazo: un brazo junto al respaldo no está apoyado */ sn.b.forEach(function (b, i) { if (!fixed[i] || b.distanceToPoint(h) < 0.06) return; pts.forEach(function (p) { if (b.distanceToPoint(p) < 0.035) sup[k] = true; }); }); }); });
+      armSup = sup;
+    })();
+    // encuadre final: que nada visible (cuerpo, pies, discos, máquina) se salga del cuadro en todo el ciclo; si algo se sale, recentra y aleja lo justo
+    (function () {
+      var bonesW = []; scene.traverse(function (o) { if (o.isBone) bonesW.push(o); });
+      var eqM = meshList.filter(function (m) { var s = new T.Box3().setFromObject(m).getSize(V(0, 0, 0)); return s.x < 3 && s.y < 3 && s.z < 3 && s.y > 0.03; }); // sin suelo ni colchonetas
+      camera.updateMatrixWorld();
+      var rg = V(0, 0, 0).setFromMatrixColumn(camera.matrixWorld, 0), uc = V(0, 0, 0).setFromMatrixColumn(camera.matrixWorld, 1), bk = V(0, 0, 0).setFromMatrixColumn(camera.matrixWorld, 2);
+      var t15 = Math.tan(rad(15)), pts = [], bx = new T.Box3();
+      [0, 0.0625, 0.125, 0.1875, 0.25, 0.3125, 0.375, 0.4375, 0.5, 0.5625, 0.625, 0.6875, 0.75, 0.8125, 0.875, 0.9375].forEach(function (ph) {
+        update(ph); scene.updateMatrixWorld(true);
+        bonesW.forEach(function (b) { var bp = V(0, 0, 0).setFromMatrixPosition(b.matrixWorld); pts.push([bp, 0.07]); if (/Head$/.test(b.name)) pts.push([bp.clone().add(V(0, 1, 0).applyQuaternion(b.getWorldQuaternion(new T.Quaternion())).multiplyScalar(0.15)), 0.06]); }); // la coronilla está ~15 cm por encima del hueso de la cabeza
+        eqM.forEach(function (m) { if (!m.visible) return; bx.setFromObject(m); [bx.min.x, bx.max.x].forEach(function (x) { [bx.min.y, bx.max.y].forEach(function (y) { [bx.min.z, bx.max.z].forEach(function (z) { pts.push([V(x, y, z), 0.02]); }); }); }); });
+      });
+      function needAt(t) { var n = 0; pts.forEach(function (q) { var e = q[0].clone().sub(t), dp = e.dot(bk); n = Math.max(n, (Math.abs(e.dot(rg)) + q[1]) / t15 + dp, (Math.abs(e.dot(uc)) + q[1]) / t15 + dp); }); return n * 1.03; }
+      var d0 = camera.position.distanceTo(tgt);
+      // siempre se ajusta: si el cuerpo queda pequeño también se acerca (sin pasar de la mitad de la distancia inicial)
+      var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      pts.forEach(function (q) { var e = q[0].clone().sub(tgt), x = e.dot(rg), y = e.dot(uc); x0 = Math.min(x0, x - q[1]); x1 = Math.max(x1, x + q[1]); y0 = Math.min(y0, y - q[1]); y1 = Math.max(y1, y + q[1]); });
+      var t2 = tgt.clone().add(rg.clone().multiplyScalar((x0 + x1) / 2)).add(uc.clone().multiplyScalar((y0 + y1) / 2));
+      camera.position.copy(t2).add(bk.clone().multiplyScalar(Math.max(needAt(t2), d0 * 0.5))); camera.lookAt(t2); camera.updateMatrixWorld();
+    })();
     update(d.keys ? (d.thumb || 0.5) : 0.42);
     return { scene: scene, camera: camera, update: update, label: '', state: state, def: d, _setHOff: function (a) { hoff = a; }, _setBOff: function (a) { boff = a; } };
   }
@@ -4171,8 +4994,8 @@
   var BODYMAP_REGIONS = {
     chest: ['pecs', 'pecsU'], back: ['latsV', 'traps', 'scapV', 'lowbackV'], shoulders: ['delts'], biceps: ['biceps'],
     triceps: ['triceps'], forearms: ['forearms', 'brachiorad', 'forearmFlex', 'forearmExt'], quads: ['quadsV', 'hipFlex'], hamstrings: ['hams'],
-    glutes: ['glutes'], calves: ['calves', 'soleus', 'tibialis'], core: ['absV'], obliques: ['obliques'], traps: ['traps'], lats: ['latsV'],
-    upperBack: ['scapV'], lowerBack: ['lowbackV'], abductors: ['gluteMed'], adductors: ['adductors', 'adductorsV'], neck: ['neck']
+    glutes: ['glutes'], calves: ['calves', 'soleus', 'tibialis'], core: ['abs', 'obliques', 'serratus'], obliques: ['obliques'], traps: ['traps'], lats: ['latsV'],
+    upperBack: ['scapV'], lowerBack: ['lowbackV'], abductors: ['gluteMed'], adductors: ['adductors', 'adductorsV'], neck: ['neckSCM', 'neckBack']
   };
   function bodyMapMaterial(baseHex) {
     var mat = new T.MeshStandardMaterial({ color: baseHex, roughness: 0.6, metalness: 0, side: T.DoubleSide });

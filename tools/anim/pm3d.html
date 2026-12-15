@@ -14,7 +14,7 @@ new THREE.GLTFLoader().load('../../Resources/body.glb',function(g){
   var off=document.createElement('canvas');off.width=off.height=SZ;var r=FORJA3D.makeRenderer(off);r.setPixelRatio(1);r.setSize(SZ,SZ,false);
   var G=document.getElementById('g');
   list.forEach(function(it){var p=it.split(':');try{var st=FORJA3D.createStage(p[0],p[1],undefined,+(new URLSearchParams(location.search).get('v')||1));st.camera.aspect=1;st.camera.updateProjectionMatrix();
-    phs.forEach(function(ph){st.update(ph);r.render(st.scene,st.camera);var d=document.createElement('div');d.className='c';var c=document.createElement('canvas');c.width=c.height=SZ;c.getContext('2d').drawImage(off,0,0);d.appendChild(c);d.appendChild(document.createTextNode(it+' '+ph));G.appendChild(d);});
+    var HZ=new URLSearchParams(location.search).get('hand');phs.forEach(function(ph){st.update(ph);if(HZ){var hp=st.state.j.hand[HZ].clone(),dir=st.camera.position.clone().sub(hp).normalize();st.camera.position.copy(hp).add(dir.multiplyScalar(0.42));st.camera.lookAt(hp);st.camera.updateMatrixWorld();}r.render(st.scene,st.camera);var d=document.createElement('div');d.className='c';var c=document.createElement('canvas');c.width=c.height=SZ;c.getContext('2d').drawImage(off,0,0);d.appendChild(c);d.appendChild(document.createTextNode(it+' '+ph));G.appendChild(d);});
   }catch(e){document.getElementById('err').textContent+=it+': '+e.message+'\n'+e.stack+'\n';}});
   document.title='listo';
 },undefined,function(e){document.getElementById('err').textContent='GLB: '+e;});
