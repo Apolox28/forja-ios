@@ -105,7 +105,7 @@
     B: { hip: [-0.1, 0.9], torso: 78, head: -25, legsL: { ik: [0.0, ANK], fw: 0.1 }, legsR: { th: -78, sh: -82, fw: 0.1, foot: 80 }, armsR: { rel: [0.03, HANG, 0.03], palm: 'pro' }, armsL: { rel: [0.02, HANG, 0.05], palm: 'neu' } } });
   // Hiperextensiones con disco abrazado al pecho
   variant('hyperextWeighted', 'hyperext', { load: 'plate', plateAtHands: 'grip' }); // disco en la nuca, agarrado por los lados: se ve desde arriba
-  eachArm('hyperextWeighted', function (a) { a.relC = [-0.13, 0.2]; a.gw = 0.3; a.palm = 'neu'; a.pole = [-0.3, 0, 1]; return a; });
+  eachArm('hyperextWeighted', function (a) { a.relC = [-0.05, 0.15]; a.gw = 0.15; a.palm = 'neu'; a.pole = [-0.3, 0, 1]; return a; });
   // Superman: boca abajo en el suelo; se elevan a la vez el pecho, los brazos y las piernas
   variant('superman', 'hyperext', { scene: ['mat'], cam: { az: 30, y: 0.25 },
     A: { hip: [0, 0.165], torso: 89, head: -14, legs: { th: -90, sh: -90, fw: 0.1, foot: 72 }, arms: { ua: 90, fa: 90, palm: [0, -1, 0], gw: 0.25 } },

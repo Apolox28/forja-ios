@@ -49,3 +49,4 @@
 - hyperextWeighted: el disco por defecto mira con la normal al suelo y desde las dos cámaras se ve de canto; necesitaría otra orientación en el motor. pullupNeutral ya tiene agarres paralelos (dudoso).
 - Tanda 12: hyperextWeighted disco en la nuca (plateAtHands grip); lateralLeanAway brazo dcho por objetivo de mano a 0,54 m del hombro (agarre ≤0,7 cm); mbRotThrow lanzamiento lateral (sideThrow en el motor); snowboard canto puntas/talones con cadera y brazos; climbing presas en las manos y bajo las puntas de los pies.
 - pullupSternum sin cerrar: toda pose con el pecho a la barra deja 1,7-1,8 cm de roce (meshtest satura); el horneado bakeBar aparta el cuerpo 7-15 cm, demasiado. manMaker queda con la secuencia original (retimes dan tirones de codo ≥31°).
+- Tanda 12b: hyperextWeighted relC [-0.05,0.15] gw 0.15: manos al canto del disco (29 cm entre centros), disco apoyado tras la cabeza (centro a 14 cm de la base del cuello); a -0.04 ya roza Spine2.
