@@ -44,3 +44,6 @@
 - kbClean: clave extra 0.78 (bajada por delante de los muslos, sin roce de la pesa). toeTouch A también relC (coherencia).
 - pullupSternum: con el pecho más alto, la malla siempre roza la barra 1,7 cm (>1,5) aunque cambie la ruta; el horneado parece empujar contra la barra. Pendiente (sigue como en tanda 8).
 - Tanda 10: lateralLunge (paso 1.0, cadera [-0.2,0.6,0.7]: pierna izq. recta 2°, der. 93°), landminePress/SquatPress arriba relC [0.26-0.28,0.54] straight 1, cleanJerk drive [0.21,0.28] (barra 13-18 cm delante de la cara), trxTriceps cam az 10, bandFly postes, gorillaRow pesas separadas ±14 cm + pies fw 0.58 + sin 3ª pesa (motor: kb no se crea con load kb2), calfDbSingle eqOv máquina propia (cloneP perdía la función) y stack false.
+- manMaker: la flexión (0.07) y los remos (0.2/0.32) existen; alargar la plancha comprime el resto en fases y motion.js (por fase, sin periodo) marca tirones. Sin cambio.
+- Tanda 11: reverseHyper fixedGrips + manos a [0.82,0.8] gw 0.24 (asas con poste delante de la cabecera); deltStretch codo doblado: R ik [0.3,1.36,-0.22] pole [1,-0.2,0.3], L en el antebrazo [0.24,1.3,0.06] (codo 19 cm delante del hombro).
+- hyperextWeighted: el disco por defecto mira con la normal al suelo y desde las dos cámaras se ve de canto; necesitaría otra orientación en el motor. pullupNeutral ya tiene agarres paralelos (dudoso).
