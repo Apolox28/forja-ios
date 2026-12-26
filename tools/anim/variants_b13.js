@@ -11,7 +11,7 @@
       A: { hip: [-0.13, 0.9], torso: 42, head: -14, arms: { ik: [0.2, 0.68], gw: 0.25, pole: [-1, 0.4, 0.4], palm: 'sup' } },
       B: { hip: [-0.13, 0.9], torso: 42, head: -14, arms: { ik: [0.02, 0.88], gw: 0.25, pole: [-1, 0.4, 0.4], palm: 'sup' } } });
     // Peso muerto con agarre de arrancada: manos muy abiertas
-    variant('deadliftSnatchGrip', 'deadlift', { s: ['traps', 'hams', 'lowback', 'forearms'] }); kmap('deadliftSnatchGrip', function (a) { a.gw = 0.37; return a; });
+    variant('deadliftSnatchGrip', 'deadlift', { keys: hingeKeys([[-0.3, 0.6, 72, 0.225], [-0.31, 0.7, 72, 0.34], [-0.32, 0.83, 68, 0.45], [-0.29, 0.9, 60, 0.58], [-0.24, 0.94, 48, 0.7], [-0.1, 0.97, 24, 0.82], [-0.02, 0.97, 2, 0.83]], 0.082), s: ['traps', 'hams', 'lowback', 'forearms'] }); kmap('deadliftSnatchGrip', function (a) { a.gw = 0.44; return a; }); // agarre de arrancada: manos a ~0,9 m
     P.deadliftSnatchGrip.keys = P.deadliftSnatchGrip.keys.map(function (kv) { var p = cloneP(kv[1]); if (p.hip) { var dr = 0.035; p.torso = (p.torso || 0) - 4 * Math.max(0, Math.min(1, (0.97 - p.hip[1]) / 0.35)); p.hip = [p.hip[0], p.hip[1] - dr]; } return [kv[0], p]; });
     // Curl predicador inverso: agarre prono, trabaja el braquiorradial
     variant('preacherCurlRev', 'preacherCurl', { p: ['brachiorad', 'biceps'], s: ['forearmExt'] }); eachArm('preacherCurlRev', function (a) { a.palm = 'pro'; return a; });

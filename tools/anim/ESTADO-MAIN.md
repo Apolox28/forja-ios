@@ -50,3 +50,8 @@
 - Tanda 12: hyperextWeighted disco en la nuca (plateAtHands grip); lateralLeanAway brazo dcho por objetivo de mano a 0,54 m del hombro (agarre ≤0,7 cm); mbRotThrow lanzamiento lateral (sideThrow en el motor); snowboard canto puntas/talones con cadera y brazos; climbing presas en las manos y bajo las puntas de los pies.
 - pullupSternum sin cerrar: toda pose con el pecho a la barra deja 1,7-1,8 cm de roce (meshtest satura); el horneado bakeBar aparta el cuerpo 7-15 cm, demasiado. manMaker queda con la secuencia original (retimes dan tirones de codo ≥31°).
 - Tanda 12b: hyperextWeighted relC [-0.05,0.15] gw 0.15: manos al canto del disco (29 cm entre centros), disco apoyado tras la cabeza (centro a 14 cm de la base del cuello); a -0.04 ya roza Spine2.
+
+## 26-12 tanda A (orden: mejorar biomecánica)
+Hecho: banca (codos ~60°, close 37°, JM bloquea, sin rack con mancuernas), benchDip (codos atrás), peso muerto/deficit/snatch (despegue sin plegarse, extensión progresiva), RDL (rodilla ~157°), remo sentado (polea baja dibujada, codos cerrados, poste bajo el cojín), polea en todo cable con anclaje, Bradford (libra la cabeza ≥15 cm), ohpSmith (vertical delante de la cara), chin-ups estiradas abajo (165°), curlIncline (cuelga estirado, codo sin irse atrás), curl21 (barra delante de muslos), seatedRowMachine.
+Batería 460 = base (costuras 3 viejas, tirón swim, malla 6 viejas, self 19 viejas).
+Siguiente: grupos 7-8 del Supervisor por causa común: recepción de cargadas, caminar rodilla 90°, máquinas que faltan (beltSquat, nordic), poleas de cable sueltas, front rack, pullupSternum, manMaker.

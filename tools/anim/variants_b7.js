@@ -1,7 +1,7 @@
   // ================= Lote 7: variantes sueltas de la biblioteca =================
   (function () {
     // Curl 21: 7 repeticiones de la mitad inferior, 7 de la superior y 7 completas (aquí una de cada)
-    var dn = { ua: 2, fa: 4, palm: 'sup' }, md = { ua: 5, fa: 82, palm: 'sup' }, up = { ua: 10, fa: 150, palm: 'sup' };
+    var dn = { ua: 8, fa: 12, palm: 'sup' }, md = { ua: 5, fa: 82, palm: 'sup' }, up = { ua: 10, fa: 150, palm: 'sup' }; // abajo la barra queda delante de los muslos (con el brazo vertical se metía 2 cm)
     function cp(a) { return { hip: STAND, torso: 0, legs: FEET, arms: a }; }
     variant('curl21', 'curl', { A: null, B: null, s: ['brachiorad', 'forearms'], period: 5600, thumb: 0.44,
       keys: [[0, cp(dn)], [0.11, cp(md)], [0.22, cp(dn)], [0.33, cp(md)], [0.44, cp(up)], [0.55, cp(md)], [0.66, cp(dn)], [0.83, cp(up)], [1, cp(dn)]] });
@@ -43,7 +43,7 @@
   (function () {
     function grip(k, gw, palm, pole, y) { eachArm(k, function (a) { a.gw = gw; a.palm = palm; a.pole = pole; if (y) a.ik = [a.ik[0], y]; return a; }); }
     // Supinas (chin-up): agarre al ancho de hombros, palmas hacia la cara y codos por delante; se ve de frente
-    variant('chinup', 'pullup', { s: ['biceps', 'deltsR', 'traps'], cam: { az: 35, el: 8 } }); grip('chinup', 0.17, 'sup', [0.9, -1, 0.35]);
+    variant('chinup', 'pullup', { s: ['biceps', 'deltsR', 'traps'], cam: { az: 35, el: 8 }, A: { hip: [-0.03, 1.27] } }); /* agarre estrecho: los brazos van verticales y el cuerpo cuelga 5 cm más abajo para que el codo quede estirado (antes 127°) */ grip('chinup', 0.17, 'sup', [0.9, -1, 0.35]);
     // Agarre neutro: asas paralelas colgadas de la barra, palmas enfrentadas
     variant('pullupNeutral', 'pullup', { s: ['biceps', 'brachiorad', 'deltsR', 'traps'], cam: { az: 35, el: 8 },
       boxes: [[0.0, 2.133, 0.25, 0.3, 0.027, 0.027, 1], [0.0, 2.133, -0.25, 0.3, 0.027, 0.027, 1], [-0.12, 2.22, 0.25, 0.025, 0.025, 0.09, 1], [0.12, 2.22, 0.25, 0.025, 0.025, 0.09, 1], [-0.12, 2.22, -0.25, 0.025, 0.025, 0.09, 1], [0.12, 2.22, -0.25, 0.025, 0.025, 0.09, 1]] });
@@ -54,7 +54,7 @@
     variant('pullupWeighted', 'pullup', { beltPlate: true });
     variant('chinupWeighted', 'chinup', { beltPlate: true });
     // Supinas asistidas: de rodillas en la plataforma, agarre supino
-    variant('chinupAssisted', 'pullupAssisted', { s: ['biceps', 'deltsR', 'traps'], cam: { az: 35, el: 8 } }); grip('chinupAssisted', 0.17, 'sup', [0.9, -1, 0.35]);
+    variant('chinupAssisted', 'pullupAssisted', { s: ['biceps', 'deltsR', 'traps'], cam: { az: 35, el: 8 }, A: { hip: [-0.03, 1.27] } }); grip('chinupAssisted', 0.17, 'sup', [0.9, -1, 0.35]);
   })();
   // ---------------- Pedidos nuevos ----------------
   // Remo en T con pecho apoyado: pecho en el banco inclinado, agarre neutro cerrado en la palanca, codos pegados hacia atrás
