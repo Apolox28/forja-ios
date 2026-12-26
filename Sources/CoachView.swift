@@ -148,6 +148,41 @@ final class CoachModel: ObservableObject {
 
     """
 
+    /// Imágenes de la última pregunta, para poder reintentarla tal cual.
+    private var lastImages: [String] = []
+    private var lastContext = ""
+    private var background = UIBackgroundTaskIdentifier.invalid
+
+    private func endBackground() {
+        guard background != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(background)
+        background = .invalid
+    }
+
+    /// Vuelve a enviar la última pregunta cuando la respuesta no llegó.
+    func retry(context: String, library: [Exercise]) async {
+        guard !sending, let last = messages.last, last.role == "user" else { return }
+        messages.removeLast()
+        // Con imagen se repite el contexto original, que avisa de si es foto o vídeo.
+        await send(last.text, context: lastImages.isEmpty ? context : lastContext, library: library, images: lastImages)
+    }
+
+    /// Envía la petición. iOS suele cortar conexiones que llevaban un rato dormidas: se repite con una sesión nueva antes de rendirse.
+    private static func post(_ req: URLRequest) async throws -> Data {
+        let transient: Set<URLError.Code> = [.networkConnectionLost, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed]
+        var attempt = 0
+        while true {
+            let session = URLSession(configuration: .ephemeral)
+            defer { session.finishTasksAndInvalidate() }
+            do {
+                return try await session.data(for: req).0
+            } catch let e as URLError where transient.contains(e.code) && attempt < 2 {
+                attempt += 1
+                try? await Task.sleep(nanoseconds: 700_000_000 * UInt64(attempt))
+            }
+        }
+    }
+
     func send(_ text: String, context: String, library: [Exercise], images: [String] = []) async {
         let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !sending else { return }
@@ -155,12 +190,21 @@ final class CoachModel: ObservableObject {
         errorText = nil
         messages.append(CoachMessage(role: "user", text: question, imageCount: images.isEmpty ? nil : images.count))
         persist()
+        lastImages = images
+        lastContext = context
         sending = true
-        defer { sending = false }
+        // Unos segundos extra para terminar si se bloquea la pantalla o se cambia de app.
+        background = UIApplication.shared.beginBackgroundTask { [weak self] in
+            Task { @MainActor in self?.endBackground() }
+        }
+        defer {
+            sending = false
+            endBackground()
+        }
 
         var req = URLRequest(url: CoachConfig.endpoint)
         req.httpMethod = "POST"
-        req.timeoutInterval = 60
+        req.timeoutInterval = 90
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("forja-ios", forHTTPHeaderField: "X-Forja-App")
         req.setValue(CoachConfig.deviceID, forHTTPHeaderField: "X-Forja-Device")
@@ -170,10 +214,9 @@ final class CoachModel: ObservableObject {
         ]
         if !images.isEmpty { payload["images"] = images }
         req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
-        if !images.isEmpty { req.timeoutInterval = 90 }
 
         do {
-            let (data, _) = try await URLSession.shared.data(for: req)
+            let data = try await CoachModel.post(req)
             let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             if let r = json["remaining"] as? Int { remaining = r }
             if let mutedMs = json["mutedUntil"] as? Double, mutedMs > 0 {
@@ -189,14 +232,27 @@ final class CoachModel: ObservableObject {
             } else {
                 errorText = (json["message"] as? String) ?? "El Coach no ha podido responder. Inténtalo de nuevo."
             }
-        } catch {
-            // Sin internet: respuesta con la biblioteca guardada en el iPhone.
+        } catch let e as URLError where [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(e.code) {
+            // Sin internet de verdad: respuesta con la biblioteca guardada en el iPhone.
             messages.append(CoachModel.offlineAnswer(to: question, library: library))
             persist()
+        } catch {
+            let code = (error as? URLError)?.code
+            errorText = code == .timedOut
+                ? "El Coach tardó demasiado en responder. Tu pregunta sigue aquí: toca Reintentar."
+                : "Se cortó la respuesta del Coach (código \(code?.rawValue ?? 0)). Tu pregunta sigue aquí: toca Reintentar."
         }
     }
 
     // MARK: Modo sin conexión
+
+    /// «sábado 26 de diciembre de 2026, 18:40»
+    static func nowText() -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "es_ES")
+        f.dateFormat = "EEEE d 'de' MMMM 'de' yyyy, HH:mm"
+        return f.string(from: Date())
+    }
 
     static func normalize(_ s: String) -> String {
         s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es_ES")).lowercased()
@@ -237,6 +293,11 @@ final class CoachModel: ObservableObject {
 
     static func offlineAnswer(to question: String, library: [Exercise]) -> CoachMessage {
         let header = "📴 **Sin conexión.** Te respondo con la biblioteca guardada en tu iPhone; cuando vuelva internet tendrás al Coach completo.\n\n"
+        // La hora y el día los sabe el teléfono: no hace falta internet.
+        let asked = normalize(question)
+        if ["que hora", "que dia", "que fecha", "dia es hoy"].contains(where: { asked.contains($0) }) {
+            return CoachMessage(role: "model", text: "Hoy es **\(nowText())**.\n\n" + header.trimmingCharacters(in: .whitespacesAndNewlines), offline: true)
+        }
         let exMatch = findExerciseScored(in: question, library: library)
         let kbMatch = KnowledgeBase.bestMatch(for: question)
         let strongExercise = (exMatch?.1 ?? 0) >= 3_000
@@ -316,10 +377,7 @@ final class CoachModel: ObservableObject {
 extension Store {
     func coachContext() -> String {
         var lines: [String] = []
-        let now = DateFormatter()
-        now.locale = Locale(identifier: "es_ES")
-        now.dateFormat = "EEEE d 'de' MMMM 'de' yyyy, HH:mm"
-        lines.append("Fecha y hora actual del usuario: \(now.string(from: Date())) (zona \(TimeZone.current.identifier)). Úsala para hablar de hoy, ayer, días de descanso o semanas.")
+        lines.append("Fecha y hora actual del usuario: \(CoachModel.nowText()) (zona \(TimeZone.current.identifier)). Úsala para hablar de hoy, ayer, días de descanso o semanas.")
         lines.append("Unidad de peso: \(unit). Objetivo semanal: \(data.settings.weeklyGoal) entrenamientos. Racha: \(weekStreak()) semanas.")
         lines.append("Entrenamientos registrados: \(data.workouts.count).")
 
@@ -451,6 +509,15 @@ struct CoachView: View {
                                     .foregroundColor(.orange)
                                     .padding(.horizontal)
                                     .id("error")
+                                if model.messages.last?.role == "user" {
+                                    Button {
+                                        let context = CoachModel.style + store.coachContext()
+                                        let library = store.data.exercises
+                                        Task { await model.retry(context: context, library: library) }
+                                    } label: { Label("Reintentar", systemImage: "arrow.clockwise") }
+                                        .buttonStyle(.bordered)
+                                        .padding(.horizontal)
+                                }
                             }
                             Color.clear.frame(height: 4).id("bottom")
                         }
