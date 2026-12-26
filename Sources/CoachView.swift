@@ -247,7 +247,7 @@ final class CoachModel: ObservableObject {
     // MARK: Modo sin conexión
 
     /// «sábado 26 de diciembre de 2026, 18:40»
-    static func nowText() -> String {
+    nonisolated static func nowText() -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "es_ES")
         f.dateFormat = "EEEE d 'de' MMMM 'de' yyyy, HH:mm"
