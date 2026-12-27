@@ -47,3 +47,22 @@
 - manMaker: la flexión (0.07) y los remos (0.2/0.32) existen; alargar la plancha comprime el resto en fases y motion.js (por fase, sin periodo) marca tirones. Sin cambio.
 - Tanda 11: reverseHyper fixedGrips + manos a [0.82,0.8] gw 0.24 (asas con poste delante de la cabecera); deltStretch codo doblado: R ik [0.3,1.36,-0.22] pole [1,-0.2,0.3], L en el antebrazo [0.24,1.3,0.06] (codo 19 cm delante del hombro).
 - hyperextWeighted: el disco por defecto mira con la normal al suelo y desde las dos cámaras se ve de canto; necesitaría otra orientación en el motor. pullupNeutral ya tiene agarres paralelos (dudoso).
+- Tanda 12: hyperextWeighted disco en la nuca (plateAtHands grip); lateralLeanAway brazo dcho por objetivo de mano a 0,54 m del hombro (agarre ≤0,7 cm); mbRotThrow lanzamiento lateral (sideThrow en el motor); snowboard canto puntas/talones con cadera y brazos; climbing presas en las manos y bajo las puntas de los pies.
+- pullupSternum sin cerrar: toda pose con el pecho a la barra deja 1,7-1,8 cm de roce (meshtest satura); el horneado bakeBar aparta el cuerpo 7-15 cm, demasiado. manMaker queda con la secuencia original (retimes dan tirones de codo ≥31°).
+- Tanda 12b: hyperextWeighted relC [-0.05,0.15] gw 0.15: manos al canto del disco (29 cm entre centros), disco apoyado tras la cabeza (centro a 14 cm de la base del cuello); a -0.04 ya roza Spine2.
+
+## 26-12 tanda A (orden: mejorar biomecánica)
+Hecho: banca (codos ~60°, close 37°, JM bloquea, sin rack con mancuernas), benchDip (codos atrás), peso muerto/deficit/snatch (despegue sin plegarse, extensión progresiva), RDL (rodilla ~157°), remo sentado (polea baja dibujada, codos cerrados, poste bajo el cojín), polea en todo cable con anclaje, Bradford (libra la cabeza ≥15 cm), ohpSmith (vertical delante de la cara), chin-ups estiradas abajo (165°), curlIncline (cuelga estirado, codo sin irse atrás), curl21 (barra delante de muslos), seatedRowMachine.
+Batería 460 = base (costuras 3 viejas, tirón swim, malla 6 viejas, self 19 viejas).
+Siguiente: grupos 7-8 del Supervisor por causa común: recepción de cargadas, caminar rodilla 90°, máquinas que faltan (beltSquat, nordic), poleas de cable sueltas, front rack, pullupSternum, manMaker.
+
+## 26-12 tanda B
+Banca, benchClose y peso muerto vuelven a los valores de la tanda A: con medir.js cumplen la tabla común.
+Hecho: codotest.js en la batería (codo en todo el ciclo: jalón máx ≥140, curl máx ≥135 y mín ≤90, press máx ≥150). Arreglados: pulldownUnder/OneArm/Close, pullupWide (grip dentro de un comentario), pullupNeutral, ohpSeated:dumbbell, preacherCurl (todos), curlSpider, curlPlate, tatePress, palma de curlInclineHammer (claves heredadas), curl21 delante de los muslos, curl con polea (manos delante y polea más lejos).
+Batería 460 = base + CODOS OK.
+Siguiente: cruce de cara en pulldownClose/facePull, poleas que faltan (squatRow, cablePress, reverseFlyCable, cableFlySeated, cableCurlHigh), cuerda de curlHammer:cable, máquinas que son torre de polea (pushdown:machine, pulldown:machine), pila de chinupAssisted, grupos 7-8.
+
+## 26-12 tanda C
+Motor: `pin: 1` en brazos ua/fa = codo apoyado; el desvío del horneado solo gira el antebrazo y no se estira el brazo (antes el codo saltaba 8-19 cm). Usado en preacherCurl (barra, mancuernas, Rev).
+Hecho: preacherCurl db con codo fijo como la barra (desaparece el choque viejo de 2,5 cm); curl/curlHammer/curlReverse:cable con manos 13 cm delante (eqOv cable) y cuerda en el martillo; curlHammerBand delante del muslo; pulldownClose: mano ≥17 cm delante del centro de la cabeza y tronco -26.
+Batería 460 = base (malla 5 viejas). Pendiente: pullupNeutral manos en las asas, poleas que faltan, máquinas torre, chinupAssisted pila, grupos 7-8.

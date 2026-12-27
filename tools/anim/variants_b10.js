@@ -55,8 +55,8 @@
     })();
     // Escalada: de cara a la pared con presas; alterna el alcance de manos y pies
     (function () {
-      var holds = [[0.2, 1.95, -0.25], [0.2, 2.07, 0.22], [0.2, 1.75, 0.25], [0.2, 0.5, -0.16], [0.2, 0.75, 0.15], [0.2, 0.35, 0.18], [0.2, 2.35, -0.2]];
-      var bx = [[0.26, 2.8, 0, 0.06, 1.6, 2.8, 1]].concat(holds.map(function (h) { return [h[0] - 0.01, h[1] - 0.06, h[2], 0.06, 0.08, 0.04, 1]; }));
+      var hands = [[0.13, 1.95, -0.255], [0.14, 2.108, 0.22], [0.147, 1.752, 0.25], [0.15, 2.36, -0.2]], feet = [[0.16, 0.46, -0.2], [0.16, 0.71, 0.15], [0.16, 0.31, 0.2]]; // presas donde agarra la malla (mano) y bajo la punta del pie, salen de la pared hasta el apoyo
+      var bx = [[0.26, 2.8, 0, 0.06, 1.6, 2.8, 1]].concat(hands.map(function (h) { return [(h[0] + 0.23) / 2, h[1] + 0.014, h[2], 0.23 - h[0] + 0.01, 0.08, 0.028, 1]; }), feet.map(function (f) { return [(f[0] + 0.23) / 2, f[1] - 0.025, f[2], 0.23 - f[0] + 0.02, 0.09, 0.04, 1]; }));
       function cl(hipY, tor, l, r, fl, fr) { return { hip: [-0.13, hipY], torso: tor, head: -14, armsL: { ik: [l[0], l[1], -l[2]], palm: [1, 0, 0], pole: [-0.5, -1, -0.3] }, armsR: { ik: [r[0], r[1], r[2]], palm: [1, 0, 0], pole: [-0.5, -1, 0.3] }, legsL: { ik: [fl[0], fl[1], -fl[2]], fw: 0.15, foot: 0, pole: [0.5, 0, -1] }, legsR: { ik: [fr[0], fr[1], fr[2]], fw: 0.15, foot: 0, pole: [0.5, 0, 1] } }; }
       var A = cl(1.1, -4, [0.14, 1.93, -0.25], [0.17, 1.74, 0.25], [0.03, 0.52, -0.2], [0.03, 0.37, 0.2]);
       var B = cl(1.24, -4, [0.14, 1.93, -0.25], [0.14, 2.06, 0.22], [0.03, 0.52, -0.2], [0.03, 0.77, 0.15]);

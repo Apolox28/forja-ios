@@ -55,7 +55,7 @@
     // Snowboard: postura ancha y flexionada sobre la tabla; el peso pasa de canto de puntas a canto de talones
     (function () {
       var lg = { ik: [0.02, ANK + 0.025], fw: 0.27, toe: 10 }, ar = { rel: [0.12, -0.4, 0.22], palm: 'pro', straight: 0.9 };
-      var T = { hip: [-0.1, 0.83], torso: 20, head: -10, twist: 8, legs: lg, arms: ar }, Hh = { hip: [-0.2, 0.8], torso: 6, head: -4, twist: -8, legs: lg, arms: ar };
+      var arT = { rel: [0.2, -0.36, 0.24], palm: 'pro', straight: 0.9 }, arH = { rel: [0.0, -0.36, 0.3], palm: 'pro', straight: 0.9 }; var T = { hip: [-0.04, 0.78], torso: 26, head: -12, twist: 14, legs: lg, arms: arT }, Hh = { hip: [-0.26, 0.74], torso: 2, head: -2, twist: -14, legs: lg, arms: arH }; // canto de puntas (cadera y brazos delante) y de talones (cadera atrás, sentado)
       variant('snowboard', 'squatBW', { boxes: [[0.03, 0.025, 0, 0.3, 1.45]], p: ['quads', 'glutes'], s: ['calves', 'abs', 'adductors'], A: null, B: null, period: 3400, cam: { az: 50 },
         keys: [[0, T], [0.42, Hh], [0.58, Hh], [1, T]] });
     })();
