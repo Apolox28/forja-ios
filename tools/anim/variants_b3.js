@@ -41,7 +41,7 @@
   })();
   // Jalones: agarre estrecho neutro (V), supino y a una mano
   variant('pulldownClose', 'pulldown', { handleW: 0.2, s: ['biceps', 'brachiorad', 'deltsR', 'traps'], B: { arms: { relC: [0.25, -0.07], gw: 0.42, pole: [0, -1, 0.6], palm: 'pro' } } }); // el agarre estrecho baja hasta la parte alta del pecho
-  eachArm('pulldownClose', function (a, f) { a.gw = 0.07; a.palm = 'neu'; if (f === 'A') a.relC = [0.1, 0.55]; return a; }); // agarre estrecho: arriba la mano sube más para que el brazo quede estirado
+  eachArm('pulldownClose', function (a, f) { a.gw = 0.07; a.palm = 'neu'; if (f === 'A') a.relC = [0.24, 0.5]; return a; }); P.pulldownClose.B = Object.assign({}, P.pulldownClose.B, { torso: -26 }); // agarre estrecho: arriba la mano sube más para que el brazo quede estirado
   variant('pulldownUnder', 'pulldown', { s: ['biceps', 'deltsR', 'traps'] });
   eachArm('pulldownUnder', function (a, f) { a.gw = 0.24; a.palm = 'sup'; if (f === 'A') a.relC = [0.1, 0.55]; return a; });
   variant('pulldownOneArm', 'pulldown', { side: 'R', load: 'cableR', towerPos: [0.68, 0], anchor: [0.2, 2.42, 0.18],

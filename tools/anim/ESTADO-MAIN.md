@@ -61,3 +61,8 @@ Banca, benchClose y peso muerto vuelven a los valores de la tanda A: con medir.j
 Hecho: codotest.js en la batería (codo en todo el ciclo: jalón máx ≥140, curl máx ≥135 y mín ≤90, press máx ≥150). Arreglados: pulldownUnder/OneArm/Close, pullupWide (grip dentro de un comentario), pullupNeutral, ohpSeated:dumbbell, preacherCurl (todos), curlSpider, curlPlate, tatePress, palma de curlInclineHammer (claves heredadas), curl21 delante de los muslos, curl con polea (manos delante y polea más lejos).
 Batería 460 = base + CODOS OK.
 Siguiente: cruce de cara en pulldownClose/facePull, poleas que faltan (squatRow, cablePress, reverseFlyCable, cableFlySeated, cableCurlHigh), cuerda de curlHammer:cable, máquinas que son torre de polea (pushdown:machine, pulldown:machine), pila de chinupAssisted, grupos 7-8.
+
+## 26-12 tanda C
+Motor: `pin: 1` en brazos ua/fa = codo apoyado; el desvío del horneado solo gira el antebrazo y no se estira el brazo (antes el codo saltaba 8-19 cm). Usado en preacherCurl (barra, mancuernas, Rev).
+Hecho: preacherCurl db con codo fijo como la barra (desaparece el choque viejo de 2,5 cm); curl/curlHammer/curlReverse:cable con manos 13 cm delante (eqOv cable) y cuerda en el martillo; curlHammerBand delante del muslo; pulldownClose: mano ≥17 cm delante del centro de la cabeza y tronco -26.
+Batería 460 = base (malla 5 viejas). Pendiente: pullupNeutral manos en las asas, poleas que faltan, máquinas torre, chinupAssisted pila, grupos 7-8.
