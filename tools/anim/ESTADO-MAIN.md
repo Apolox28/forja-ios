@@ -66,3 +66,9 @@ Siguiente: cruce de cara en pulldownClose/facePull, poleas que faltan (squatRow,
 Motor: `pin: 1` en brazos ua/fa = codo apoyado; el desvío del horneado solo gira el antebrazo y no se estira el brazo (antes el codo saltaba 8-19 cm). Usado en preacherCurl (barra, mancuernas, Rev).
 Hecho: preacherCurl db con codo fijo como la barra (desaparece el choque viejo de 2,5 cm); curl/curlHammer/curlReverse:cable con manos 13 cm delante (eqOv cable) y cuerda en el martillo; curlHammerBand delante del muslo; pulldownClose: mano ≥17 cm delante del centro de la cabeza y tronco -26.
 Batería 460 = base (malla 5 viejas). Pendiente: pullupNeutral manos en las asas, poleas que faltan, máquinas torre, chinupAssisted pila, grupos 7-8.
+
+## 27-12 tanda D (después de la 1.7.1, que lleva hasta 965855d)
+Motor: en las poleas dobles con pulleyY se dibuja el tramo por la columna y la rueda de salida (antes el cable salía del aire); facePull respeta pulleyY (squatRow tira desde 0,9).
+Máquinas: pulldown:machine = jalón con palancas (eje delante a la altura del pecho, sin pila); pushdown:machine = extensión de tríceps sentado en el banco del predicador, con palanca en el eje del codo y pin.
+facePull medido: la cuerda queda a 23 cm del centro de la cabeza, no atraviesa.
+Batería 460 = base. Pendiente: pullupNeutral manos en asas, chinupAssisted pila, grupos 7-8.
