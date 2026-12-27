@@ -190,7 +190,7 @@
     // técnica lo exige (elevación frontal: el cable pasa entre las piernas), y el remo a una mano con la torre al frente
     P.shrug.towerPos = [0.85, 0]; P.shrug.anchor = [0.78, 0.14, 0];
     P.uprightRow.towerPos = [0.85, 0]; P.uprightRow.anchor = [0.78, 0.14, 0];
-    if (P.lateral) { P.lateral.towerPos = [-0.9, 0]; P.lateral.anchor = [-0.82, 0.14, 0]; }
+    if (P.lateral) { P.lateral.towerPos = [-0.9, 0]; P.lateral.anchor = [-0.82, 0.14, 0]; P.lateral.handleW = 0.42; /* barra que llega a las dos manos */ }
     P.seatedRowOneArm.towerPos = [1.02, 0.12];
     // Press de pecho en polea: de pie entre las dos torres, cables desde atrás a la altura del pecho; empuja al frente
     variant('cablePress', 'cableFly', { p: ['pecs'], s: ['deltsF', 'triceps', 'pecsU'], pulleyY: 1.3,

@@ -1099,7 +1099,7 @@
     // Curl martillo con banda: la banda pisada con los dos pies
     variant('curlHammerBand', 'curlHammer', { load: 'none', stack: false, bands: [['footL', 'handL'], ['footR', 'handR']] });
     // con polea: abajo las manos ~12 cm delante de los muslos (el cable/barra no cruza las piernas); el martillo con cuerda
-    ['curl', 'curlHammer', 'curlReverse'].forEach(function (k) { P[k].eqOv = Object.assign({}, P[k].eqOv, { cable: function (d) { return Object.assign(k === 'curlHammer' ? { rope: true } : {}, { A: Object.assign({}, d.A, { arms: Object.assign({}, d.A.arms, { ua: 14, fa: 17 }) }) }); } }); });
+    ['curl', 'curlHammer', 'curlReverse'].forEach(function (k) { P[k].eqOv = Object.assign({}, P[k].eqOv, { cable: function (d) { return Object.assign(k === 'curlHammer' ? { rope: true } : { handleW: 0.42 } /* barra recta que llega a las dos manos */, { A: Object.assign({}, d.A, { arms: Object.assign({}, d.A.arms, { ua: 14, fa: 17 }) }) }); } }); });
     P.curlHammerBand.A = Object.assign({}, P.curlHammerBand.A, { arms: Object.assign({}, P.curlHammerBand.A.arms, { ua: 14, fa: 17 }) }); // la banda va por delante del muslo
     // Curl Zottman: sube con las palmas arriba, gira arriba a palmas abajo y baja así; gira de nuevo abajo
     variant('curlZottman', 'curl', { load: 'hands', p: ['biceps', 'brachiorad'], s: ['forearmExt'], A: null, B: null, period: 4200,
@@ -1595,7 +1595,7 @@
     // técnica lo exige (elevación frontal: el cable pasa entre las piernas), y el remo a una mano con la torre al frente
     P.shrug.towerPos = [0.85, 0]; P.shrug.anchor = [0.78, 0.14, 0];
     P.uprightRow.towerPos = [0.85, 0]; P.uprightRow.anchor = [0.78, 0.14, 0];
-    if (P.lateral) { P.lateral.towerPos = [-0.9, 0]; P.lateral.anchor = [-0.82, 0.14, 0]; }
+    if (P.lateral) { P.lateral.towerPos = [-0.9, 0]; P.lateral.anchor = [-0.82, 0.14, 0]; P.lateral.handleW = 0.42; /* barra que llega a las dos manos */ }
     P.seatedRowOneArm.towerPos = [1.02, 0.12];
     // Press de pecho en polea: de pie entre las dos torres, cables desde atrás a la altura del pecho; empuja al frente
     variant('cablePress', 'cableFly', { p: ['pecs'], s: ['deltsF', 'triceps', 'pecsU'], pulleyY: 1.3,
@@ -1823,3 +1823,9 @@
       if (d.keys) d.keys = d.keys.map(function (kk) { return [kk[0], rx(kk[1])]; });
     });
   })();
+  // máquinas de pierna: asas fijas con poste donde cierran las manos (antes las manos quedaban a 6-17 cm de cualquier pieza)
+  ['legPress', 'legPressSingle', 'legPressHoriz', 'legExt', 'legExtSingle', 'legCurl', 'legCurlSeated', 'legCurlStanding', 'calfPress'].forEach(function (k) { if (P[k]) P[k].fixedGrips = true; });
+  // curl concentrado en polea: asa en D en la mano que tira (antes el cable llegaba a la mano sin asa)
+  if (P.concentrationCurl) P.concentrationCurl.eqOv = Object.assign({}, P.concentrationCurl.eqOv, { cable: Object.assign({}, (P.concentrationCurl.eqOv || {}).cable, { load: 'cableR' }) });
+  // patada de glúteo en polea: las manos se apoyaban en el panel de la torre, que ya no existe; asas fijas donde cierran
+  if (P.gluteKickback) P.gluteKickback.eqOv = Object.assign({}, P.gluteKickback.eqOv, { cable: Object.assign({}, (P.gluteKickback.eqOv || {}).cable, { fixedGrips: true }) });

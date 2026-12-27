@@ -10,3 +10,9 @@
 - La pila sigue siempre a la longitud del cable (también en A/B): cableCrunch:cable estaba al revés.
 - Eje de palanca de rodillo fijo en la postura de referencia (gluteKickbackMachine: junto a la cadera; antes el poste se deslizaba 45 cm).
 - Pruebas: stacktest.js añade pila al revés y polea mal colocada (cable más corto en el esfuerzo); levertest.js (eje que se desliza).
+
+## Tanda G (en curso, sin empujar)
+- Causa agarre: anchortest.js mide ahora también la palma contra la pieza más cercana (≤4 cm) en todo el ciclo; lista de manos libres a propósito en LIBRES.
+- Motor: uaIn/faIn (húmero y antebrazo hacia el centro en modo ua); agarre en V en seatedRow (asa vertical en cada mano).
+- Arreglados: ohExt:cable (manos juntas en la cuerda, codo 41-165), curl/curlReverse/lateral:cable (barra que llega a las dos manos), legPress, legPressSingle, legPressHoriz, legExt, legExtSingle, legCurl, legCurlSeated, legCurlStanding, calfPress (asas fijas), concentrationCurl:cable (asa en D), gluteKickback:cable (asas fijas: el panel de la torre ya no está), seatedRow y variantes.
+- Quedan de agarre: pecDeck, tbarChestRow, incline:machine, bench:machine, uprightRowKb, legCurlDb, pullover/ohExt db (4,5-4,7 cm).
