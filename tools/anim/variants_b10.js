@@ -97,6 +97,9 @@
     variant('backExtMachine', 'hyperext', { scene: ['stool'], backPad: true, stack: true, machinePos: [-0.75, -0.55, 0], cam: { az: 60 },
       A: { hip: [-0.06, 0.52], torso: 30, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.15, -0.07], gw: -0.07, pole: [0, -1, 0.5], palm: 'neu' } },
       B: { hip: [-0.06, 0.52], torso: -12, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.15, -0.07], gw: -0.07, pole: [0, -1, 0.5], palm: 'neu' } } });
+  // brazos cruzados: un antebrazo delante del otro y separados del pecho (antes se atravesaban entre sí y con el tronco)
+  ['hyperext'].forEach(function (k) { ['A', 'B'].forEach(function (f) { var p = P[k][f]; if (p && p.arms && p.arms.gw === -0.07) P[k][f] = Object.assign({}, p, { arms: null, armsL: { relC: [0.17, 0.0], gw: -0.15, pole: [0, -1, 0.5], palm: 'neu' }, armsR: { relC: [0.24, -0.13], gw: -0.15, pole: [0, -1, 0.5], palm: 'neu' } }); }); });
+  ['A', 'B'].forEach(function (f) { P.backExtMachine[f] = Object.assign({}, P.backExtMachine[f], { arms: null, armsL: { relC: [0.26, -0.06], gw: -0.12, pole: [0, -1, 0.5], palm: 'neu' }, armsR: { relC: [0.32, -0.15], gw: -0.12, pole: [0, -1, 0.5], palm: 'neu' } }); }); // en la máquina los brazos cruzados van más separados del pecho: al echarse atrás no atraviesan el tronco
     // Peso muerto rumano a una pierna con barra
     variant('singleLegRdlBar', 'singleLegRdl', { load: 'bar' });
     eachArm('singleLegRdlBar', function (a) { return { rel: [0.04, HANG, 0.08], palm: 'pro' }; });
@@ -104,6 +107,7 @@
     variant('reverseHyper', 'hyperext', { scene: [], legLever: true, boxes: [[0.41, 0.86, 0, 0.62, 0.42]], fixedGrips: true /* asas fijas con poste donde cierran las manos */, p: ['glutes', 'hams'], s: ['lowback'], cam: { az: 30 },
       A: { hip: [-0.02, 1.03], torso: 90, head: -10, legs: { th: -4, sh: -4, fw: 0.1, foot: 30 }, arms: { ik: [0.8, 0.82], gw: 0.26, palm: 'neu', pole: [0, -0.3, 1] } },
       B: { hip: [-0.02, 1.03], torso: 90, head: -10, legs: { th: -88, sh: -88, fw: 0.1, foot: 70 }, arms: { ik: [0.8, 0.82], gw: 0.26, palm: 'neu', pole: [0, -0.3, 1] } } });
+    ['A', 'B'].forEach(function (f) { if (P.reverseHyper[f] && P.reverseHyper[f].arms) { delete P.reverseHyper[f].armsL; delete P.reverseHyper[f].armsR; } }); // no hereda los brazos cruzados de la hiperextensión: va agarrado a las asas
     // ---- Peso muerto y tirones ----
     variant('bandDeadlift', 'deadlift', { load: 'none', bands: [['footL', 'handL'], ['footR', 'handR']] });
     variant('deadliftSmith', 'deadlift', { smith: true, cam: Object.assign({}, P.deadlift.cam, { az: 60 }) });

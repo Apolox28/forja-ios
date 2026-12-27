@@ -100,7 +100,7 @@
       A: { legs: null, legsL: P.gluteBridge.A.legs, legsR: { th: 118, sh: 118, fw: 0.15 } }, B: { legs: null, legsL: P.gluteBridge.B.legs, legsR: { th: 142, sh: 142, fw: 0.15 } } });
     variant('gluteBridgeBarPartial', 'gluteBridgeBar', { A: Object.assign({}, P.gluteBridgeBar.A, mid(P.gluteBridgeBar.A, P.gluteBridgeBar.B)) });
     // ---- Balanceos y potencia ----
-    variant('dbSnatch', 'kbSnatch', { kbHand: null, load: 'handR' });
+    variant('dbSnatch', 'kbSnatch', { kbHand: null, load: 'handR' }); P.dbSnatch.keys = P.dbSnatch.keys.map(function (k) { var p = cloneP(k[1]); if (p.armsR && p.armsR.ik && p.armsR.ik[1] < 0.7) p.armsR = Object.assign({}, p.armsR, { ik: [p.armsR.ik[0], p.armsR.ik[1], p.armsR.ik[2] + 0.06] }); return [k[0], p]; }); // la mancuerna es más larga que la kettlebell: abajo pasa algo hacia la derecha, sin rozar la pierna izquierda
     // Lanzamiento de balón al suelo: balón arriba con los brazos estirados y golpe al suelo con flexión de cadera
     (function () {
       var lg = { ik: [0.0, ANK], fw: 0.17 };
