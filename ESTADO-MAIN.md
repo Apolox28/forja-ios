@@ -17,3 +17,6 @@
 - Arreglados: ohExt:cable (manos juntas en la cuerda, codo 41-165), curl/curlReverse/lateral:cable (barra que llega a las dos manos), legPress, legPressSingle, legPressHoriz, legExt, legExtSingle, legCurl, legCurlSeated, legCurlStanding, calfPress (asas fijas), concentrationCurl:cable (asa en D), gluteKickback:cable (asas fijas: el panel de la torre ya no está), seatedRow y variantes.
 - Almohadillas de abducción y aducción con brazo hasta un pivote fijo bajo el asiento y poste al suelo.
 - Quedan de agarre: tbarChestRow (rediseño: palanca entre las piernas y sin asas), legCurlDb, uprightRowKb, pecDeck, ohExt db (4,7 cm).
+
+## Tanda H (en curso, sin empujar)
+- Plataformas de prensa: orientación fija (no giran con el tobillo), en calfPress se apartan lo justo para que la punta no las cruce; en legPressHoriz carro con dos patas a los rieles.
