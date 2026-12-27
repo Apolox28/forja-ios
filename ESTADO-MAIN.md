@@ -6,7 +6,7 @@
 - Pendiente: graves-r2.md del Supervisor (169), legCurlSeated manos sin agarre, wallBall/mbRotThrow pieza suelta.
 
 ## Tanda F (27-12)
-- ohExt:cable rehecho: de espaldas a la polea alta, tronco 20°, extiende hacia delante y arriba (el cable se alarga al estirar, la pila sube; codo 33-176).
+- ohExt:cable rehecho: de espaldas a la polea alta, tronco 20°, húmero fijo junto a la cabeza (ua 150 + pin), solo se mueve el antebrazo; el cable se alarga al estirar y la pila sube (codo 39-172).
 - La pila sigue siempre a la longitud del cable (también en A/B): cableCrunch:cable estaba al revés.
 - Eje de palanca de rodillo fijo en la postura de referencia (gluteKickbackMachine: junto a la cadera; antes el poste se deslizaba 45 cm).
 - Pruebas: stacktest.js añade pila al revés y polea mal colocada (cable más corto en el esfuerzo); levertest.js (eje que se desliza).
