@@ -4846,7 +4846,11 @@
         segment(hackF[6], V(rT.x, rT.y, -0.2), V(rT.x, rT.y, 0.2));
         segment(hackF[7], V(rB.x, 0.06, -0.2), V(rB.x, 0.06, 0.2));
       }
-      if (kpads) ['L', 'R'].forEach(function (k, i) { var sg = k === 'L' ? -1 : 1, td = j.knee[k].clone().sub(j.hipJ[k]); td.y = 0; td.normalize(); var nn = V(-td.z, 0, td.x), kp = j.knee[k].clone().add(td.clone().multiplyScalar(-0.03)).add(nn.multiplyScalar(sg * (d.kneePads === 'out' ? 0.105 : -0.105))); kpads[i].position.copy(kp); kpads[i].rotation.y = -Math.atan2(td.z, td.x); });
+      if (kpads) ['L', 'R'].forEach(function (k, i) { var sg = k === 'L' ? -1 : 1, td = j.knee[k].clone().sub(j.hipJ[k]); td.y = 0; td.normalize(); var nn = V(-td.z, 0, td.x), kp = j.knee[k].clone().add(td.clone().multiplyScalar(-0.03)).add(nn.multiplyScalar(sg * (d.kneePads === 'out' ? 0.105 : -0.105))); kpads[i].position.copy(kp); kpads[i].rotation.y = -Math.atan2(td.z, td.x);
+        // brazo de la almohadilla hasta un pivote fijo bajo el asiento, con poste al suelo (antes la almohadilla flotaba)
+        if (!kpads[i].arm) { var Mk = mats(); kpads[i].arm = beam(scene, V(0, 0, 0), V(0, 1, 0), 0.035, Mk.frame); kpads[i].post = beam(scene, V(0, 0, 0), V(0, 1, 0), 0.04, Mk.frame); }
+        var kpv = V(jR.hipJ[k].x, Math.min(0.25, jR.hipJ[k].y - 0.15), jR.hipJ[k].z * 0.6);
+        segment(kpads[i].arm, kp.clone().add(V(0, -0.09, 0)), kpv); segment(kpads[i].post, kpv, V(kpv.x, 0, kpv.z)); });
       if (hexb) { hexb.position.copy(V(hm.x, hm.y, 0)); }
       if (plateC && d.plateAtHands) { // disco entre las manos: 'squeeze' apretado entre las palmas, 'grip' agarrado por los lados
         if (d.plateAtHands === 'forehead') { plateC.position.copy(j.head.clone().add(j.headFwd.clone().multiplyScalar(0.235))); plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.headFwd.clone()); } else { plateC.position.copy(hm); if (d.plateAtHands === 'squeeze') plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.hand.R.clone().sub(j.hand.L).normalize()); else plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.fwdT.clone()); }
