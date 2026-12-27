@@ -302,7 +302,7 @@
   // Jalón en máquina: palancas con eje delante a la altura del pecho; el agarre baja en arco (antes era la torre de polea)
   P.pulldown.eqOv = Object.assign({}, P.pulldown.eqOv, { machine: function (d) { return { load: 'grips', leverPivot: [0.62, 1.27, 0.43], scene: ['pulldown'], stack: false, A: Object.assign({}, d.A, { arms: Object.assign({}, d.A.arms, { relC: [0.16, 0.53] }) }) }; } });
   // Extensión de tríceps en máquina: sentado con los brazos en el cojín y la palanca que gira en el eje del codo (antes era la torre de polea)
-  P.pushdown.eqOv = Object.assign({}, P.pushdown.eqOv, { machine: function () { var c = P.preacherCurl; return { load: 'grips', leverPivot: [0.16, 0.923, 0.33], leverFloor: true, scene: c.scene, cam: c.cam, stack: c.stack,
+  P.pushdown.eqOv = Object.assign({}, P.pushdown.eqOv, { machine: function () { var c = P.preacherCurl; return { load: 'grips', leverPivot: [0.16, 0.923, 0.33], leverFloor: true, scene: c.scene, cam: Object.assign({}, c.cam, { az2: 160 }), stack: c.stack, // vista 2 de espaldas: se ve el tríceps
     A: Object.assign({}, c.B, { arms: { ua: 70, fa: 178, palm: 'neu', pin: 1 } }), B: Object.assign({}, c.A, { arms: { ua: 70, fa: 80, palm: 'neu', pin: 1 } }) }; } });
   eachArm('pulldownUnder', function (a, f) { a.gw = 0.24; a.palm = 'sup'; if (f === 'A') a.relC = [0.1, 0.55]; return a; });
   variant('pulldownOneArm', 'pulldown', { side: 'R', load: 'cableR', towerPos: [0.68, 0], anchor: [0.2, 2.42, 0.18],
