@@ -55,3 +55,9 @@
 Hecho: banca (codos ~60°, close 37°, JM bloquea, sin rack con mancuernas), benchDip (codos atrás), peso muerto/deficit/snatch (despegue sin plegarse, extensión progresiva), RDL (rodilla ~157°), remo sentado (polea baja dibujada, codos cerrados, poste bajo el cojín), polea en todo cable con anclaje, Bradford (libra la cabeza ≥15 cm), ohpSmith (vertical delante de la cara), chin-ups estiradas abajo (165°), curlIncline (cuelga estirado, codo sin irse atrás), curl21 (barra delante de muslos), seatedRowMachine.
 Batería 460 = base (costuras 3 viejas, tirón swim, malla 6 viejas, self 19 viejas).
 Siguiente: grupos 7-8 del Supervisor por causa común: recepción de cargadas, caminar rodilla 90°, máquinas que faltan (beltSquat, nordic), poleas de cable sueltas, front rack, pullupSternum, manMaker.
+
+## 26-12 tanda B
+Banca, benchClose y peso muerto vuelven a los valores de la tanda A: con medir.js cumplen la tabla común.
+Hecho: codotest.js en la batería (codo en todo el ciclo: jalón máx ≥140, curl máx ≥135 y mín ≤90, press máx ≥150). Arreglados: pulldownUnder/OneArm/Close, pullupWide (grip dentro de un comentario), pullupNeutral, ohpSeated:dumbbell, preacherCurl (todos), curlSpider, curlPlate, tatePress, palma de curlInclineHammer (claves heredadas), curl21 delante de los muslos, curl con polea (manos delante y polea más lejos).
+Batería 460 = base + CODOS OK.
+Siguiente: cruce de cara en pulldownClose/facePull, poleas que faltan (squatRow, cablePress, reverseFlyCable, cableFlySeated, cableCurlHigh), cuerda de curlHammer:cable, máquinas que son torre de polea (pushdown:machine, pulldown:machine), pila de chinupAssisted, grupos 7-8.

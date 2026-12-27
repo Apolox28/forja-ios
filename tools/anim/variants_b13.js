@@ -16,7 +16,7 @@
     // Curl predicador inverso: agarre prono, trabaja el braquiorradial
     variant('preacherCurlRev', 'preacherCurl', { p: ['brachiorad', 'biceps'], s: ['forearmExt'] }); eachArm('preacherCurlRev', function (a) { a.palm = 'pro'; return a; });
     // Curl martillo inclinado: tumbado en el banco inclinado, palmas enfrentadas
-    variant('curlInclineHammer', 'curlIncline', { p: ['brachiorad', 'biceps'] }); eachArm('curlInclineHammer', function (a) { a.palm = 'neu'; return a; });
+    variant('curlInclineHammer', 'curlIncline', { p: ['brachiorad', 'biceps'] }); eachArm('curlInclineHammer', function (a) { a.palm = 'neu'; return a; }); P.curlInclineHammer.keys = P.curlInclineHammer.keys.map(function (k) { var f = cloneP(k[1]); f.arms = Object.assign({}, f.arms, { palm: 'neu' }); return [k[0], f]; }); // las claves heredadas traían la palma supina: martillo en todo el recorrido
     // Giros rusos con disco: el disco sujeto por los lados
     variant('russianTwistPlate', 'russianTwist', { load: 'plate', plateAtHands: 'grip' });
     // Swing con mancuerna: una mancuerna en vertical sujeta con las dos manos
