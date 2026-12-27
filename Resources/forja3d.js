@@ -750,7 +750,7 @@
   def('ohExt', { p: ['triceps'], load: 'overhead', stack: true, liftAt: 0, cam: { az: 25 },
     A: { hip: STAND, torso: 0, legs: FEET, arms: { relC: [-0.03, 0.52], gw: 0.03, pole: [0.15, 1, 0.15], palm: 'pro' } },
     B: { hip: STAND, torso: 0, legs: FEET, arms: { relC: [-0.2, 0.08], gw: 0.03, pole: [0, 1, 0.1], palm: 'pro' } } });
-  P.ohExt.eqOv = (function () { function sep(gw, palm) { return function (d) { var f = function (p) { return p && Object.assign({}, p, { arms: Object.assign({}, p.arms, { gw: gw, palm: palm || p.arms.palm }) }); }; return { A: f(d.A), B: f(d.B) }; }; } return { barbell: sep(0.1), cable: sep(0.07, 'neu'), dumbbell: sep(0.056) }; })(); // manos separadas: barra EZ, cuerda o una mancuerna sujeta por el disco
+  P.ohExt.eqOv = (function () { function sep(gw, palm) { return function (d) { var f = function (p) { return p && Object.assign({}, p, { arms: Object.assign({}, p.arms, { gw: gw, palm: palm || p.arms.palm }) }); }; return { A: f(d.A), B: f(d.B) }; }; } return { barbell: sep(0.1), cable: function (d) { var r = sep(0.07, 'neu')(d), t = function (p, rc) { return Object.assign({}, p, { torso: 20, head: -8, arms: Object.assign({}, p.arms, { relC: rc }) }); }; return { A: t(r.A, [0.25, 0.52]), M: t(r.B, [0.02, 0.45]), B: t(r.B, [-0.12, 0.15]) }; } /* de espaldas a la polea alta, inclinado: extiende hacia delante y arriba, lejos de la rueda (antes subía hacia ella y la resistencia iba al revés) */, dumbbell: sep(0.056) }; })(); // manos separadas: barra EZ, cuerda o una mancuerna sujeta por el disco
   def('skullCrusher', { p: ['triceps'], load: 'bar', scene: ['bench'], liftAt: 0, cam: { y: 0.72 },
     A: { hip: [0.1, 0.56], torso: -90, legs: { ik: [0.55, ANK], fw: 0.24 }, arms: { ua: 178, fa: 180, palm: 'pro' } },
     B: { hip: [0.1, 0.56], torso: -90, legs: { ik: [0.55, ANK], fw: 0.24 }, arms: { ua: 198, fa: 278, palm: 'pro' } } });
@@ -1654,7 +1654,7 @@
   // Hip thrust en máquina: almohadilla sobre la cadera unida a palancas que giran detrás del respaldo
   variant('hipThrustMachine', 'hipThrust', { load: 'none', stack: false, hipPad: [0.62, 0.3], A: { arms: { ik: [-0.02, 0.48], gw: 0.54, palm: 'pro', pole: [-0.3, 1, 0.5] } }, B: { arms: { ik: [-0.08, 0.76], gw: 0.54, palm: 'pro', pole: [-0.3, 1, 0.5] } } });
   // Patada de glúteo en máquina: pecho apoyado, manos en las asas y la almohadilla detrás de la pierna que empuja
-  variant('gluteKickbackMachine', 'gluteKickback', { load: 'none', scene: [], roller: 'back', stack: true, machinePos: [0.85, -0.6, 0],
+  variant('gluteKickbackMachine', 'gluteKickback', { load: 'none', scene: [], roller: 'back', leverHip: true, stack: true, machinePos: [0.85, -0.6, 0],
     boxes: [[0.52, 0.995, 0.34, 0.05, 0.05, 0, 1], [0.52, 0.995, -0.34, 0.05, 0.05, 0, 1], [0.5, 1.012, 0, 0.03, 0.72, 0.03, 1]],
     A: { hip: [0, 0.975], arms: { ik: [0.49, 1.0], gw: 0.2, palm: 'pro' } }, B: { hip: [0, 0.975], arms: { ik: [0.49, 1.0], gw: 0.2, palm: 'pro' }, legsR: { th: -62, sh: -56 } } });
   // Curl femoral con mancuerna: tumbado boca abajo en un banco, la mancuerna sujeta entre los pies
@@ -4862,11 +4862,11 @@
         else rp = j.ank.R.clone().add(j.knee.R.clone().sub(j.ank.R).normalize().multiplyScalar(0.08)).add(boneFront(j.knee.R, j.ank.R, j.fwd).multiplyScalar(-0.097));
         eqp.roller.position.set(rp.x, rp.y, d.side === 'R' && d.roller === 'back' ? j.ank.R.z + 0.03 : 0);
         // palanca pegada al extremo del rodillo y eje en la rodilla sujeto al bastidor por un poste (antes flotaban sueltos)
-        var zL = eqp.roller.position.z + eqp.roller.geometry.parameters.height / 2 + 0.02;
-        segment(eqp.lever, V(j.knee.R.x, j.knee.R.y, zL), V(rp.x, rp.y, zL));
+        var zL = eqp.roller.position.z + eqp.roller.geometry.parameters.height / 2 + 0.02, pv = d.leverHip ? jR.hipJ.R : jR.knee.R; // eje fijo al bastidor (postura de referencia): en la patada de glúteo junto a la cadera
+        segment(eqp.lever, V(pv.x, pv.y, zL), V(rp.x, rp.y, zL));
         if (!eqp.leverHub) { var Mh = mats(); eqp.leverHub = cylZ(G, 0.04, 0.1, Mh.metal, 0, 0, 0); eqp.leverPost = box(G, 0.05, 1, 0.05, Mh.frame, 0, 0, 0); }
-        eqp.leverHub.position.set(j.knee.R.x, j.knee.R.y, zL + 0.03);
-        segment(eqp.leverPost, V(j.knee.R.x, j.knee.R.y, zL + 0.07), V(j.knee.R.x, 0, zL + 0.07));
+        eqp.leverHub.position.set(pv.x, pv.y, zL + 0.03);
+        segment(eqp.leverPost, V(pv.x, pv.y, zL + 0.07), V(pv.x, 0, zL + 0.07));
       }
       if (eqp.handles) {
         [j.hand.L, j.hand.R].forEach(function (h, i) {
@@ -4938,14 +4938,14 @@
       if (tw && tw.compact) tw.stack.position.y = lift * 0.3;
       if (tw && !tw.compact) {
         var lift2 = (d.keys || d.cyclic) ? 0 : lift;
-        // con claves o cíclico la pila sigue al cable: sube cuando la mano se aleja de la rueda y baja al volver (antes quedaba quieta)
-        if ((d.keys || d.cyclic) && state.cabR === undefined) {
+        // la pila sigue siempre al cable (también en A/B: ohExt:cable la subía al revés): sube cuando la mano se aleja de la rueda y baja al volver (antes quedaba quieta)
+        if (state.cabR === undefined) {
           var a0 = cabAnchor(tw.top()), ls = [];
           for (var q = 0; q < 24; q++) { var pq = poseAt(d, q / 24).f; if (hoff) pq = Object.assign({}, pq, { _hOff: hoffAt(q / 24) }); ls.push(cabEnd(solve(pq)).distanceTo(a0)); }
           var mn = Math.min.apply(null, ls), mx = Math.max.apply(null, ls);
           state.cabR = mx - mn > 0.06 ? [mn, mx] : null;
         }
-        if ((d.keys || d.cyclic) && state.cabR) lift2 = Math.max(0, Math.min(1, (cabEnd(j).distanceTo(cabAnchor(tw.top())) - state.cabR[0]) / (state.cabR[1] - state.cabR[0])));
+        if (state.cabR) lift2 = Math.max(0, Math.min(1, (cabEnd(j).distanceTo(cabAnchor(tw.top())) - state.cabR[0]) / (state.cabR[1] - state.cabR[0])));
         if (d.load === 'ankle' || d.load === 'ankleSide') lift2 = u;
         tw.stack.position.y = lift2 * 0.32;
         if (tw2) tw2.stack.position.y = lift2 * 0.32;

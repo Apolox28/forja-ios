@@ -36,7 +36,7 @@
   // Inclinado: sentado en banco a 45-60°, brazos colgando por detrás del torso; supina al subir
   variant('curlIncline', 'curl', { scene: ['inclineBench'], s: ['brachiorad'], cam: { az: 70, y: 0.75 },
     A: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { rel: [0.09, HANG + 0.015, 0.12], palm: 'neu', pole: [0, -1, 0.35] } }, // brazos colgando en vertical junto a la cadera, estirados (antes sobre los muslos y a 153°)
-    B: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { rel: [0.32, 0.0, 0.08], palm: 'sup', pole: [0, -1, 0.35] } } }); // el codo no se adelanta
+    B: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { rel: [0.32, 0.0, 0.08], palm: 'sup', pole: [0, -1, 0.35] } } }); // el codo no se adelanta
   // a mitad de recorrido la mano describe el arco con el codo fijo bajo el hombro
   (function (d) { var M = Object.assign({}, d.B, { arms: { rel: [0.27, -0.36, 0.065], palm: 'neu', pole: [0, -1, 0.35] } }); d.keys = [[0, d.A], [0.25, M], [0.5, d.B], [0.75, M], [1, d.A]]; })(P.curlIncline);
   // Araña: boca abajo sobre banco inclinado, brazos colgando en vertical; el codo no se mueve
@@ -850,7 +850,7 @@
   // Hip thrust en máquina: almohadilla sobre la cadera unida a palancas que giran detrás del respaldo
   variant('hipThrustMachine', 'hipThrust', { load: 'none', stack: false, hipPad: [0.62, 0.3], A: { arms: { ik: [-0.02, 0.48], gw: 0.54, palm: 'pro', pole: [-0.3, 1, 0.5] } }, B: { arms: { ik: [-0.08, 0.76], gw: 0.54, palm: 'pro', pole: [-0.3, 1, 0.5] } } });
   // Patada de glúteo en máquina: pecho apoyado, manos en las asas y la almohadilla detrás de la pierna que empuja
-  variant('gluteKickbackMachine', 'gluteKickback', { load: 'none', scene: [], roller: 'back', stack: true, machinePos: [0.85, -0.6, 0],
+  variant('gluteKickbackMachine', 'gluteKickback', { load: 'none', scene: [], roller: 'back', leverHip: true, stack: true, machinePos: [0.85, -0.6, 0],
     boxes: [[0.52, 0.995, 0.34, 0.05, 0.05, 0, 1], [0.52, 0.995, -0.34, 0.05, 0.05, 0, 1], [0.5, 1.012, 0, 0.03, 0.72, 0.03, 1]],
     A: { hip: [0, 0.975], arms: { ik: [0.49, 1.0], gw: 0.2, palm: 'pro' } }, B: { hip: [0, 0.975], arms: { ik: [0.49, 1.0], gw: 0.2, palm: 'pro' }, legsR: { th: -62, sh: -56 } } });
   // Curl femoral con mancuerna: tumbado boca abajo en un banco, la mancuerna sujeta entre los pies
