@@ -1801,7 +1801,7 @@
     (function () {
       function lm(x, y, z, tw) { return { hip: STAND, torso: 2, twist: tw, legs: { ik: [0, ANK], fw: 0.19 }, armsR: { ik: [x, y, z + 0.035], palm: [0, -0.4, -1], straight: 0.9 }, armsL: { ik: [x, y, -(z - 0.035)], palm: [0, -0.4, -1], straight: 0.9 } }; }
       var Rr = lm(0.26, 0.98, 0.42, -50), Mm = lm(0.5, 1.32, 0, 0), Ll = lm(0.26, 0.98, -0.42, 50);
-      variant('landmine180', 'lateralRaise', { load: 'landmine', minePivot: [1.55, 0.07, 0], mineBoth: true, mineOver: 0.15, minePlateR: 0.16, stack: false, bakeBar: false, p: ['obliques'], s: ['abs', 'deltsF'], A: null, B: null, period: 3200, cam: { az: 70 },
+      variant('landmine180', 'lateralRaise', { load: 'landmine', minePivot: [-1.6, 0.07, 0], mineBoth: true, mineOver: 0.15, minePlateR: 0.16, stack: false, bakeBar: false, p: ['obliques'], s: ['abs', 'deltsF'], A: null, B: null, period: 3200, cam: { az: 70 },
         keys: [[0, Mm], [0.25, Rr], [0.5, Mm], [0.75, Ll], [1, Mm]] });
     })();
     // Leñador de abajo arriba en polea: polea baja a la derecha; desde fuera de la rodilla derecha hasta encima del hombro izquierdo
@@ -4480,7 +4480,7 @@
     if (d.wristRoller) { rollM = { bar: cylZ(scene, 0.016, 0.5, M.rubber, 0, 0, 0), rope: cyl(scene, 0.004, 1, M.metal), plate: cyl(scene, 0.1, 0.03, M.plate) }; rollM.plate.geometry = new T.CylinderGeometry(0.1, 0.1, 0.03, 32); }
     var pecH = null;
     if (d.pecHandles) pecH = [0, 1].map(function () { return { grip: cyl(scene, 0.017, 0.2, M.rubber, 16), arm: beam(scene, V(0, 0, 0), V(0, 1, 0), 0.04, M.frame), drop: beam(scene, V(0, 0, 0), V(0, 1, 0), 0.04, M.frame) }; });
-    if (d.pecPads) pecP = [0, 1].map(function () { return { pad: box(scene, 0.07, 0.2, 0.05, M.pad, 0, 0, 0), arm: beam(scene, V(0, 0, 0), V(0, 1, 0), 0.04, M.frame), drop: beam(scene, V(0, 0, 0), V(0, 1, 0), 0.04, M.frame) }; });
+    if (d.pecPads) pecP = [0, 1].map(function () { return { pad: box(scene, 0.07, 0.2, 0.05, M.pad, 0, 0, 0), grip: cyl(scene, 0.017, 0.1, M.rubber, 16), gl: beam(scene, V(0, 0, 0), V(0, 1, 0), 0.025, M.frame), arm: beam(scene, V(0, 0, 0), V(0, 1, 0), 0.04, M.frame), drop: beam(scene, V(0, 0, 0), V(0, 1, 0), 0.04, M.frame) }; });
     if (d.hipPad) { hPad = { pad: cylZ(scene, 0.06, 0.62, M.pad, 0, 0, 0), lev: [0, 1].map(function () { return beam(scene, V(0, 0, 0), V(0, 1, 0), 0.05, M.frame); }), grip: [0, 1].map(function () { return beam(scene, V(0, 0, 0), V(0, 1, 0), 0.032, M.rubber); }) }; }
     if (d.load === 'feetDb') fDb = dumbbell(scene);
     var legLev = null;
@@ -4793,15 +4793,20 @@
       });
       if (rollM) { var hmr = j.hand.L.clone().add(j.hand.R).multiplyScalar(0.5); rollM.bar.position.copy(hmr); var drop = hmr.y - 0.3 - 0.25 * (0.5 + 0.5 * Math.sin(phase * Math.PI * 2)); segment(rollM.rope, hmr, V(hmr.x, drop, hmr.z)); rollM.plate.position.set(hmr.x, drop - 0.05, hmr.z); }
       if (pecH) ['L', 'R'].forEach(function (k, i) { // asa vertical en la mano; el brazo de la máquina baja desde un eje encima del hombro
-        var h = j.hand[k], piv = V(j.sho[k].x, j.sho[k].y + 0.42, j.sho[k].z); pecH[i].grip.position.copy(h); var top = h.clone().add(V(0, 0.1, 0));
+        var h = j.hand[k], piv = V(jR.sho[k].x, jR.sho[k].y + 0.42, jR.sho[k].z); pecH[i].grip.position.copy(h); var top = h.clone().add(V(0, 0.1, 0));
         segment(pecH[i].arm, piv, V(top.x, piv.y, top.z)); segment(pecH[i].drop, V(top.x, piv.y, top.z), top);
       });
+      if ((pecH || pecP) && !eqp.pecFrame) { var Mp = mats(), pL = V(jR.sho.L.x, jR.sho.L.y + 0.42, jR.sho.L.z), pR = V(jR.sho.R.x, jR.sho.R.y + 0.42, jR.sho.R.z), pm = pL.clone().lerp(pR, 0.5), pb = pm.clone().add(V(-0.3, 0, 0));
+        eqp.pecFrame = [beam(scene, pL, pR, 0.05, Mp.frame), beam(scene, pm, pb, 0.05, Mp.frame), beam(scene, pb, V(pb.x, 0, pb.z), 0.06, Mp.frame)]; [pL, pR].forEach(function (p) { cyl(scene, 0.035, 0.08, Mp.metal).position.copy(p); }); } // ejes de la mariposa unidos a la máquina (antes flotaban sobre la cabeza)
       if (pecP) ['L', 'R'].forEach(function (k, i) { // almohadilla vertical por dentro del antebrazo; el brazo de la máquina gira sobre un eje encima del hombro
         var sg = k === 'L' ? -1 : 1, fm = j.el[k].clone().lerp(j.hand[k], 0.64), inw = V(0, 0, -sg), elbF = j.hand[k].clone().sub(j.sho[k]); elbF.y = 0; elbF.normalize();
-        var pc = fm.clone().add(inw.clone().multiplyScalar(0.055)).add(elbF.clone().multiplyScalar(0.05)); // pegada al antebrazo por delante y por dentro, donde empuja pecP[i].pad.position.copy(pc); pecP[i].pad.quaternion.setFromUnitVectors(V(0, 1, 0), j.hand[k].clone().sub(j.el[k]).normalize()); // a lo largo del antebrazo
-        var piv = V(j.sho[k].x, j.sho[k].y + 0.42, j.sho[k].z), top = pc.clone().add(V(0, 0.2, 0)); segment(pecP[i].arm, piv, V(top.x, piv.y, top.z)); segment(pecP[i].drop, V(top.x, piv.y, top.z), top);
+        var pc = fm.clone().add(inw.clone().multiplyScalar(0.09)).add(elbF.clone().multiplyScalar(0.05)); pecP[i].pad.position.copy(pc); // pegada al antebrazo por delante y por dentro, donde empuja (antes esta línea quedaba dentro del comentario y la almohadilla no se colocaba)
+        pecP[i].pad.quaternion.setFromUnitVectors(V(0, 1, 0), j.hand[k].clone().sub(j.el[k]).normalize()); // a lo largo del antebrazo
+        var piv = V(jR.sho[k].x, jR.sho[k].y + 0.42, jR.sho[k].z), top = pc.clone().add(V(0, 0.2, 0));
+        pecP[i].grip.position.copy(j.hand[k]); segment(pecP[i].gl, j.hand[k].clone().add(V(0, 0.05, 0)), top); segment(pecP[i].arm, piv, V(top.x, piv.y, top.z)); segment(pecP[i].drop, V(top.x, piv.y, top.z), top);
       });
       if (hPad) { // almohadilla sobre la pelvis (cara anterior) y palancas hacia el eje detrás del banco
+        if (!hPad.base) { var Mh2 = mats(), hpx = d.hipPad[0], hpy = d.hipPad[1]; hPad.base = [beam(scene, V(hpx, hpy, -0.36), V(hpx, hpy, 0.36), 0.05, Mh2.metal)]; [-1, 1].forEach(function (sg) { hPad.base.push(beam(scene, V(hpx, hpy, sg * 0.42), V(hpx, 0, sg * 0.42), 0.06, Mh2.frame)); var pl = cyl(scene, 0.17, 0.04, Mh2.plate, 32); pl.rotation.x = Math.PI / 2; pl.position.set(hpx, hpy, sg * 0.4); }); } // eje de la palanca sobre dos postes al suelo y discos en el eje (antes los brazos acababan en el aire)
         var hp0 = j.hip.clone().add(j.fwd.clone().multiplyScalar(0.2)).add(j.up.clone().multiplyScalar(0.12)); hPad.pad.position.copy(hp0); // sobre la pelvis, por encima del pliegue de la cadera
         [-1, 1].forEach(function (sg, i) { segment(hPad.lev[i], V(hp0.x, hp0.y, sg * 0.33), V(d.hipPad[0], d.hipPad[1], sg * 0.33)); var hh = j.hand[sg < 0 ? 'L' : 'R']; segment(hPad.grip[i], hh, V(hh.x, hh.y, sg * 0.35)); /* asa corta de la mano a la palanca */ });
       }
@@ -4855,7 +4860,8 @@
       if (plateC && d.plateAtHands) { // disco entre las manos: 'squeeze' apretado entre las palmas, 'grip' agarrado por los lados
         if (d.plateAtHands === 'forehead') { plateC.position.copy(j.head.clone().add(j.headFwd.clone().multiplyScalar(0.235))); plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.headFwd.clone()); } else { plateC.position.copy(hm); if (d.plateAtHands === 'squeeze') plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.hand.R.clone().sub(j.hand.L).normalize()); else plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.fwdT.clone()); }
       } else if (plateC) { plateC.position.copy(j.shoC.clone().add(j.fwdT.clone().multiplyScalar(0.235)).add(j.up.clone().multiplyScalar(-0.1))); plateC.quaternion.setFromUnitVectors(V(0, 0, 1), j.fwdT.clone()); }
-      if (mine) { var mpv2 = d.minePivot || [1.75, 0.07, 0], pv = V(mpv2[0], mpv2[1], mpv2[2] || 0), hk = d.mineBoth ? j.hand.L.clone().add(j.hand.R).multiplyScalar(0.5) : j.hand[d.side === 'L' ? 'L' : 'R'], dirM = hk.clone().sub(pv).normalize(); mine.position.copy(pv); mine.quaternion.setFromUnitVectors(V(0, 0, 1), dirM); mine.scale.z = (hk.distanceTo(pv) + (d.mineOver || 0.02)) / 2.0; }
+      if (mine) { var mpv2 = d.minePivot || [1.75, 0.07, 0], pv = V(mpv2[0], mpv2[1], mpv2[2] || 0), hk = d.mineBoth ? j.hand.L.clone().add(j.hand.R).multiplyScalar(0.5) : j.hand[d.side === 'L' ? 'L' : 'R'], dirM = hk.clone().sub(pv).normalize(); mine.position.copy(pv); mine.quaternion.setFromUnitVectors(V(0, 0, 1), dirM); mine.scale.z = (hk.distanceTo(pv) + (d.mineOver || 0.02)) / 2.0;
+        if (d.mineBoth) { if (!mine.tb) { var Mt = mats(); mine.tb = beam(scene, V(0, 0, 0), V(0, 1, 0), 0.03, Mt.metal); } var tbs = j.hand.R.clone().sub(j.hand.L).normalize().multiplyScalar(0.05); segment(mine.tb, j.hand.L.clone().sub(tbs), j.hand.R.clone().add(tbs)); } } // asa en T: barra transversal que llega a las dos manos
       if (single) { var sk2 = d.load === 'cableR' ? 'R' : 'L'; orient(single, j.hand[sk2], handFrame(j, sk2).k); }
       if (battle) {
         ['L', 'R'].forEach(function (k, i) {

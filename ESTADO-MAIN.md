@@ -20,3 +20,6 @@
 
 ## Tanda H (en curso, sin empujar)
 - Plataformas de prensa: orientación fija (no giran con el tobillo), en calfPress se apartan lo justo para que la punta no las cruce; en legPressHoriz carro con dos patas a los rieles.
+- tbarChestRow: asa en T que llega a las dos manos (pivote trasero: la palanca pasa entre los pies, como en la máquina real).
+- pecDeck: la almohadilla nunca se colocaba (su línea estaba dentro de un comentario); ahora pegada al antebrazo con asa en la mano. pecDeck/pecDeckFly: ejes fijos unidos por travesaño y poste a la máquina.
+- hipThrustMachine: eje de la palanca sobre dos postes con discos.
