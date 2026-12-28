@@ -1158,9 +1158,9 @@
       B: { hip: [-0.36, 0.84], torso: 72, head: -24, legs: { ik: [0, ANK], fw: 0.15 }, arms: { ik: [0.435, 1.08], gw: 0.11, palm: 'neu', straight: 1 } } });
     // Jalón con banda (sentado) y de rodillas: la banda anclada en alto delante; los codos bajan hacia los costados
     var BH = [[[0.25, 2.3, -0.3], 'handL'], [[0.25, 2.3, 0.3], 'handR']];
-    variant('bandPulldown', 'pulldown', { load: 'none', stack: false, scene: ['stool'], bands: BH });
+    variant('bandPulldown', 'pulldown', { load: 'none', stack: false, scene: ['stool'], bands: BH, A: { arms: { relC: [0.12, 0.52], gw: 0.42, pole: [0, -1, 0.6], palm: 'pro' } } }); // arriba los brazos se estiran
     variant('bandPulldownKneel', 'pulldown', { load: 'none', stack: false, scene: [], bands: BH,
-      A: { hip: [-0.08, 0.55], torso: -4, legs: { th: 2, sh: -88, fw: 0.12, foot: 80 } }, B: { hip: [-0.08, 0.55], torso: -14, legs: { th: 2, sh: -88, fw: 0.12, foot: 80 } } });
+      A: { hip: [-0.08, 0.55], torso: -4, legs: { th: 2, sh: -88, fw: 0.12, foot: 80 }, arms: { relC: [0.12, 0.52], gw: 0.42, pole: [0, -1, 0.6], palm: 'pro' } }, B: { hip: [-0.08, 0.55], torso: -14, legs: { th: 2, sh: -88, fw: 0.12, foot: 80 } } });
     // Jalón con brazos rectos con cuerda
     variant('straightArmPulldownRope', 'straightArmPulldown', { load: 'facePull', rope: true, anchor: [0.72, 2.12, 0] });
     eachArm('straightArmPulldownRope', function (a) { a.gw = 0.07; a.palm = 'neu'; return a; });
@@ -1727,7 +1727,7 @@
   (function () {
     var AR = function (x, y) { return { ik: [x, y], gw: 0.3, pole: [0.2, -1, 0.6], palm: 'pro' }; };
     // Press tras nuca: la barra sale de los trapecios y sube por detrás de la cabeza, que se adelanta un poco para dejarle paso
-    var TN = { hip: [0, 0.97], torso: 0, head: 12, legs: P.ohp.A.legs, arms: AR(-0.13, 1.47) }, TT = { hip: [0, 0.97], torso: -2, head: 4, legs: P.ohp.A.legs, arms: AR(-0.05, 1.88) };
+    var TN = { hip: [0, 0.97], torso: 0, head: 12, legs: P.ohp.A.legs, arms: AR(-0.13, 1.47) }, TT = { hip: [0, 0.97], torso: -2, head: 4, legs: P.ohp.A.legs, arms: AR(-0.05, 1.96) };
     variant('pressBehindNeck', 'ohp', { p: ['deltsF', 'deltsS'], s: ['triceps', 'traps'], A: TN, B: TT });
     // Press Bradford: la barra pasa de delante a detrás de la cabeza sin bloquear arriba, siempre un poco por encima de la frente
     (function () {
