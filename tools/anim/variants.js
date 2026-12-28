@@ -1661,7 +1661,7 @@
     variant('singleLegRdlKb', 'singleLegRdl', { load: 'kb', kbHand: ['R', 'hang', 'down'] }); eachArm('singleLegRdlKb', function (a, f, n) { if (n === 'armsR' && a.rel) a.rel = [a.rel[0] + 0.04, a.rel[1], 0.1]; return a; });
     variant('rdlKb', 'rdl', { load: 'kb' }); kmap('rdlKb', function (a) { a.gw = 0.075; a.ik = [0.15, a.ik[1] + 0.035]; return a; }); // la pesa cuelga por delante de los muslos
     // Sentadilla frontal en Smith: la barra guiada por la Smith sobre los hombros
-    variant('frontSquatSmith', 'frontSquatBar', { smith: true, stack: false }); [['A', 0.185], ['B', 0.18]].forEach(function (q) { var o = P.frontSquatSmith[q[0]] = Object.assign({}, P.frontSquatSmith[q[0]]); o.arms = Object.assign({}, o.arms, { relC: [q[1], o.arms.relC[1]] }); }); // el carril fija la barra: va 5 cm más adelante para no meterse en el cuello
+    variant('frontSquatSmith', 'frontSquatBar', { smith: true, stack: false }); [['A', 0.185], ['B', 0.2]].forEach(function (q) { var o = P.frontSquatSmith[q[0]] = Object.assign({}, P.frontSquatSmith[q[0]]); o.arms = Object.assign({}, o.arms, { relC: [q[1], o.arms.relC[1] - (q[0] === 'B' ? 0.03 : 0)] }); }); // el carril fija la barra: va 5 cm más adelante para no meterse en el cuello
     // Pullover con barra: la barra sujeta con agarre prono al ancho de los hombros
     variant('pulloverBar', 'pullover', { load: 'bar', bakeBar: true }); eachArm('pulloverBar', function (a) { a.palm = 'pro'; return a; });
   })();
