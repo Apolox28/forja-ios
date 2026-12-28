@@ -86,3 +86,4 @@
 - 28-12 leves: frontSquat:kettlebell sube la pesa 8 cm (relC 0.31,0.05; pruebas y render OK). tBarRow se queda con disco de 11,5 cm (desde 13 cm choca con el pecho). frontSquatBar ya da 0 cm. manocuerpo (pushupOneArm, walkingLungeBag, hipThrustSingle): manos apoyadas en glúteo/cadera/muslo a 1-2 cm de la piel, contacto real, aceptados.
 - 28-12 leves: deltStretch se queda (estiramiento estático; al ampliar, la mano que sujeta entra 2,8-3,0 cm en el antebrazo).
 - 28-12 leves: thrusterKb pinta cuádriceps, glúteos y abdomen a los dos lados (both).
+- 28-12 leves: seatedRowMachine arranca con el codo a 149° (antes 104°).
