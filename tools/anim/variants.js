@@ -143,8 +143,8 @@
   // Aperturas inclinadas: banco inclinado; principal el pectoral superior
   variant('flyIncline', 'fly', { p: ['pecsU'], s: ['pecs', 'deltsF'], scene: ['inclineBench'], cam: { az: 50, y: 0.85 },
     A: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { relC: [0.55, 0.0], gw: 0.12, pole: [0.4, -0.6, 0.5], palm: [0, 0, -1] } },
-    M: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { relC: [0.4, 0.0], gw: 0.48, pole: [0.4, -0.6, 0.5], palm: [0.2, 0.5, -0.8] } },
-    B: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { relC: [0.1, 0.0], gw: 0.7, pole: [0.4, -0.6, 0.5], palm: [0.4, 0.8, -0.3] } } });
+    M: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { relC: [0.48, 0.0], gw: 0.56, pole: [0.4, -0.6, 0.5], palm: [0.2, 0.5, -0.8] } },
+    B: { hip: [0.05, 0.56], torso: -50, legs: { ik: [0.52, ANK], fw: 0.22 }, arms: { relC: [0.12, 0.0], gw: 0.72, pole: [0.4, -0.6, 0.5], palm: [0.4, 0.8, -0.3] } } });
   // Cruce de abajo arriba: poleas bajas; las manos suben de la cadera a la altura del pecho (pectoral superior)
   variant('cableFlyLow', 'cableFly', { p: ['pecsU'], s: ['pecs', 'deltsF'], pulleyY: 0.22,
     A: { hip: [0, 0.97], torso: 6, arms: { ik: [0.17, 0.96, 0.51], pole: [-0.5, -0.6, 0.6], palm: [0.3, 0.6, -0.7] } },
@@ -218,8 +218,9 @@
     B: { hip: [-0.2, 0.86], torso: 72, head: -24, legs: { ik: [0.0, ANK], fw: 0.15 }, arms: { ua: 78, fa: 92, plane: 'f', palm: [0, -1, 0] } } });
   // Pájaros en máquina (pec deck inverso): pecho contra el cojín; los agarres van atrás hasta detrás de la espalda
   variant('reverseFlyMachine', 'lateralRaise', { p: ['deltsR'], s: ['deltsS', 'traps'], load: 'grips', stack: true, scene: ['chestPad'], machinePos: [0.7, -0.55, 0], cam: { az: -40, y: 1.0 },
-    A: { hip: [-0.05, 0.52], torso: 8, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.44, 0.0], gw: 0.08, pole: [0, 0.5, 1], palm: 'neu' } },
-    B: { hip: [-0.05, 0.52], torso: 8, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.02, 0.0], gw: 0.72, pole: [0, 0.5, 1], palm: 'neu' } } });
+    A: { hip: [-0.05, 0.52], torso: 8, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.6, 0.1], gw: 0.26, pole: [0, 0.5, 1], palm: 'neu' } },
+    M: { hip: [-0.05, 0.52], torso: 8, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.45, 0.1], gw: 0.63, pole: [0, 0.5, 1], palm: 'neu' } }, // punto medio del arco: el codo no se dobla a media apertura
+    B: { hip: [-0.05, 0.52], torso: 8, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.02, 0.1], gw: 0.8, pole: [0, 0.5, 1], palm: 'neu' } } });
   // Pájaros en polea: de frente a dos poleas a la altura del hombro; los cables se cruzan
   variant('reverseFlyCable', 'cableFly', { p: ['deltsR'], s: ['deltsS', 'traps'], twinPos: [[0.95, 0.25], [0.95, -0.25]], pulleyY: 1.42, cam: { az: -45 },
     A: { hip: [0, 0.97], torso: 0, legsL: { ik: [0.12, ANK] }, legsR: { ik: [-0.14, ANK] }, arms: { relC: [0.42, -0.02], gw: -0.06, pole: [0, 0.5, 1], palm: 'neu' } },
@@ -951,8 +952,9 @@
       B: { hip: [-0.05, 0.86], torso: 32, head: -6, legsL: null, legsR: null, legs: { ik: [-0.3, ANK], fw: 0.12, foot: 25 }, arms: { relC: [0.12, -0.03], gw: 0.56, palm: [0, 0.4, -1], pole: [-0.4, -1, 0.3], straight: 0.85 } } });
     // Sentado en polea: sentado entre las dos poleas a media altura
     variant('cableFlySeated', 'cableFly', { scene: ['stool'], pulleyY: 1.05, s: ['pecsU', 'deltsF'],
-      A: { hip: [-0.04, 0.52], torso: 2, legsL: null, legsR: null, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.08, 0.98, 0.6], pole: [-1, 0.35, 0.55], palm: [0.4, -0.1, -1] } },
-      B: { hip: [-0.04, 0.52], torso: 2, legsL: null, legsR: null, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.44, 0.92, 0.07], pole: [-0.6, 0.1, 0.9], palm: [0, 0, -1] } } });
+      A: { hip: [-0.04, 0.52], torso: 2, legsL: null, legsR: null, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.06, 0.98, 0.7], pole: [-1, 0.35, 0.55], palm: [0.4, -0.1, -1] } },
+      M: { hip: [-0.04, 0.52], torso: 2, legsL: null, legsR: null, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.35, 0.95, 0.58], pole: [-0.8, 0.2, 0.7], palm: [0.2, -0.05, -1] } }, // arco con el codo fijo: no es un press
+      B: { hip: [-0.04, 0.52], torso: 2, legsL: null, legsR: null, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.5, 0.92, 0.07], pole: [-0.6, 0.1, 0.9], palm: [0, 0, -1] } } });
     // Cruce de polea a una mano: polea alta a la derecha; la mano cruza por delante del cuerpo
     variant('cableFlyOne', 'cableFly', { side: 'R', load: 'cableR', twinPos: null, towerPos: [0.05, 0.95], anchor: [0.05, 2.05, 0.88], cam: { az: 120 },
       A: { armsR: { ik: [0.12, 1.42, 0.62], pole: [-1, 0.35, 0.55], palm: [0.4, -0.1, -1] }, armsL: { ik: [0.04, 1.0, 0.24], palm: 'neu', pole: [-0.6, 0, 1] }, arms: null },

@@ -41,8 +41,9 @@
       B: { hip: [-0.05, 0.86], torso: 32, head: -6, legsL: null, legsR: null, legs: { ik: [-0.3, ANK], fw: 0.12, foot: 25 }, arms: { relC: [0.12, -0.03], gw: 0.56, palm: [0, 0.4, -1], pole: [-0.4, -1, 0.3], straight: 0.85 } } });
     // Sentado en polea: sentado entre las dos poleas a media altura
     variant('cableFlySeated', 'cableFly', { scene: ['stool'], pulleyY: 1.05, s: ['pecsU', 'deltsF'],
-      A: { hip: [-0.04, 0.52], torso: 2, legsL: null, legsR: null, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.08, 0.98, 0.6], pole: [-1, 0.35, 0.55], palm: [0.4, -0.1, -1] } },
-      B: { hip: [-0.04, 0.52], torso: 2, legsL: null, legsR: null, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.44, 0.92, 0.07], pole: [-0.6, 0.1, 0.9], palm: [0, 0, -1] } } });
+      A: { hip: [-0.04, 0.52], torso: 2, legsL: null, legsR: null, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.06, 0.98, 0.7], pole: [-1, 0.35, 0.55], palm: [0.4, -0.1, -1] } },
+      M: { hip: [-0.04, 0.52], torso: 2, legsL: null, legsR: null, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.35, 0.95, 0.58], pole: [-0.8, 0.2, 0.7], palm: [0.2, -0.05, -1] } }, // arco con el codo fijo: no es un press
+      B: { hip: [-0.04, 0.52], torso: 2, legsL: null, legsR: null, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.5, 0.92, 0.07], pole: [-0.6, 0.1, 0.9], palm: [0, 0, -1] } } });
     // Cruce de polea a una mano: polea alta a la derecha; la mano cruza por delante del cuerpo
     variant('cableFlyOne', 'cableFly', { side: 'R', load: 'cableR', twinPos: null, towerPos: [0.05, 0.95], anchor: [0.05, 2.05, 0.88], cam: { az: 120 },
       A: { armsR: { ik: [0.12, 1.42, 0.62], pole: [-1, 0.35, 0.55], palm: [0.4, -0.1, -1] }, armsL: { ik: [0.04, 1.0, 0.24], palm: 'neu', pole: [-0.6, 0, 1] }, arms: null },

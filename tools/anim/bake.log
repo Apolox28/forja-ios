@@ -1,0 +1,327 @@
+  bench:barbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  bench:barbell: barra rodea el cuerpo, desvío hasta 4.2 cm
+  bench:dumbbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  incline:barbell: cojín #2 (0.82x0.07x0.30) movido 3.3 cm
+  incline:barbell: cojín #3 (0.42x0.07x0.30) movido 4.3 cm
+  incline:barbell: barra rodea el cuerpo, desvío hasta 3.4 cm
+  incline:dumbbell: cojín #2 (0.82x0.07x0.30) movido 3.3 cm
+  incline:dumbbell: cojín #3 (0.42x0.07x0.30) movido 4.3 cm
+  bench:machine: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  incline:machine: cojín #2 (0.82x0.07x0.30) movido 3.3 cm
+  incline:machine: cojín #3 (0.42x0.07x0.30) movido 4.3 cm
+  chestPress:machine: cojín #2 (0.46x0.08x0.44) movido 2.5 cm
+  chestPress:machine: cojín #5 (0.62x0.08x0.42) movido 4.3 cm
+  chestPress:cable: cojín #2 (0.46x0.08x0.44) movido 2.5 cm
+  chestPress:cable: cojín #5 (0.62x0.08x0.42) movido 4.3 cm
+  fly:dumbbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  pullover:dumbbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  deadlift:dumbbell: manos desviadas hasta 8.2 cm
+  pullup:none: cuerpo se aparta de la barra fija hasta 12.8 cm
+  pullup:machine: cuerpo se aparta de la barra fija hasta 12.8 cm
+  dbRow:dumbbell: cojín #2 (1.10x0.07x0.30) movido 1.0 cm
+  dbRow:dumbbell: manos desviadas hasta 2.6 cm
+  row:dumbbell: manos desviadas hasta 3.1 cm
+  seatedRow:cable: cojín #5 (0.05x0.30x0.16) movido 3.3 cm
+  seatedRow:cable: cojín #6 (0.05x0.30x0.16) movido 3.4 cm
+  seatedRow:machine: cojín #5 (0.05x0.30x0.16) movido 3.3 cm
+  seatedRow:machine: cojín #6 (0.05x0.30x0.16) movido 3.4 cm
+  pulldown:cable: cojín #2 (0.46x0.08x0.44) movido 3.2 cm
+  pulldown:cable: cojín #4 (0.80x0.04x0.60) movido 3.3 cm
+  pulldown:cable: cojín #5 (0.12x0.10x0.46) movido 2.6 cm
+  pulldown:cable: cojín #12 (0.36x0.01x0.50) movido 0.9 cm
+  pulldown:cable: barra rodea el cuerpo, desvío hasta 11.2 cm
+  pulldown:machine: cojín #2 (0.46x0.08x0.44) movido 3.2 cm
+  pulldown:machine: cojín #4 (0.80x0.04x0.60) movido 3.3 cm
+  pulldown:machine: cojín #5 (0.12x0.10x0.46) movido 2.6 cm
+  pulldown:machine: cojín #12 (0.36x0.01x0.50) movido 0.9 cm
+  pulldown:machine: barra rodea el cuerpo, desvío hasta 11.2 cm
+  hyperext:none: cojín #2 (0.22x0.07x0.42) movido 2.8 cm
+  shrug:barbell: barra rodea el cuerpo, desvío hasta 13.5 cm
+  shrug:dumbbell: manos desviadas hasta 10.3 cm
+  ohp:barbell: barra rodea el cuerpo, desvío hasta 15.4 cm
+  lateral:dumbbell: manos desviadas hasta 10.7 cm
+  lateral:barbell: barra rodea el cuerpo, desvío hasta 2.8 cm
+  facePull:machine: barra rodea el cuerpo, desvío hasta 14.4 cm
+  facePull:cable: barra rodea el cuerpo, desvío hasta 14.4 cm
+  uprightRow:barbell: barra rodea el cuerpo, desvío hasta 4.6 cm
+  curl:barbell: barra rodea el cuerpo, desvío hasta 14.7 cm
+  curl:dumbbell: manos desviadas hasta 17.8 cm
+  preacherCurl:dumbbell: cojín #4 (0.32x0.07x0.32) movido 2.3 cm
+  preacherCurl:barbell: cojín #4 (0.32x0.07x0.32) movido 2.3 cm
+  preacherCurl:machine: cojín #4 (0.32x0.07x0.32) movido 2.3 cm
+  pushdown:cable: barra rodea el cuerpo, desvío hasta 2.7 cm
+  skullCrusher:barbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  skullCrusher:dumbbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  ohExt:dumbbell: manos desviadas hasta 20.5 cm
+  kickback:dumbbell: cojín #2 (1.10x0.07x0.30) movido 1.0 cm
+  kickback:dumbbell: manos desviadas hasta 10.6 cm
+  kickback:cable: cojín #2 (1.10x0.07x0.30) movido 1.0 cm
+  pushdown:machine: barra rodea el cuerpo, desvío hasta 2.7 cm
+  walk:dumbbell: manos desviadas hasta 11.2 cm
+  frontSquat:dumbbell: manos desviadas hasta 2.4 cm
+  squat:machine: cojín #51 (0.80x0.02x2.00) movido 1.5 cm
+  lunge:dumbbell: manos desviadas hasta 7.1 cm
+  legExt:machine: cojín #2 (0.46x0.08x0.44) movido 1.9 cm
+  legExt:machine: cojín #5 (0.62x0.08x0.42) movido 2.2 cm
+  rdl:dumbbell: manos desviadas hasta 8.2 cm
+  legCurl:machine: cojín #2 (1.08x0.08x0.38) movido 6.3 cm
+  legCurl:dumbbell: cojín #2 (1.08x0.08x0.38) movido 6.3 cm
+  legCurl:none: cojín #2 (1.08x0.08x0.38) movido 6.3 cm
+  hipThrust:dumbbell: manos desviadas hasta 9.8 cm
+  seatedCalf:machine: cojín #5 sin mover (contacto de canto, 11.3 cm)
+  calf:dumbbell: manos desviadas hasta 4.0 cm
+  crunch:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  crunch:cable: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  crunch:machine: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  legRaise:none: cojín #2 (1.90x0.01x0.65) movido 0.8 cm
+  run:none: cojín #3 (1.62x0.02x0.62) movido 0.7 cm
+  run:machine: cojín #3 (1.62x0.02x0.62) movido 0.7 cm
+  bike:machine: cojín #5 (0.13x0.06x0.16) movido 4.6 cm
+  bike:none: cojín #5 (0.13x0.06x0.16) movido 4.6 cm
+  rowErg:machine: cojín #6 (0.04x0.30x0.14) movido 3.5 cm
+  rowErg:machine: cojín #7 (0.04x0.30x0.14) movido 3.5 cm
+  crunch:kettlebell: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  crunch:kettlebell: manos desviadas hasta 4.4 cm
+  bench:none: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  incline:none: cojín #2 (0.82x0.07x0.30) movido 3.3 cm
+  incline:none: cojín #3 (0.42x0.07x0.30) movido 4.3 cm
+  fly:none: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  pulldown:none: cojín #2 (0.46x0.08x0.44) movido 3.2 cm
+  pulldown:none: cojín #4 (0.80x0.04x0.60) movido 3.3 cm
+  pulldown:none: cojín #5 (0.12x0.10x0.46) movido 2.6 cm
+  pulldown:none: cojín #12 (0.36x0.01x0.50) movido 0.9 cm
+  pulldown:none: barra rodea el cuerpo, desvío hasta 11.2 cm
+  seatedRow:none: cojín #5 (0.05x0.30x0.16) movido 3.3 cm
+  seatedRow:none: cojín #6 (0.05x0.30x0.16) movido 3.4 cm
+  pushdown:none: barra rodea el cuerpo, desvío hasta 2.7 cm
+  legExt:none: cojín #2 (0.46x0.08x0.44) movido 1.9 cm
+  legExt:none: cojín #5 (0.62x0.08x0.42) movido 2.2 cm
+  chestPress:none: cojín #2 (0.46x0.08x0.44) movido 2.5 cm
+  chestPress:none: cojín #5 (0.62x0.08x0.42) movido 4.3 cm
+  facePull:none: barra rodea el cuerpo, desvío hasta 14.4 cm
+  kickback:none: cojín #2 (1.10x0.07x0.30) movido 1.0 cm
+  preacherCurl:none: cojín #4 (0.32x0.07x0.32) movido 2.3 cm
+  skullCrusher:none: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  rowErg:none: cojín #6 (0.04x0.30x0.14) movido 3.5 cm
+  rowErg:none: cojín #7 (0.04x0.30x0.14) movido 3.5 cm
+  pullover:none: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  dbRow:none: cojín #2 (1.10x0.07x0.30) movido 1.0 cm
+  seatedCalf:none: cojín #5 sin mover (contacto de canto, 11.3 cm)
+  curlAlt:dumbbell: manos desviadas hasta 17.6 cm
+  curlHammer:dumbbell: manos desviadas hasta 10.4 cm
+  concentrationCurl:dumbbell: manos desviadas hasta 2.7 cm
+  curlIncline:dumbbell: cojín #2 (0.82x0.07x0.30) movido 1.2 cm
+  curlIncline:dumbbell: cojín #3 (0.42x0.07x0.30) movido 4.3 cm
+  curlIncline:dumbbell: manos desviadas hasta 6.5 cm
+  curlSpider:dumbbell: cojín #2 (0.24x0.07x0.32) movido 6.5 cm
+  curlSpider:dumbbell: cojín #5 (0.70x0.04x0.40) movido 3.5 cm
+  curlSpider:dumbbell: manos desviadas hasta 3.8 cm
+  pushdownReverse:cable: barra rodea el cuerpo, desvío hasta 2.7 cm
+  benchClose:barbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  benchClose:barbell: barra rodea el cuerpo, desvío hasta 4.2 cm
+  benchJM:barbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  dipMachine:machine: cojín #2 (0.32x0.06x0.32) movido 0.9 cm
+  wristCurl:dumbbell: manos desviadas hasta 13.9 cm
+  wristCurlRev:dumbbell: manos desviadas hasta 9.7 cm
+  curlReverse:barbell: barra rodea el cuerpo, desvío hasta 14.7 cm
+  decline:barbell: barra rodea el cuerpo, desvío hasta 8.1 cm
+  floorPress:barbell: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  chestPressIncline:machine: cojín #2 (0.46x0.08x0.44) movido 2.5 cm
+  chestPressIncline:machine: cojín #5 (0.62x0.08x0.42) movido 4.0 cm
+  flyIncline:dumbbell: cojín #3 (0.42x0.07x0.30) movido 4.3 cm
+  pecDeck:machine: cojín #2 (0.40x0.06x0.34) movido 1.5 cm
+  ohpSeated:barbell: cojín #2 (0.40x0.06x0.34) movido 1.8 cm
+  ohpSeated:barbell: cojín #7 (0.62x0.07x0.32) movido 1.5 cm
+  ohpSeated:barbell: barra rodea el cuerpo, desvío hasta 16.4 cm
+  ohpSeated:dumbbell: cojín #2 (0.40x0.06x0.34) movido 1.8 cm
+  ohpSeated:dumbbell: cojín #7 (0.62x0.07x0.32) movido 0.3 cm
+  arnoldPress:dumbbell: manos desviadas hasta 9.2 cm
+  ohpMachine:machine: cojín #2 (0.40x0.06x0.34) movido 1.8 cm
+  pushPress:barbell: barra rodea el cuerpo, desvío hasta 14.1 cm
+  lateralRaiseMachine:machine: cojín #2 (0.32x0.06x0.32) movido 0.9 cm
+  reverseFlyMachine:machine: cojín #2 (0.28x0.07x0.30) movido 5.3 cm
+  reverseFlyMachine:machine: cojín #4 (0.36x0.06x0.32) movido 1.0 cm
+  yRaise:dumbbell: manos desviadas hasta 12.3 cm
+  rackPull:barbell: cojín #8 (0.62x0.03x1.30) movido 2.5 cm
+  chinup:none: cuerpo se aparta de la barra fija hasta 12.8 cm
+  pullupNeutral:none: cuerpo se aparta de la barra fija hasta 15.7 cm
+  pendlayRow:barbell: barra rodea el cuerpo, desvío hasta 15.3 cm
+  seatedRowOneArm:cable: cojín #5 (0.05x0.30x0.16) movido 3.3 cm
+  seatedRowOneArm:cable: cojín #6 (0.05x0.30x0.16) movido 3.4 cm
+  seatedRowMachine:machine: cojín #2 (0.28x0.07x0.30) movido 5.3 cm
+  seatedRowMachine:machine: cojín #4 (0.36x0.06x0.32) movido 1.1 cm
+  pulldownClose:cable: cojín #2 (0.46x0.08x0.44) movido 3.2 cm
+  pulldownClose:cable: cojín #4 (0.80x0.04x0.60) movido 3.3 cm
+  pulldownClose:cable: cojín #5 (0.12x0.10x0.46) movido 2.6 cm
+  pulldownClose:cable: cojín #12 (0.36x0.01x0.50) movido 0.9 cm
+  pulldownUnder:cable: cojín #2 (0.46x0.08x0.44) movido 3.2 cm
+  pulldownUnder:cable: cojín #4 (0.80x0.04x0.60) movido 3.3 cm
+  pulldownUnder:cable: cojín #5 (0.12x0.10x0.46) movido 2.6 cm
+  pulldownUnder:cable: cojín #12 (0.36x0.01x0.50) movido 0.9 cm
+  pulldownUnder:cable: barra rodea el cuerpo, desvío hasta 11.2 cm
+  pulldownOneArm:cable: cojín #2 (0.46x0.08x0.44) movido 3.2 cm
+  pulldownOneArm:cable: cojín #4 (0.80x0.04x0.60) movido 3.3 cm
+  pulldownOneArm:cable: cojín #5 (0.12x0.10x0.46) movido 2.6 cm
+  pulldownOneArm:cable: cojín #12 (0.36x0.01x0.50) movido 0.9 cm
+  hyperextWeighted:none: cojín #2 (0.22x0.07x0.42) movido 2.8 cm
+  superman:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  singleLegRdl:dumbbell: manos desviadas hasta 11.5 cm
+  powerClean:barbell: barra rodea el cuerpo, desvío hasta 5.1 cm
+  frontSquatBar:barbell: barra rodea el cuerpo, desvío hasta 6.1 cm
+  squatDb:dumbbell: manos desviadas hasta 15.2 cm
+  legPressHoriz:machine: cojín #8 (0.40x0.06x0.34) movido 1.3 cm
+  legPressSingle:machine: cojín #2 (0.44x0.08x0.52) movido 3.7 cm
+  legPressSingle:machine: cojín #5 (2.10x0.05x1.00) movido 4.5 cm
+  legExtSingle:machine: cojín #2 (0.46x0.08x0.44) movido 1.9 cm
+  legExtSingle:machine: cojín #5 (0.62x0.08x0.42) movido 2.2 cm
+  reverseLunge:dumbbell: manos desviadas hasta 9.6 cm
+  lungeAlt:dumbbell: manos desviadas hasta 7.2 cm
+  lateralLunge:dumbbell: manos desviadas hasta 2.6 cm
+  lungeSmith:machine: cojín #51 (0.80x0.02x2.00) movido 1.5 cm
+  stepUp:dumbbell: manos desviadas hasta 1.5 cm
+  legCurlSeated:machine: cojín #4 (0.40x0.06x0.34) movido 1.9 cm
+  gluteBridge:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  gluteBridgeBar:barbell: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  abductionMachine:machine: cojín #2 (0.40x0.06x0.34) movido 1.1 cm
+  adductionMachine:machine: cojín #2 (0.40x0.06x0.34) movido 1.1 cm
+  frogPump:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  thruster:barbell: barra rodea el cuerpo, desvío hasta 14.9 cm
+  cableCrunch:cable: barra rodea el cuerpo, desvío hasta 5.2 cm
+  machineCrunch:machine: cojín #2 (0.40x0.06x0.34) movido 2.2 cm
+  sitUp:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  vUp:none: cojín #2 (1.90x0.01x0.65) movido 0.8 cm
+  turkishGetUp:kettlebell: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  treadmillIncline:machine: cojín #2 (1.80x0.12x0.80) movido 0.7 cm
+  treadmillIncline:machine: cojín #3 (1.62x0.02x0.62) movido 1.5 cm
+  roadCycling:none: cojín #25 (0.04x0.80x0.04) movido 2.9 cm
+  kbSwingOne:kettlebell: manos desviadas hasta 2.2 cm
+  kbSnatch:kettlebell: manos desviadas hasta 1.8 cm
+  kbClean:kettlebell: manos desviadas hasta 2.1 cm
+  pullThrough:cable: barra rodea el cuerpo, desvío hasta 14.3 cm
+  cleanPress:barbell: barra rodea el cuerpo, desvío hasta 14.6 cm
+  cleanJerk:barbell: barra rodea el cuerpo, desvío hasta 5.4 cm
+  snatch:barbell: barra rodea el cuerpo, desvío hasta 21.6 cm
+  devilPress:dumbbell: manos desviadas hasta 9.2 cm
+  manMaker:dumbbell: manos desviadas hasta 6.6 cm
+  pullupAssisted:machine: cuerpo se aparta de la barra fija hasta 12.8 cm
+  curlEz:barbell: barra rodea el cuerpo, desvío hasta 14.7 cm
+  hipThrustDb:dumbbell: manos desviadas hasta 8.5 cm
+  calfDbSingle:dumbbell: manos desviadas hasta 5.9 cm
+  pecDeckFly:machine: cojín #2 (0.40x0.06x0.34) movido 1.5 cm
+  pullupWeighted:none: cuerpo se aparta de la barra fija hasta 12.8 cm
+  pullupWide:none: cuerpo se aparta de la barra fija hasta 15.1 cm
+  chinupWeighted:none: cuerpo se aparta de la barra fija hasta 12.8 cm
+  chinupAssisted:machine: cuerpo se aparta de la barra fija hasta 12.8 cm
+  sideBendDb:dumbbell: manos desviadas hasta 14.3 cm
+  fly:cable: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  row:kettlebell: manos desviadas hasta 10.4 cm
+  ohp:kettlebell: manos desviadas hasta 10.4 cm
+  lateral:kettlebell: manos desviadas hasta 5.5 cm
+  curl:kettlebell: manos desviadas hasta 5.9 cm
+  calf:barbell: barra rodea el cuerpo, desvío hasta 15.2 cm
+  cableFlySeated:cable: cojín #2 (0.32x0.06x0.32) movido 1.2 cm
+  benchSqueeze:dumbbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  benchSqueeze:dumbbell: manos desviadas hasta 12.0 cm
+  benchWide:barbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  benchWide:barbell: barra rodea el cuerpo, desvío hasta 4.2 cm
+  benchFeetUp:barbell: barra rodea el cuerpo, desvío hasta 4.2 cm
+  floorPress:dumbbell: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  chestPressDecline:machine: cojín #2 (0.46x0.08x0.44) movido 2.5 cm
+  chestPressDecline:machine: cojín #5 (0.62x0.08x0.42) movido 5.4 cm
+  chestPressConverge:machine: cojín #2 (0.46x0.08x0.44) movido 2.5 cm
+  chestPressConverge:machine: cojín #5 (0.62x0.08x0.42) movido 4.3 cm
+  benchLarsen:barbell: barra rodea el cuerpo, desvío hasta 4.2 cm
+  aroundWorldDb:dumbbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  aroundWorldDb:dumbbell: manos desviadas hasta 3.9 cm
+  lateralRaiseSeated:dumbbell: cojín #2 (0.32x0.06x0.32) movido 1.3 cm
+  tatePress:dumbbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  tatePress:dumbbell: manos desviadas hasta 9.0 cm
+  torsoRotationMachine:machine: cojín #2 (0.32x0.06x0.32) movido 1.4 cm
+  hangSnatch:barbell: barra rodea el cuerpo, desvío hasta 21.9 cm
+  powerSnatch:barbell: barra rodea el cuerpo, desvío hasta 22.0 cm
+  splitJerk:barbell: barra rodea el cuerpo, desvío hasta 6.1 cm
+  uprightRow:dumbbell: manos desviadas hasta 20.9 cm
+  curlOne:dumbbell: manos desviadas hasta 17.6 cm
+  curlSpider:barbell: cojín #2 (0.24x0.07x0.32) movido 6.5 cm
+  curlSpider:barbell: cojín #5 (0.70x0.04x0.40) movido 3.5 cm
+  curlSpider:barbell: barra rodea el cuerpo, desvío hasta 5.2 cm
+  curlDrag:barbell: barra rodea el cuerpo, desvío hasta 8.2 cm
+  curlWaiter:dumbbell: manos desviadas hasta 2.8 cm
+  curlKb:kettlebell: manos desviadas hasta 5.9 cm
+  concentrationCurlRev:dumbbell: manos desviadas hasta 2.7 cm
+  curlCross:dumbbell: manos desviadas hasta 14.0 cm
+  curlReverse:dumbbell: manos desviadas hasta 17.8 cm
+  curlZottman:dumbbell: manos desviadas hasta 18.1 cm
+  floorDip:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  ohExtSeated:dumbbell: cojín #2 (0.32x0.06x0.32) movido 1.3 cm
+  ohExtSeated:dumbbell: manos desviadas hasta 27.0 cm
+  uprightRowDb:dumbbell: manos desviadas hasta 16.9 cm
+  benchPause:barbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  rowYates:barbell: barra rodea el cuerpo, desvío hasta 2.3 cm
+  preacherCurlRev:barbell: cojín #4 (0.32x0.07x0.32) movido 2.3 cm
+  curlInclineHammer:dumbbell: cojín #2 (0.82x0.07x0.30) movido 1.2 cm
+  curlInclineHammer:dumbbell: cojín #3 (0.42x0.07x0.30) movido 4.3 cm
+  curlInclineHammer:dumbbell: manos desviadas hasta 6.5 cm
+  dbRowKb:kettlebell: cojín #2 (1.10x0.07x0.30) movido 1.0 cm
+  pulloverBar:barbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  frontSquatSmith:machine: cojín #51 (0.80x0.02x2.00) movido 1.5 cm
+  benchGuillotine:barbell: cojín #2 (1.25x0.07x0.30) movido 3.8 cm
+  ohpZ:barbell: barra rodea el cuerpo, desvío hasta 15.7 cm
+  suitcaseCarry:dumbbell: manos desviadas hasta 18.6 cm
+  gluteBridgeBand:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  plankLegLift:none: cojín #2 (1.90x0.01x0.65) movido 0.6 cm
+  ohpSmith:machine: cojín #2 (0.40x0.06x0.34) movido 1.8 cm
+  ohpSmith:machine: cojín #58 (0.80x0.02x2.00) movido 1.4 cm
+  pullupSternum:none: cuerpo se aparta de la barra fija hasta 17.2 cm
+  pullupBand:none: cuerpo se aparta de la barra fija hasta 12.8 cm
+  pullupRings:none: cuerpo se aparta de la barra fija hasta 11.4 cm
+  backExtMachine:machine: cojín #2 (0.32x0.06x0.32) movido 2.0 cm
+  bandPulldown:none: cojín #2 (0.32x0.06x0.32) movido 3.2 cm
+  pulloverMachine:machine: cojín #2 (0.40x0.06x0.34) movido 1.6 cm
+  highRowMachine:machine: cojín #2 (0.40x0.06x0.34) movido 1.1 cm
+  highRowMachine:machine: cojín #7 (0.62x0.07x0.32) movido 2.1 cm
+  lowRowMachine:machine: cojín #2 (0.28x0.07x0.30) movido 5.3 cm
+  lowRowMachine:machine: cojín #4 (0.36x0.06x0.32) movido 1.1 cm
+  rowDb:dumbbell: manos desviadas hasta 9.4 cm
+  seatedRowWide:cable: cojín #5 (0.05x0.30x0.16) movido 3.3 cm
+  seatedRowWide:cable: cojín #6 (0.05x0.30x0.16) movido 3.4 cm
+  seatedRowWide:cable: barra rodea el cuerpo, desvío hasta 0.9 cm
+  seatedRowBar:cable: cojín #5 (0.05x0.30x0.16) movido 3.3 cm
+  seatedRowBar:cable: cojín #6 (0.05x0.30x0.16) movido 3.4 cm
+  seatedRowBar:cable: barra rodea el cuerpo, desvío hasta 0.9 cm
+  splitSquat:dumbbell: manos desviadas hasta 9.6 cm
+  sumoSquatDb:dumbbell: manos desviadas hasta 2.4 cm
+  curtsyLunge:dumbbell: manos desviadas hasta 5.2 cm
+  singleLegRdlBar:barbell: barra rodea el cuerpo, desvío hasta 13.2 cm
+  clamshell:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  sideLegRaise:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  fireHydrant:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  hipThrustSingle:dumbbell: manos desviadas hasta 14.3 cm
+  hipThrustSmith:machine: cojín #56 (0.80x0.02x2.00) movido 1.3 cm
+  deadliftSmith:machine: cojín #51 (0.80x0.02x2.00) movido 1.5 cm
+  gluteBridgeSingle:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  gluteBridgeBarPartial:barbell: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  sitUpWeighted:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  crunchWeighted:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  crunchOblique:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  heelTouch:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  neckExtension:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  neckFlexionWeighted:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  neckFlexion:none: cojín #2 (1.90x0.01x0.65) movido 1.0 cm
+  dbSnatch:dumbbell: manos desviadas hasta 11.5 cm
+  squatClean:barbell: barra rodea el cuerpo, desvío hasta 3.3 cm
+  hangClean:barbell: barra rodea el cuerpo, desvío hasta 5.5 cm
+  jumpShrug:barbell: barra rodea el cuerpo, desvío hasta 1.1 cm
+  highPull:barbell: barra rodea el cuerpo, desvío hasta 6.5 cm
+  uprightRowKb:kettlebell: manos desviadas hasta 6.7 cm
+  cleanPull:barbell: barra rodea el cuerpo, desvío hasta 0.7 cm
+  seatedCalfDb:dumbbell: cojín #3 (0.32x0.06x0.32) movido 0.9 cm
+  reverseLungeDeficit:dumbbell: manos desviadas hasta 2.3 cm
+combinaciones con ajustes: 243 | tamaño 77.4 KB
+  kbSwingOne:kettlebell: manos desviadas hasta 2.6 cm
+  kbSnatch:kettlebell: manos desviadas hasta 2.3 cm
+  manMaker:dumbbell: manos desviadas hasta 8.7 cm
+  lowRowMachine:machine: cojín #2 (0.28x0.07x0.30) movido 5.3 cm
+  lowRowMachine:machine: cojín #4 (0.36x0.06x0.32) movido 1.1 cm
+  pulloverMachine:machine: cojín #2 (0.40x0.06x0.34) movido 1.6 cm
+combinaciones con ajustes: 243 | tamaño 78.8 KB

@@ -23,3 +23,5 @@
 - tbarChestRow: asa en T que llega a las dos manos (pivote trasero: la palanca pasa entre los pies, como en la máquina real).
 - pecDeck: la almohadilla nunca se colocaba (su línea estaba dentro de un comentario); ahora pegada al antebrazo con asa en la mano. pecDeck/pecDeckFly: ejes fijos unidos por travesaño y poste a la máquina.
 - hipThrustMachine: eje de la palanca sobre dos postes con discos.
+- Aperturas con codo fijo (arco con punto medio): reverseFlyMachine 172-179, flyIncline 156-176, cableFlySeated 133-177.
+- Pendiente: kickback con ua fijo choca la mancuerna con el muslo (revertido); malla de brazo por encima de la cabeza parece pesado de piel, sin arreglo de motor aún.
