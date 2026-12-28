@@ -7,16 +7,20 @@ extension MuscleGroup {
     /// Orden en el que se muestran los grupos.
     static let browseOrder: [MuscleGroup] = [.chest, .shoulders, .back, .lats, .upperBack, .lowerBack, .traps,
                                               .biceps, .triceps, .forearms, .core, .obliques,
-                                              .quads, .hamstrings, .glutes, .abductors, .adductors, .calves,
+                                              .quads, .hamstrings, .glutes, .abductors, .calves,
                                               .neck, .fullBody, .cardio]
 
     /// Músculos que incluye este grupo al explorar (Espalda reúne todas sus partes).
     var browseMembers: Set<MuscleGroup> {
         switch self {
         case .back: return [.back, .lats, .upperBack, .lowerBack, .traps]
+        case .abductors: return [.abductors, .adductors]
         default: return [self]
         }
     }
+
+    /// Nombre del grupo al explorar. El rawValue no se cambia: es lo que está guardado en los datos del usuario.
+    var browseTitle: String { self == .abductors ? "Abductor y aductor" : rawValue }
 
     /// Imagen provisional mientras no exista la del grupo.
     var fallbackImageName: String {
@@ -246,7 +250,7 @@ struct ExerciseBrowser: View {
                                 let count = exercises(m).count
                                 NavigationLink(destination: MuscleExerciseList(muscle: m, mode: mode, selected: $selected,
                                                                                equipment: $equipment, onDone: onDone)) {
-                                    MuscleCard(title: m.rawValue, muscle: m, count: count)
+                                    MuscleCard(title: m.browseTitle, muscle: m, count: count)
                                 }
                                 .buttonStyle(.plain)
                                 .opacity(count == 0 ? 0.45 : 1)
@@ -414,8 +418,8 @@ struct MuscleExerciseList: View {
             }
         }
         .listStyle(.insetGrouped)
-        .searchable(text: $search, prompt: muscle == nil ? "Buscar ejercicio" : "Buscar en \(muscle!.rawValue.lowercased())")
-        .navigationTitle(muscle?.rawValue ?? "Todos los ejercicios")
+        .searchable(text: $search, prompt: muscle == nil ? "Buscar ejercicio" : "Buscar en \(muscle!.browseTitle.lowercased())")
+        .navigationTitle(muscle?.browseTitle ?? "Todos los ejercicios")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
             if mode == .picker && !selected.isEmpty {
