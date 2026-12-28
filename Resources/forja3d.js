@@ -2397,7 +2397,7 @@
     // Patinaje: zancadas laterales de patinador, apoyo en una pierna y la otra cruza por detrás
     (function () {
       var SC = { rel: [0.36, -0.28, -0.14], palm: 'neu', pole: [-0.3, -1, 0.6] }, SO = { rel: [-0.12, -0.44, 0.22], palm: 'neu', pole: [-1, 0.2, 0.4] }, SM = { rel: [0.14, -0.44, 0.06], palm: 'neu', pole: [-1, -0.4, 0.5] }; // el brazo que cruza pasa por delante del pecho
-      function sk(r) { var s = r ? 1 : -1; return { hip: [-0.1, 0.78, 0.2 * s], torso: 32, head: -12, twist: 10 * s,
+      function sk(r) { var s = r ? 1 : -1; return { hip: [-0.1, 0.76, 0.34 * s], torso: 32, head: -12, twist: 10 * s,
         legsR: { ik: r ? [0.04, ANK, 0.12] : [-0.36, 0.2, -0.1], fw: 0.12, foot: r ? 0 : 40 }, legsL: { ik: r ? [-0.36, 0.2, -0.1] : [0.04, ANK, 0.12], fw: 0.12, foot: r ? 40 : 0 },
         armsR: r ? SC : SO, armsL: r ? SO : SC }; }
       var M = { hip: [-0.05, 0.92, 0], torso: 22, head: -8, legsR: { ik: [-0.1, 0.16, 0.1], fw: 0.12, foot: 20 }, legsL: { ik: [-0.1, 0.16, 0.1], fw: 0.12, foot: 20 }, armsR: SM, armsL: SM };
