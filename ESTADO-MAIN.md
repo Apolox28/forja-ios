@@ -88,3 +88,4 @@
 - 28-12 leves: thrusterKb pinta cuádriceps, glúteos y abdomen a los dos lados (both).
 - 28-12 leves: seatedRowMachine arranca con el codo a 149° (antes 104°).
 - 28-12 leves vistos sin cambio: gluteKickbackMachine (puños cerrados en los postes), seatedCalf (puños sobre el acolchado), kbClean (bola sobre el antebrazo delante del hombro, rack real).
+- 28-12: parches 46 (d188671) y 47 (922bdf9) del Supervisor, md5 8ae52f79. Batería: 0 regresiones; tirones 6→4 (swim, wallBall, snatch, powerSnatch), BARRA PEGADA OK, bandas solo sledDrag y pallofBand (leves). Cierra los 19 graves. Siguiente: hipAdductionCable y copenhagenPlank (encargo del fork).
