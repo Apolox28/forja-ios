@@ -67,8 +67,8 @@
     B: { hip: STAND, torso: 6, legsL: { ik: [0.16, ANK] }, legsR: { ik: [-0.14, ANK] }, legs: null, armsR: { ua: -16, fa: 120, palm: 'sup' }, armsL: RELAX, arms: null } });
   // Curl de muñeca: antebrazos sobre los muslos, solo se mueve la muñeca (flexores)
   variant('wristCurl', 'curl', { p: ['forearmFlex'], s: [], scene: ['stool'], cam: { az: 55, y: 0.6, dist: 0.8 },
-    A: { hip: [-0.12, 0.52], torso: 28, legs: { ik: [0.3, ANK], fw: 0.24 }, arms: { ik: [0.4, 0.55], gw: 0.22, palm: 'sup', pole: [0, -1, 0.3], wrist: -50 } },
-    B: { hip: [-0.12, 0.52], torso: 28, legs: { ik: [0.3, ANK], fw: 0.24 }, arms: { ik: [0.4, 0.55], gw: 0.22, palm: 'sup', pole: [0, -1, 0.3], wrist: 45 } } });
+    A: { hip: [-0.12, 0.52], torso: 45, legs: { ik: [0.3, ANK], fw: 0.24 }, arms: { ua: 0, fa: 95, uaIn: 0, faIn: 0, palm: 'sup', pin: 1, wrist: -50 } },
+    B: { hip: [-0.12, 0.52], torso: 45, legs: { ik: [0.3, ANK], fw: 0.24 }, arms: { ua: 0, fa: 95, uaIn: 0, faIn: 0, palm: 'sup', pin: 1, wrist: 45 } } }); // antebrazo apoyado en el muslo: solo se mueve la muñeca // antebrazo apoyado en el muslo: solo se mueve la muñeca
   variant('wristCurlRev', 'wristCurl', { p: ['forearmExt'] });
   eachArm('wristCurlRev', function (a, f) { a.palm = 'pro'; a.wrist = f === 'A' ? 40 : -45; return a; });
   // Cuerdas de batalla: media sentadilla y ondas alternas con los brazos
