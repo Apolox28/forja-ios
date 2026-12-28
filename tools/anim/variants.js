@@ -1864,32 +1864,36 @@
   })();
   // tirones con barra: la barra sube y baja pegada al cuerpo (iba dentro de él, el horneado la empujaba y quedaba a 12-25 cm)
   ['powerClean', 'hangClean', 'squatClean', 'cleanJerk', 'cleanPress', 'cleanPull', 'highPull', 'snatch', 'powerSnatch', 'hangSnatch'].forEach(function (k) {
-    P[k].keys = P[k].keys.map(function (q) {
-      var a = q[1].arms; if (!a || !a.ik || a.ik[1] < 0.5 || a.ik[1] > 1.28) return q;
-      a = Object.assign({}, a, { ik: a.ik.slice() }); var j = solve(Object.assign({}, q[1], { arms: { ua: 0, fa: 0 } })), h = j.sho.R, y = a.ik[1], x = -9;
-      function seg(A, B, ra, rb) { var t = (y - A.y) / (B.y - A.y); if (t >= 0 && t <= 1) x = Math.max(x, A.x + (B.x - A.x) * t + ra + (rb - ra) * t); }
-      for (var n = 0; n < 4; n++) {
-        x = -9; seg(j.knee.R, j.hipJ.R, 0.06, 0.1); seg(j.knee.L, j.hipJ.L, 0.06, 0.1); seg(j.hipJ.R, h, 0.1, 0.13); if (x < -8) return q;
-        x += 0.035; if (a.straight) y = h.y - Math.sqrt(Math.max(0, REACH * REACH - Math.pow(a.gw - h.z, 2) - Math.pow(x - h.x, 2)));
-      }
-      a.ik[0] = x; a.ik[1] = y; return [q[0], Object.assign({}, q[1], { arms: a })];
-    });
+    var sn = /snatch/i.test(k);
+    function jt(p) { return solve(Object.assign({}, p, { arms: { ua: 0, fa: 0 } })); }
+    function front(j, y) { // superficie delantera del cuerpo a la altura y, con el hueco de la barra
+      var x = -9, h = j.sho.R; function seg(A, B, ra, rb) { var t = (y - A.y) / (B.y - A.y); if (t >= 0 && t <= 1) x = Math.max(x, A.x + (B.x - A.x) * t + ra + (rb - ra) * t); }
+      seg(j.knee.R, j.hipJ.R, 0.06, 0.1); seg(j.knee.L, j.hipJ.L, 0.06, 0.1); seg(j.hipJ.R, h, 0.1, 0.13); return x + 0.035;
+    }
+    // mano a la distancia d del hombro, por debajo de él y con la barra pegada al cuerpo
+    function cuelga(p, y, d) { var j = jt(p), h = j.sho.R, x = -9, g = p.arms.gw - h.z; for (var n = 0; n < 5; n++) { x = front(j, y); if (x < -8) return null; if (d) y = h.y - Math.sqrt(Math.max(0, d * d - g * g - Math.pow(x - h.x, 2))); } return [x, y]; }
+    function con(p, ik, st) { return Object.assign({}, p, { arms: Object.assign({}, p.arms, { ik: ik }, st == null ? {} : { straight: st }) }); }
+    var K = P[k].keys.map(function (q) { var a = q[1].arms; if (!a || !a.ik || a.ik[1] < 0.5 || a.ik[1] > 1.28) return q; var ik = cuelga(q[1], a.ik[1], a.straight ? REACH : 0); return ik ? [q[0], con(q[1], ik)] : q; });
     // el codo gira a ritmo parejo entre dos posturas (cerca del brazo recto se abría o cerraba de golpe)
-    var K1 = [], sh = function (p) { return solve(Object.assign({}, p, { arms: { ua: 0, fa: 0 } })).sho.R; };
-    function dist(p) { var h = sh(p), a = p.arms; return a.straight ? REACH * 0.995 : Math.min(REACH * 0.995, Math.hypot(a.ik[0] - h.x, a.ik[1] - h.y, a.gw - h.z)); }
+    function dist(p) { var h = jt(p).sho.R, a = p.arms; return a.straight ? REACH * 0.995 : Math.min(REACH * 0.995, Math.hypot(a.ik[0] - h.x, a.ik[1] - h.y, a.gw - h.z)); }
+    function real(x) { return Math.min(0.995 * REACH, x + (1.03 * REACH - x) * ssm(0.8, 0.99, x / REACH)); } // cerca del alcance el motor estira el brazo por su cuenta
+    function pide(d) { var lo = 0.5 * REACH, hi = REACH; for (var n = 0; n < 30; n++) { var x = (lo + hi) / 2; if (real(x) < d) lo = x; else hi = x; } return lo; }
     function ang(d) { return Math.acos((UA * UA + FA * FA - d * d) / (2 * UA * FA)); }
-    P[k].keys.forEach(function (q, i, K) {
+    var K1 = [];
+    K.forEach(function (q, i) {
       K1.push(q); var n = K[i + 1]; if (!n || !q[1].arms || !n[1].arms || !q[1].arms.ik || !n[1].arms.ik) return;
-      var a = ang(dist(q[1])), b = ang(dist(n[1])); if (Math.abs(a - b) < 0.35 || k.toLowerCase().indexOf('snatch') >= 0 || Math.max(q[1].arms.ik[1], n[1].arms.ik[1]) > (k === 'highPull' ? 1.4 : 1.32)) return;
-      [0.25, 0.5, 0.75].forEach(function (t) {
-        var m = mixVal(q[1], n[1], t), h = sh(m), d = Math.sqrt(UA * UA + FA * FA - 2 * UA * FA * Math.cos(a + (b - a) * t)), g = m.arms.gw - h.z, dx = m.arms.ik[0] - h.x, dy = m.arms.ik[1] - h.y, c = Math.sqrt(Math.max(0.0001, d * d - g * g)) / Math.hypot(dx, dy);
-        m.arms = Object.assign({}, m.arms, { straight: 0, ik: [h.x + dx * c, h.y + dy * c] }); K1.push([q[0] + (n[0] - q[0]) * t, m]);
+      var a = ang(real(dist(q[1]))), b = ang(real(dist(n[1]))), ya = q[1].arms.ik[1], yb = n[1].arms.ik[1], alto = Math.max(ya, yb) > (k === 'highPull' ? 1.4 : 1.32);
+      if (Math.abs(a - b) < 0.35 || Math.min(ya, yb) > 1.2 || (alto && !sn)) return;
+      (alto ? (yb > ya ? [0.15, 0.3, 0.45] : [0.5, 0.65, 0.8, 0.92]) : [0.17, 0.33, 0.5, 0.67, 0.83]).forEach(function (t) {
+        var m = mixVal(q[1], n[1], t), ik = cuelga(m, Math.min(m.arms.ik[1], jt(m).sho.R.y - 0.25), pide(Math.sqrt(UA * UA + FA * FA - 2 * UA * FA * Math.cos(a + (b - a) * t)))); if (ik) K1.push([q[0] + (n[0] - q[0]) * t, con(m, ik, 0)]);
       });
     });
-    P[k].keys = K1;
     // más tiempo donde el codo iba más rápido: [desde, hasta, nuevo desde, nuevo hasta]
-    var W = { powerClean: [[0, 0.6, 0, 0.58], [0.6, 0.66, 0.58, 0.635], [0.66, 0.72, 0.635, 0.755], [0.72, 1, 0.755, 1]], squatClean: [[0, 0.22, 0, 0.2], [0.22, 0.306, 0.2, 0.315], [0.306, 0.36, 0.315, 0.365], [0.36, 0.42, 0.365, 0.42], [0.42, 1, 0.42, 1]] }[k];
-    if (W) P[k].keys = K1.map(function (q) { var w = W.filter(function (o) { return q[0] <= o[1]; })[0]; return [w[2] + (q[0] - w[0]) / (w[1] - w[0]) * (w[3] - w[2]), q[1]]; });
+    var W = { powerClean: [[0, 0.6, 0, 0.58], [0.6, 0.66, 0.58, 0.635], [0.66, 0.72, 0.635, 0.755], [0.72, 1, 0.755, 1]], squatClean: [[0, 0.22, 0, 0.2], [0.22, 0.306, 0.2, 0.315], [0.306, 0.36, 0.315, 0.365], [0.36, 0.42, 0.365, 0.42], [0.42, 1, 0.42, 1]],
+      cleanPress: [[0, 0.7, 0, 0.68], [0.7, 0.815, 0.68, 0.785], [0.815, 0.88, 0.785, 0.905], [0.88, 1, 0.905, 1]], cleanJerk: [[0, 0.5, 0, 0.5], [0.5, 0.75, 0.5, 0.73], [0.75, 0.815, 0.73, 0.77], [0.815, 0.86, 0.77, 0.845], [0.86, 0.935, 0.845, 0.95], [0.935, 1, 0.95, 1]],
+      snatch: [[0, 0.22, 0, 0.21], [0.22, 0.33, 0.21, 0.345], [0.33, 0.45, 0.345, 0.455], [0.45, 0.64, 0.455, 0.6], [0.64, 0.74, 0.6, 0.79], [0.74, 1, 0.79, 1]], powerSnatch: [[0, 0.22, 0, 0.21], [0.22, 0.33, 0.21, 0.345], [0.33, 0.45, 0.345, 0.455], [0.45, 0.64, 0.455, 0.6], [0.64, 0.74, 0.6, 0.79], [0.74, 1, 0.79, 1]],
+      hangSnatch: [[0, 0.2, 0, 0.18], [0.2, 0.3, 0.18, 0.33], [0.3, 0.42, 0.33, 0.43], [0.42, 1, 0.43, 1]] }[k];
+    P[k].keys = W ? K1.map(function (q) { var w = W.filter(function (o) { return q[0] <= o[1]; })[0]; return [w[2] + (q[0] - w[0]) / (w[1] - w[0]) * (w[3] - w[2]), q[1]]; }) : K1;
   });
   // arrancadas: agarre fijo en la barra (al bajar las manos resbalaban de 80 a 110-130 cm)
   ['snatch', 'powerSnatch', 'hangSnatch', 'pressUnder'].forEach(function (k) {
