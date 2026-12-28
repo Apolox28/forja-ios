@@ -63,3 +63,4 @@
 - Parches 20-29 del Supervisor aplicados y horneados (85 claves). Rangos, coherencia, física y tirones OK. Siguen mal: calfDbSingle 2,9 cm y latStretch 2,0 cm (dedos en el poste), reverseFlyCable 4,7 cm, extRotCable 2,6 cm y hipThrustSingle 2,6 cm (cuerpo atravesado), ohExt mancuerna 5,4 cm. Devuelto al Supervisor.
 - Parches 30-halo, 31-agarres2 y 32-unapierna horneados (11 claves): sin autochoques y manos en el equipo; calfDbSingle 1,8 y latStretch 1,7 cm son los dedos cerrados en el poste (leve). kbHalo sigue grave de técnica (pasa alto).
 - kickback: brazo fijo paralelo al tronco (ua -75, uaIn -14, pin) y solo se extiende el antebrazo (fa 5 -> -72); antes hum 13-150.
+- frogPump: pies a 0.27 (antes 0.2) y pole de rodilla 0.75 (antes 1) para no flexionar y abrir a la vez; sin choques ni rangos. POR REVISAR con zoom (sombra oscura en el pliegue de la cadera, vista 1).

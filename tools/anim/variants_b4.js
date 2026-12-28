@@ -168,7 +168,7 @@
     var lg = { ik: [0.36, ANK], fw: 0.15 }, flat = { ik: [0.06, 0.05], gw: 0.27, hand: 'flat', flatDir: [1, 0, 0], pole: [0, 0.4, 1] }; // brazos estirados en el suelo junto al cuerpo
     variant('gluteBridgeBar', 'hipThrust', { scene: ['mat'], load: 'hip', A: { hip: lo.hip, torso: lo.torso, legs: lg }, B: { hip: hi.hip, torso: hi.torso, legs: lg } });
     variant('gluteBridge', 'hipThrust', { scene: ['mat'], load: 'none', A: { hip: lo.hip, torso: lo.torso, legs: lg, arms: flat }, B: { hip: hi.hip, torso: hi.torso, legs: lg, arms: flat } });
-    var fr = { ik: [0.2, ANK, 0.035], fw: 0.03, pole: [0, 1, 1], toe: 45 }, hf = bridge([0.03, 0.29], SH0);
+    var fr = { ik: [0.27, ANK, 0.035], fw: 0.03, pole: [0, 1, 0.75], toe: 45 }, hf = bridge([0.03, 0.29], SH0);
     variant('frogPump', 'hipThrust', { scene: ['mat'], load: 'none', s: ['adductors', 'hams'], A: { hip: lo.hip, torso: lo.torso, legs: fr, arms: flat }, B: { hip: hf.hip, torso: hf.torso, legs: fr, arms: flat } });
     // Puente con fitball: talones sobre el balón; la cadera sube y las rodillas traen el balón hacia el glúteo
     var a1 = [0.72, 0.66], a2 = [0.52, 0.56], b1 = bridge([-0.07, 0.29], [-0.43, 0.12]), b2 = bridge([-0.16, 0.44], [-0.43, 0.155]); // hombro, cadera y rodilla en línea en todo el recorrido
