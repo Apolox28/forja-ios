@@ -39,3 +39,4 @@
 - toesToBar: cadera arriba en B (1.41): la mano baja como mucho 3,6 cm de la barra (antes 14).
 - skullCrusher (barra y mancuerna): abajo codo 70 (antes 90).
 - dbRow (+Kb, kroc): mano arriba a la cadera (0.25,0.78): codo 4 cm sobre el hombro (antes 18).
+- pushdownRope: modo ua con codo fijo (recorre 1 cm, antes 19); cuerda de 7 a 35 cm.

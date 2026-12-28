@@ -888,8 +888,8 @@
   // ---------------- Tríceps ----------------
   // Cuerda: agarre neutro; abajo las manos se separan a los lados de los muslos
   variant('pushdownRope', 'pushdown', { rope: true,
-    A: { arms: { relC: [0.22, -0.12], gw: 0.05, palm: 'neu', pole: [-1, -0.4, 0.35] } },
-    B: { arms: { relC: [0.21, -0.53], gw: 0.17, palm: 'neu', pole: [-1, -0.4, 0.35] } } });
+    A: { arms: { ua: -6, fa: 105, faIn: 22, palm: 'neu', pin: 1 } },
+    B: { arms: { ua: -4, fa: 22, faIn: 0, palm: 'neu', pin: 1 } } }); // codo fijo al costado; abajo la cuerda se abre
   // Agarre inverso (supino)
   variant('pushdownReverse', 'pushdown', {});
   eachArm('pushdownReverse', function (a) { a.palm = 'sup'; return a; });
