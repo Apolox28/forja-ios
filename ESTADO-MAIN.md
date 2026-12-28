@@ -60,3 +60,4 @@
 - sledDrag: arnés (correas del trineo por encima de los hombros hasta el pecho y cincha bajo el pecho) en vez de cuerdas acabando en el aire.
 - zercher: manos delante del pecho (relC 0.26,0.04, pole abajo-delante): húmero 12-38 (antes 66-107) y barra en el pliegue del codo; roza el antebrazo 1,4 cm (la barra apretada en el pliegue).
 - Parches 3-trx, 4-piernas, 5-brazos, 6-barra, 7-cosas y 9-lazo del Supervisor aplicados y horneados. Fallan: wallBall (balón atraviesa la cabeza 4,4 cm), ballSlam (antebrazo-muslo 3,4 cm) y ohExt/ohExtSeated con mancuerna (mano a 5,9 cm). Devuelto al Supervisor.
+- Parches 20-29 del Supervisor aplicados y horneados (85 claves). Rangos, coherencia, física y tirones OK. Siguen mal: calfDbSingle 2,9 cm y latStretch 2,0 cm (dedos en el poste), reverseFlyCable 4,7 cm, extRotCable 2,6 cm y hipThrustSingle 2,6 cm (cuerpo atravesado), ohExt mancuerna 5,4 cm. Devuelto al Supervisor.

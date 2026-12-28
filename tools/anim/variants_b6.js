@@ -55,17 +55,17 @@
     var stand = sep({ hip: STAND, torso: 0 });
     // Cargada y press: cargada de potencia a los hombros y press estricto por encima de la cabeza
     var Pm = rackAt(stand, [0.11, 0.3]), Pt = rackAt(stand, [0.03, 0.5], null, true);
-    var Md = rackAt(stand, [0.25, -0.22], [0.25, -1, 0.6]); // al soltar el rack: la barra baja por delante del pecho con los codos doblados (el codo no se estira de golpe)
+    var Md = rackAt(stand, [0.26, -0.16], [0.8,-0.8,0.6]); Object.assign(Md.arms, { wrist: -20, wristIk: 1 }); // al soltar el rack: la barra baja por delante del pecho con los codos doblados (el codo no se estira de golpe)
     variant('cleanPress', 'deadlift', { cam: { az: 68, el: 8 }, p: ['glutes', 'quads', 'delts'], s: ['traps', 'triceps', 'hams', 'abs'], bakeBar: true, thumb: 0.57, period: 6200,
-      keys: [[0, C0], [0.05, C0], [0.14, C1], [0.19, C2], [0.215, C3], [0.245, mixVal(C3, C4, 0.15)], [0.275, mixVal(C3, C4, 0.45)], [0.325, C4], [0.36, CT], [0.395, C5], [0.43, C6], [0.46, C6], [0.52, Pm], [0.57, Pt], [0.63, Pt], [0.7, Pm], [0.77, C6], [0.8, Md], [0.835, mixVal(Md, C2, 0.5)], [0.87, C2], [0.92, C1], [1, C0]] });
+      keys: [[0, C0], [0.05, C0], [0.14, C1], [0.19, C2], [0.215, C3], [0.245, mixVal(C3, C4, 0.15)], [0.275, mixVal(C3, C4, 0.45)], [0.325, C4], [0.36, CT], [0.395, C5], [0.43, C6], [0.46, C6], [0.52, Pm], [0.57, Pt], [0.63, Pt], [0.7, Pm], [0.765, C6], [0.815, Md], [0.85, mixVal(Md, C2, 0.5)], [0.88, C2], [0.92, C1], [1, C0]] });
     // Envión: cargada, flexión corta de rodillas, impulso y recepción en tijera con la barra bloqueada; junta los pies y baja
-    var dip = rackAt(sep({ hip: [-0.03, 0.9], torso: 2 }), [0.3, 0.16], [1, -0.5, 0.1]); dip.arms.wrist = -55; var drive = rackAt(sep({ hip: [0, 0.99], torso: 0 }), [0.21, 0.28]) /* la barra sube por delante de la cara */;
+    var dip = rackAt(sep({ hip: [-0.03, 0.9], torso: 2 }), [0.1, 0.09]); Object.assign(dip.arms, { gw: 0.29, palm: 'pro', wrist: -80, wristIk: 1, pole: [1,-0.3,0] }); var drive = rackAt(sep({ hip: [0, 0.99], torso: 0 }), [0.21, 0.28]) /* la barra sube por delante de la cara */;
     var spL = { ik: [0.36, ANK], fw: 0.13 }, spR = { ik: [-0.5, 0.15], fw: 0.13, foot: 38 };
     var split = rackAt(sep({ hip: [-0.05, 0.8], torso: 0 }, spL, spR), [0.0, 0.52], null, true);
     var rec1 = rackAt(sep({ hip: [-0.1, 0.92], torso: 0 }, { ik: [0.12, ANK], fw: 0.13 }, spR), [0.0, 0.52], null, true);
     var lock = rackAt(sep({ hip: [0.0, 0.97], torso: 0 }, { ik: [0.12, ANK], fw: 0.13 }, { ik: [0.1, ANK], fw: 0.13 }), [0.02, 0.52], null, true);
     variant('cleanJerk', 'deadlift', { cam: { az: 68, el: 8 }, p: ['glutes', 'quads', 'delts'], s: ['traps', 'triceps', 'hams', 'abs'], bakeBar: true, thumb: 0.58, period: 7000,
-      keys: [[0, C0], [0.05, C0], [0.13, C1], [0.172, C2], [0.19, C3], [0.215, mixVal(C3, C4, 0.15)], [0.24, mixVal(C3, C4, 0.45)], [0.275, C4], [0.312, CT], [0.34, C5], [0.365, C6], [0.4, C6], [0.46, dip], [0.5, drive], [0.527, mixVal(drive, split, 0.5)], [0.56, split], [0.6, split], [0.66, rec1], [0.72, lock], [0.76, lock], [0.82, C6], [0.85, Md], [0.875, mixVal(Md, C2, 0.45)], [0.93, C2], [0.965, C1], [1, C0]] });
+      keys: [[0, C0], [0.05, C0], [0.13, C1], [0.172, C2], [0.19, C3], [0.215, mixVal(C3, C4, 0.15)], [0.24, mixVal(C3, C4, 0.45)], [0.275, C4], [0.312, CT], [0.34, C5], [0.365, C6], [0.4, C6], [0.46, dip], [0.5, drive], [0.527, mixVal(drive, split, 0.5)], [0.56, split], [0.6, split], [0.66, rec1], [0.72, lock], [0.75, lock], [0.815, C5], [0.86, mixVal(C5, Md, 0.8)], [0.89, mixVal(Md, C2, 0.45)], [0.935, C2], [0.965, C1], [1, C0]] });
   })();
   // Arrancada: agarre ancho, tirón desde el suelo, triple extensión, tirón por debajo y recepción en sentadilla con la barra bloqueada encima de la cabeza
   (function () {

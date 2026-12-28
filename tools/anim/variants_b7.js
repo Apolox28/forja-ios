@@ -29,8 +29,8 @@
     A: { legs: { th: -90, sh: -100, footRel: 25, footFlip: true, fw: 0.06 } }, B: { legs: { th: -94, sh: -205, footRel: 25, footFlip: true, fw: 0.06 } } });
   // Elevación de talones con mancuerna (a una pierna): mancuerna en la mano del lado que trabaja, la otra mano en un apoyo
   variant('calfDbSingle', 'calf', { side: 'R', load: 'handR', boxes: [[0.44, 1.3, -0.34, 0.06, 0.06, 0, 1]],
-    A: { legsR: P.calf.A.legs, legsL: { th: -12, sh: -80, fw: 0.09, foot: 30 }, legs: null, armsR: { rel: [0.02, HANG, 0.06], palm: 'neu' }, armsL: { ik: [0.33, 1.28, 0.34], palm: 'neu', pole: [-0.3, -1, 0.5] }, arms: null },
-    B: { legsR: P.calf.B.legs, legsL: { th: -12, sh: -80, fw: 0.09, foot: 30 }, legs: null, armsR: { rel: [0.02, HANG, 0.06], palm: 'neu' }, armsL: { ik: [0.33, 1.28, 0.34], palm: 'neu', pole: [-0.3, -1, 0.5] }, arms: null } });
+    A: { legsR: P.calf.A.legs, legsL: { th: -12, sh: -80, fw: 0.09, foot: 30 }, legs: null, armsR: { rel: [0.02, HANG, 0.06], palm: 'neu' }, armsL: { ik: [0.43, 1.28, 0.31], palm: 'neu', pole: [-0.3, -1, 0.5] }, arms: null },
+    B: { legsR: P.calf.B.legs, legsL: { th: -12, sh: -80, fw: 0.09, foot: 30 }, legs: null, armsR: { rel: [0.02, HANG, 0.06], palm: 'neu' }, armsL: { ik: [0.43, 1.28, 0.31], palm: 'neu', pole: [-0.3, -1, 0.5] }, arms: null } });
   // Abducción con banda: mini banda en los tobillos, manos en la cadera; la pierna derecha se separa sin inclinar el tronco
   variant('bandAbduction', 'abduction', { load: 'none', stack: false, scene: [], ankleBand: true, cam: { az: 80 },
     A: { armsL: null, armsR: null, arms: { ik: [0.04, 1.03], gw: 0.22, palm: 'neu', pole: [-0.2, 0, 1] } }, B: { armsL: null, armsR: null, arms: { ik: [0.04, 1.03], gw: 0.22, palm: 'neu', pole: [-0.2, 0, 1] }, legsR: { th: 38, sh: 38, plane: 'f' } } });
@@ -47,7 +47,7 @@
     // Agarre neutro: asas paralelas colgadas de la barra, palmas enfrentadas
     variant('pullupNeutral', 'pullup', { s: ['biceps', 'brachiorad', 'deltsR', 'traps'], cam: { az: 35, el: 8 },
       boxes: [[0.0, 2.133, 0.25, 0.3, 0.027, 0.027, 1], [0.0, 2.133, -0.25, 0.3, 0.027, 0.027, 1], [-0.12, 2.22, 0.25, 0.025, 0.025, 0.09, 1], [0.12, 2.22, 0.25, 0.025, 0.025, 0.09, 1], [-0.12, 2.22, -0.25, 0.025, 0.025, 0.09, 1], [0.12, 2.22, -0.25, 0.025, 0.025, 0.09, 1]] });
-    grip('pullupNeutral', 0.25, 'neu', [0.6, -1, 0.5], 2.12); P.pullupNeutral.A.hip = [-0.03, 1.2]; // asas 10 cm bajo la barra: abajo cuelga más para estirar el brazo
+    grip('pullupNeutral', 0.25, 'neu', [0.6, -1, 0.5], 2.12); P.pullupNeutral.A.hip = [-0.03, 1.14]; eachArm('pullupNeutral', function (a, f) { a.gw = 0.222; a.ik = [a.ik[0], 2.11]; return a; }); // asas 10 cm bajo la barra: abajo cuelga más para estirar el brazo
     // Agarre ancho: manos bastante más abiertas que los hombros, palmas al frente
     variant('pullupWide', 'pullup', { s: ['deltsR', 'traps', 'biceps'], A: { hip: [-0.03, 1.425] } }); grip('pullupWide', 0.55, 'pro', [0, -1, 1]); // con agarre ancho la cuelga queda más alta (el grip estaba dentro del comentario y no se aplicaba)
     // Lastradas: disco colgado del cinturón (pronas y supinas)

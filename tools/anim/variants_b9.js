@@ -16,7 +16,7 @@
     // Curl con disco: agarrado por los lados a las 3 y a las 9
     variant('curlPlate', 'curl', { load: 'plate', plateAtHands: 'grip', A: st({ arms: hp(0.18, -0.52, 0.16, 'neu') }), B: st({ arms: hp(0.32, -0.04, 0.16, 'neu') }) });
     // Curl con kettlebell: las dos manos en el asa
-    variant('curlKb', 'curl', { load: 'kb', A: st({ arms: hp(0.12, -0.5, 0.05, 'sup') }), B: st({ arms: hp(0.3, -0.06, 0.05, 'sup') }) });
+    variant('curlKb', 'curl', { load: 'kb', A: st({ arms: hp(0.16, -0.5, 0.05, 'sup') }), B: st({ arms: hp(0.345, -0.06, 0.05, 'sup') }) });
     P.curl.eqOv = Object.assign({}, P.curl.eqOv, { kettlebell: function () { return { load: 'kb', A: P.curlKb.A, B: P.curlKb.B }; } }); // curl con kettlebell = las dos manos en el asa, como curlKb
     // Concentrado con agarre inverso (prono): braquiorradial
     variant('concentrationCurlRev', 'concentrationCurl', { p: ['brachiorad'], s: ['biceps', 'forearmExt'] });
@@ -32,7 +32,7 @@
       A: { hip: [-0.26, 0.84], torso: -28, head: 8, legs: { ik: [0.14, ANK], fw: 0.12 }, arms: { relC: [0.52, 0.05], gw: 0.12, palm: 'sup', straight: 0.95, pole: [0, -1, 0.3] } },
       B: { hip: [-0.16, 0.91], torso: -14, head: 4, legs: { ik: [0.14, ANK], fw: 0.12 }, arms: { relC: [0.2, 0.27], gw: 0.14, palm: 'sup', pole: [0.4, -1, 0.3] } } });
     // Curl en polea a una mano: polea baja delante, solo el brazo derecho
-    variant('curlCableOne', 'curl', { side: 'R', load: 'cableR', towerPos: [0.85, 0.12], anchor: [0.78, 0.14, 0.14], A: st({ armsR: dn, armsL: HANGR, arms: null }), B: st({ armsR: up, armsL: HANGR, arms: null }) });
+    variant('curlCableOne', 'curl', { side: 'R', load: 'cableR', towerPos: [0.85, 0.34], anchor: [0.78, 0.14, 0.36], A: st({ armsR: { ua: 22, fa: 27, palm: 'sup' }, armsL: HANGR, arms: null }), B: st({ armsR: up, armsL: HANGR, arms: null }) });
     // Curl martillo con banda: la banda pisada con los dos pies
     variant('curlHammerBand', 'curlHammer', { load: 'none', stack: false, bands: [[{ at: 'footL', f: 0.1 }, 'handL'], [{ at: 'footR', f: 0.1 }, 'handR']] });
     // con polea: abajo las manos ~12 cm delante de los muslos (el cable/barra no cruza las piernas); el martillo con cuerda

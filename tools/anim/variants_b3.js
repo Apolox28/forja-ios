@@ -98,11 +98,12 @@
     var P0 = hp([-0.34, 0.635], 74, [0.082, 0.225]), P1 = hp([-0.33, 0.84], 74, [0.1, 0.45]), P2 = hp([-0.14, 0.95], 22, [0.125, 0.83]); /* la barra pasa pegada por delante de rodillas y muslos (antes los atravesaba y el horneado la apartaba 10-14 cm) */
     var P3 = hp([0.0, 1.0], -4, [0.11, 0.93], { shr: 0.05 }); P3.arms.pole = [0, 1, 0.8]; // mismo polo que el tirón alto: el codo no da la vuelta al doblarse
     var b4 = { hip: [-0.04, 0.94], torso: 4, legs: ft }, P4 = Object.assign({}, b4, { arms: { ik: relIk(b4, [0.16, 0.03]), gw: 0.27, palm: 'pro', pole: [0, 1, 0.8] } });
-    var b5 = { hip: [-0.12, 0.84], torso: 10, head: -8, legs: ft }, P5 = Object.assign({}, b5, { arms: { ik: relIk(b5, [0.3, 0.16]), gw: 0.2, palm: 'pro', wrist: -55, pole: [1, -0.5, 0.1] } }); /* rack: codos altos y por delante */
-    var bT = { hip: [-0.08, 0.9], torso: 7, legs: ft }, PT = Object.assign({}, bT, { arms: { ik: relIk(bT, [0.25, 0.05]), gw: 0.22, palm: 'pro', pole: [0.3, 0.1, 1] } }); // giro de codos: pasan por delante antes del rack (sin saltos de antebrazo)
-    var b6 = { hip: STAND, torso: 2, head: -8, legs: ft }, P6 = Object.assign({}, b6, { arms: { ik: relIk(b6, [0.3, 0.16]), gw: 0.2, palm: 'pro', wrist: -55, pole: [1, -0.5, 0.1] } });
+    var b5 = { hip: [-0.12, 0.84], torso: 10, head: -8, legs: ft }, P5 = Object.assign({}, b5, { arms: { ik: relIk(b5, [0.1, 0.11]), gw: 0.3, palm: 'pro', wrist: -80, wristIk: 1, pole: [0.5,-0.6,1] } }); /* rack: codos altos y por delante */
+    var bT = { hip: [-0.08, 0.9], torso: 7, legs: ft }, PT = Object.assign({}, bT, { arms: { ik: relIk(bT, [0.24,0.03]), gw: 0.27, palm: 'pro', wrist: -40, wristIk: 1, pole: [0.5,-0.2,1] } }); // giro de codos: pasan por delante antes del rack (sin saltos de antebrazo)
+    var b6 = { hip: STAND, torso: 2, head: -8, legs: ft }, P6 = Object.assign({}, b6, { arms: { ik: relIk(b6, [0.1, 0.09]), gw: 0.29, palm: 'pro', wrist: -80, wristIk: 1, pole: [1,-0.3,0] } });
+    var bm = { hip: [-0.04, 0.96], torso: 6, head: -4, legs: ft }, PM = Object.assign({}, bm, { arms: { ik: relIk(bm, [0.26, -0.14]), gw: 0.28, palm: 'pro', wrist: -20, wristIk: 1, pole: [0.8,-0.8,0.6] } }); // al bajar del rack el codo vuelve por fuera, sin latigazo
     variant('powerClean', 'deadlift', { cam: { az: 48, el: 8 }, p: ['glutes', 'quads', 'traps'], s: ['hams', 'deltsF', 'calves', 'lowback'], bakeBar: true, thumb: 0.5,
-      keys: [[0, P0], [0.06, P0], [0.18, P1], [0.24, P2], [0.28, P3], [0.385, P4], [0.415, PT], [0.45, P5], [0.5, P6], [0.6, P6], [0.72, P2], [0.86, P1], [0.96, P0], [1, P0]] });
+      keys: [[0, P0], [0.06, P0], [0.18, P1], [0.24, P2], [0.28, P3], [0.385, P4], [0.415, PT], [0.45, P5], [0.5, P6], [0.6, P6], [0.66, PM], [0.72, P2], [0.86, P1], [0.96, P0], [1, P0]] });
   })();
   // Peso muerto a una pierna: apoyo en la izquierda, la derecha se estira hacia atrás; mancuerna en la mano derecha
   variant('singleLegRdl', 'rdl', { side: 'L', load: 'handR', p: ['glutes', 'hams'], s: ['adductors', 'lowback'], keys: null, cam: { az: 25 },

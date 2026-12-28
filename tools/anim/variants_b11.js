@@ -100,16 +100,16 @@
       A: { legs: null, legsL: P.gluteBridge.A.legs, legsR: { th: 118, sh: 118, fw: 0.15 } }, B: { legs: null, legsL: P.gluteBridge.B.legs, legsR: { th: 142, sh: 142, fw: 0.15 } } });
     variant('gluteBridgeBarPartial', 'gluteBridgeBar', { A: Object.assign({}, P.gluteBridgeBar.A, mid(P.gluteBridgeBar.A, P.gluteBridgeBar.B)) });
     // ---- Balanceos y potencia ----
-    variant('dbSnatch', 'kbSnatch', { kbHand: null, load: 'handR' }); P.dbSnatch.keys = P.dbSnatch.keys.map(function (k) { var p = cloneP(k[1]); if (p.armsR && p.armsR.ik && p.armsR.ik[1] < 0.7) p.armsR = Object.assign({}, p.armsR, { ik: [p.armsR.ik[0], p.armsR.ik[1], p.armsR.ik[2] + 0.06] }); return [k[0], p]; }); // la mancuerna es más larga que la kettlebell: abajo pasa algo hacia la derecha, sin rozar la pierna izquierda
+    variant('dbSnatch', 'kbSnatch', { kbHand: null, load: 'handR' }); P.dbSnatch.keys = P.dbSnatch.keys.map(function (k) { var p = cloneP(k[1]); if (p.armsR && p.armsR.ik && p.armsR.ik[1] < 0.7) p.armsR = Object.assign({}, p.armsR, { ik: [p.armsR.ik[0], p.armsR.ik[1], p.armsR.ik[2] + 0.06] }); if (k[0] === 0.25 || k[0] === 0.65) p.armsR = Object.assign({}, p.armsR, { ik: [0.2, 1.2, 0.2], pole: [-0.2, 1, 0.8] }); return [k[0], p]; }); /* tirón alto: codo por encima de la mano */ // la mancuerna es más larga que la kettlebell: abajo pasa algo hacia la derecha, sin rozar la pierna izquierda
     // Lanzamiento de balón al suelo: balón arriba con los brazos estirados y golpe al suelo con flexión de cadera
     (function () {
-      var lg = { ik: [0.0, ANK], fw: 0.17 };
+      var lg = { ik: [0.0, ANK], fw: 0.2, toe: 12 };
       function sb(hip, tor, hd, h) { return { hip: hip, torso: tor, head: hd, legs: lg, arms: { ik: h, gw: 0.13, palm: 'neu', pole: [0, -1, 0.4] } }; }
       var UP = sb(STAND, -4, 6, [0.12, 1.86]), HI = sb([-0.02, 0.95], 4, 4, [0.4, 1.62]), MID = sb([-0.04, 0.95], 16, 0, [0.52, 1.25]), BOT = sb([-0.28, 0.52], 63, -20, [0.4, 0.235]), FOL = sb([-0.2, 0.74], 44, -8, [0.4, 0.66]), F1 = sb([-0.02, 0.96], 2, 2, [0.4, 1.76]), RISE = sb([-0.14, 0.8], 26, -6, [0.3, 0.9]);
       variant('ballSlam', 'squatBW', { load: 'medball', p: ['lats', 'abs'], s: ['deltsF', 'glutes', 'triceps'], A: null, B: null, period: 2400, thumb: 0.15, cam: { az: 60 },
         slam: [0.27, 0.34, 0.5], keys: [[0, UP], [0.14, UP], [0.2, F1], [0.27, MID], [0.36, FOL], [0.5, BOT], [0.56, BOT], [0.72, RISE], [0.87, HI], [1, UP]] });
     })();
-    variant('uprightRowKb', 'uprightRow', { load: 'kb', stack: false, A: { arms: { rel: [0.14, HANG, -0.12], pole: [-0.2, 0.6, 1.4], palm: 'pro' } }, B: { arms: { rel: [0.24, -0.09, -0.12], pole: [-0.5, 0.75, 1.5], palm: 'pro' } } }); // las dos manos juntas en el asa; arriba la bola por delante del pecho
+    variant('uprightRowKb', 'uprightRow', { load: 'kb', stack: false, A: { arms: { rel: [0.16, HANG, -0.12], pole: [-0.2, 0.6, 1.4], palm: 'pro' } }, B: { arms: { rel: [0.29, -0.09, -0.12], pole: [-0.5, 0.75, 1.5], palm: 'pro' } } }); // las dos manos juntas en el asa; arriba la bola por delante del pecho
     // ---- Sentadilla + press ----
     (function () {
       var lg = { ik: [0.02, ANK], fw: 0.16 }, free = { rel: [0.05, HANG + 0.02, 0.12], palm: 'neu' };
