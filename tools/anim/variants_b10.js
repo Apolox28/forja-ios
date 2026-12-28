@@ -4,7 +4,7 @@
     function st(o) { return Object.assign({}, ST, o); }
     // ---- Jalones ----
     // Estiramiento de dorsal: manos en un poste delante, cadera atrás y brazos estirados por encima
-    variant('latStretch', 'pulldown', { load: 'none', stack: false, scene: [], p: ['lats'], s: ['deltsR', 'triceps'], boxes: [[0.6, 1.9, 0, 0.04, 0.04, 0, 1], [0.6, 0.03, 0, 0.4, 0.4, 0, 1]], cam: { az: 40 },
+    variant('latStretch', 'pulldown', { load: 'none', stack: false, scene: [], p: ['lats'], s: ['deltsR', 'triceps'], boxes: [[0.608, 1.9, 0, 0.034, 0.034, 0, 1], [0.6, 0.03, 0, 0.4, 0.4, 0, 1]], cam: { az: 40 },
       A: { hip: [-0.3, 0.88], torso: 62, head: -20, legs: { ik: [0, ANK], fw: 0.15 }, arms: { ik: [0.475, 1.12], gw: 0.04, palm: 'neu', straight: 1 } },
       B: { hip: [-0.36, 0.84], torso: 72, head: -24, legs: { ik: [0, ANK], fw: 0.15 }, arms: { ik: [0.475, 1.08], gw: 0.04, palm: 'neu', straight: 1 } } }); // las dos manos cierran sobre el poste
     // Jalón con banda (sentado) y de rodillas: la banda anclada en alto delante; los codos bajan hacia los costados

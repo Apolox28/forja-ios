@@ -177,7 +177,7 @@
   })();
   // Hip thrust a una pierna: apoyada la derecha; la izquierda flexionada en el aire
   // pierna libre con la rodilla a 90º y fija respecto a la pelvis: el muslo gira lo mismo que el tronco (47º)
-  variant('hipThrustSingle', 'hipThrust', { side: 'R', A: { legs: null, legsR: P.hipThrust.A.legs, legsL: { th: 124, sh: 34, fw: 0.15 }, arms: { ik: [-0.06, 0.46], gw: 0.13, palm: 'pro', pole: [-0.3, 1, 0.5] } }, B: { legs: null, legsR: P.hipThrust.B.legs, legsL: { th: 171, sh: 81, fw: 0.15 }, arms: { ik: [-0.06, 0.77], gw: 0.13, palm: 'pro', pole: [-0.3, 1, 0.5] } } });
+  variant('hipThrustSingle', 'hipThrust', { side: 'R', A: { legs: null, legsR: P.hipThrust.A.legs, legsL: { th: 124, sh: 34, fw: 0.15 }, arms: { ik: [-0.06, 0.46], gw: 0.16, palm: 'pro', pole: [-0.3, 1, 0.5] } }, B: { legs: null, legsR: P.hipThrust.B.legs, legsL: { th: 171, sh: 81, fw: 0.15 }, arms: { ik: [-0.06, 0.77], gw: 0.16, palm: 'pro', pole: [-0.3, 1, 0.5] } } });
 
   // ---------------- Pantorrilla y cadera ----------------
   // Elevación de puntas (tibial): espalda contra la pared, talones en el suelo y las puntas suben

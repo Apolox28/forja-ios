@@ -107,7 +107,7 @@
   // Pájaros en polea: de frente a dos poleas a la altura del hombro; los cables se cruzan
   variant('reverseFlyCable', 'cableFly', { p: ['deltsR'], s: ['deltsS', 'traps'], twinPos: [[0.95, 0.25], [0.95, -0.25]], pulleyY: 1.42, cam: { az: -45 },
     A: null, B: null, M: null, keys: (function () { function p(x, y, g) { return { hip: [0, 0.97], torso: 0, legsL: { ik: [0.12, ANK] }, legsR: { ik: [-0.14, ANK] }, arms: { relC: [x, y], gw: g, pole: [0, 0.2, 1], palm: 'neu' } }; }
-      var a = p(0.5, -0.02, -0.05), m = p(0.49, -0.01, 0.41), n = p(0.32, 0, 0.61), b = p(0.06, 0, 0.71); return [[0, a], [0.1, a], [0.2, m], [0.32, n], [0.45, b], [0.55, b], [0.68, n], [0.8, m], [0.92, a], [1, a]]; })() }); // la mano va en arco: el codo se queda casi fijo
+      var a = p(0.5, -0.02, 0.035) /* las manos se juntan sin atravesarse */, m = p(0.49, -0.01, 0.41), n = p(0.32, 0, 0.61), b = p(0.06, 0, 0.71); return [[0, a], [0.1, a], [0.2, m], [0.32, n], [0.45, b], [0.55, b], [0.68, n], [0.8, m], [0.92, a], [1, a]]; })() }); // la mano va en arco: el codo se queda casi fijo
   // Elevaciones en Y: los brazos suben en diagonal (en Y) por encima de la cabeza; trapecio inferior y deltoides
   variant('yRaise', 'lateralRaise', { p: ['traps', 'deltsS'], s: ['deltsF'],
     A: { hip: STAND, torso: 8, legs: FEET, arms: { ua: 12, fa: 16, uaIn: -4, faIn: -4, palm: 'neu' } },

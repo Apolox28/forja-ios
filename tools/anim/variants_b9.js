@@ -12,7 +12,7 @@
     variant('curlDrag', 'curl', { s: ['brachiorad', 'deltsR'], A: st({ arms: { ik: [0.06, 0.82], gw: 0.21, palm: 'sup', pole: [-1, -0.6, 0.3] } }), B: st({ arms: { ik: [0.13, 1.18], gw: 0.21, palm: 'sup', pole: [-1, -0.6, 0.3] } }) });
     // Curl camarero: una mancuerna en vertical sujeta con las dos palmas bajo el disco de arriba
     var hp = function (fw, upv, gw, palm) { return { relC: [fw, upv], gw: gw, palm: palm, pole: [0, -1, 0.25] }; };
-    variant('curlWaiter', 'curl', { load: 'goblet', A: st({ arms: hp(0.2, -0.45, 0.035, 'sup') }), B: st({ arms: hp(0.3, -0.06, 0.035, 'sup') }) });
+    variant('curlWaiter', 'curl', { load: 'goblet', A: st({ arms: hp(0.24, -0.42, 0.035, 'neu') }), B: st({ arms: hp(0.3, -0.02, 0.035, 'neu') }) });
     // Curl con disco: agarrado por los lados a las 3 y a las 9
     variant('curlPlate', 'curl', { load: 'plate', plateAtHands: 'grip', A: st({ arms: hp(0.18, -0.52, 0.16, 'neu') }), B: st({ arms: hp(0.32, -0.04, 0.16, 'neu') }) });
     // Curl con kettlebell: las dos manos en el asa
@@ -56,10 +56,10 @@
     // ---- Tríceps por encima de la cabeza ----
     // Halo con kettlebell: la pesa, cogida por el asa boca abajo, rodea la cabeza
     (function () {
-      function hh(x, y, z) { return st({ armsR: { ik: [x, y, z + 0.04], palm: [0, 0, -1], pole: [0, -1, 0.4] }, armsL: { ik: [x, y, -(z - 0.04)], palm: [0, 0, -1], pole: [0, -1, 0.4] } }); }
-      var F0 = hh(0.24, 1.52, 0), R0 = hh(0.02, 1.63, 0.24), B0 = hh(-0.24, 1.56, 0), L0 = hh(0.02, 1.63, -0.24);
+      function hh(x, y, z, pR, pL) { return st({ armsR: { ik: [x, y, z + 0.04], palm: [0, 0, -1], pole: pR }, armsL: { ik: [x, y, -(z - 0.04)], palm: [0, 0, -1], pole: pL } }); }
+      var F0 = hh(0.24, 1.52, 0, [0, -1, 0.4], [0, -1, 0.4]), Q0 = Object.assign(hh(0.32, 1.68, 0.16, [0.4, -0.2, 1], [1, 0.2, 0.3]), { shr: 0.035 }), R0 = Object.assign(hh(0.2, 1.93, 0.09, [0.4, 0.6, 1], [0.7, 1, 0.3]), { shr: 0.07 }), D0 = Object.assign(hh(-0.03, 1.97, 0.08, [0.4, 0.6, 1], [0.7, 1, 0.3]), { shr: 0.07 }), B0 = hh(-0.2, 1.66, 0, [0.5, 1, 0.5], [0.5, 1, 0.5]), D1 = Object.assign(hh(-0.03, 1.97, -0.08, [0.7, 1, 0.3], [0.4, 0.6, 1]), { shr: 0.07 }), L0 = Object.assign(hh(0.2, 1.93, -0.09, [0.7, 1, 0.3], [0.4, 0.6, 1]), { shr: 0.07 }), Q1 = Object.assign(hh(0.32, 1.68, -0.16, [1, 0.2, 0.3], [0.4, -0.2, 1]), { shr: 0.035 }); // detrás de la cabeza los codos apuntan arriba
       variant('kbHalo', 'ohExt', { load: 'kb', p: ['deltsF', 'triceps'], s: ['deltsS', 'traps', 'abs'], A: null, B: null, period: 3600, cam: { az: 40 },
-        keys: [[0, F0], [0.25, R0], [0.5, B0], [0.75, L0], [1, F0]] });
+        keys: [[0, F0], [0.13, Q0], [0.25, R0], [0.37, D0], [0.5, B0], [0.63, D1], [0.75, L0], [0.87, Q1], [1, F0]] });
     })();
     // Extensión de tríceps en TRX: de espaldas al anclaje, inclinado hacia delante; las manos van a la frente y se extienden
     variant('trxTriceps', 'ohExt', { load: 'none', stack: false, trx: [-0.6, 2.6, 0], cam: { az: 10 } /* de lado: las correas se ven pasar sobre la cabeza hasta las manos */,
