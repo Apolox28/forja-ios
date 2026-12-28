@@ -36,3 +36,4 @@
 - wristRoller: rodillo en el centro de la palma (mano + 2,5 cm hacia los dedos + 1,25 cm de palma).
 - bike/roadCycling: tobillo 8 cm detrás y 6,5 cm encima del pedal (la planta sobre el pedal, no el empeine bajo él).
 - Codo que se extiende: ohExt:barbell en modo ua (43-167), pressBehindNeck arriba 1.96 (33-168), bandPulldown(+Kneel) arriba relC 0.52 (57-167).
+- toesToBar: cadera arriba en B (1.41): la mano baja como mucho 3,6 cm de la barra (antes 14).
