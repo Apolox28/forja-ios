@@ -27,7 +27,7 @@
   (function () {
     var lo = lineBody([1.0, ANK], [-0.11, 0.48]), hi = lineBody([1.0, ANK], [-0.12, 0.805]);
     var legs = { ik: [1.0, ANK], fw: 0.1, foot: -72 };
-    var arms = { ik: [0.0, 0.97], gw: 0.3, palm: 'pro', pole: [0.2, -1, 0.5] };
+    var arms = { ik: [0.011, 1.006], gw: 0.3, palm: 'pro', pole: [0.2, -1, 0.5] }; // a la altura real de la barra: arriba la mano quedaba 3,6 cm por debajo
     variant('invertedRow', 'row', { load: 'none', scene: ['lowBar'], cam: { az: 40, y: 0.55 },
       A: { hip: lo.hip, torso: lo.torso, head: 0, legs: legs, arms: arms }, B: { hip: hi.hip, torso: hi.torso, head: 0, legs: legs, arms: arms } });
   })();

@@ -187,7 +187,9 @@ load(() => {
             moved++;
           }
         });
-        const sm = (M2) => { const S = M2.map((r, i) => r.map((x, c) => [M2[PRV(i)][c], x, M2[NXT(i)][c]].reduce((m, q) => Math.abs(q) > Math.abs(m) ? q : m, 0))); return ends(S.map((r, i) => r.map((x, c) => 0.25 * S[PRV(i)][c] + 0.5 * x + 0.25 * S[NXT(i)][c]))); };
+        // tirones con barra: cada empuje se apaga a la mitad por fase (el suavizado general lo extendía 9 fases y separaba la barra del cuerpo)
+        const mx = (...v) => v.reduce((m, q) => Math.abs(q) > Math.abs(m) ? q : m);
+        const sm = (M2) => { if (d.bakeBar && d.keys) return ends(M2.map((r, i) => r.map((x, c) => mx(x, 0.5 * M2[PRV(i)][c], 0.5 * M2[NXT(i)][c])))); const S = M2.map((r, i) => r.map((x, c) => [M2[PRV(i)][c], x, M2[NXT(i)][c]].reduce((m, q) => Math.abs(q) > Math.abs(m) ? q : m, 0))); return ends(S.map((r, i) => r.map((x, c) => 0.25 * S[PRV(i)][c] + 0.5 * x + 0.25 * S[NXT(i)][c]))); };
         const h2 = sm(Hb), b2 = sm(Bb); h2.forEach((r, i) => { Hb[i] = r; }); b2.forEach((r, i) => { Bb[i] = r; });
         if (!moved) break;
       }

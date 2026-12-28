@@ -20,7 +20,7 @@
     variant('svendPress', 'frontRaise', { load: 'plate', plateAtHands: 'squeeze', p: ['pecs'], s: ['deltsF', 'triceps'],
       A: Object.assign({}, ST, { arms: { relC: [0.39, -0.13], gw: 0.022, palm: [0, 0, -1], pole: [-0.5, -1, 0.3] } }), B: Object.assign({}, ST, { arms: { relC: [0.62, -0.1], gw: 0.022, palm: [0, 0, -1], pole: [-0.5, -1, 0.3], straight: 1 } }) });
     // Press de pecho con banda: la banda rodea la espalda por detrás de los hombros
-    variant('bandChestPress', 'frontRaise', { load: 'none', bands: [['handL', 'axL', 'backL', 'backR', 'axR', 'handR']], p: ['pecs'], s: ['deltsF', 'triceps'],
+    variant('bandChestPress', 'frontRaise', { load: 'none', bands: [['handL', { at: 'axL', s: -0.04, u: -0.12, f: 0.08 }, { at: 'backL', f: 0.02, u: -0.06 }, { at: 'backR', f: 0.02, u: -0.06 }, { at: 'axR', s: -0.04, u: -0.12, f: 0.08 }, 'handR']], p: ['pecs'], s: ['deltsF', 'triceps'],
       A: Object.assign({}, ST, { arms: { relC: [0.15, -0.13], gw: 0.21, palm: 'neu', pole: [-1, -0.4, 0.4] } }), B: Object.assign({}, ST, { arms: { relC: [0.52, -0.1], gw: 0.17, palm: 'neu', pole: [-1, -0.4, 0.4] } }) });
     // Press declinado en máquina: los agarres bajan en diagonal hacia la parte baja del pecho
     variant('chestPressDecline', 'chestPress', { s: ['triceps', 'deltsF'], A: { arms: { ik: [0.05, 0.8], gw: 0.27, pole: [-1, -0.5, 0.45], palm: [0, 0, -1] } }, B: { arms: { ik: [0.31, 0.76], gw: 0.24, pole: [-1, -0.5, 0.45], palm: [0, 0, -1] } } });
@@ -28,7 +28,7 @@
     variant('chestPressConverge', 'chestPress', { B: { arms: { ik: [0.32, 0.9], gw: 0.1, pole: [-1, -0.5, 0.45], palm: [0, 0, -1] } } });
     // ---- Aperturas ----
     // Con banda: anclada detrás a la altura de los hombros; abrir y cerrar con los codos apenas flexionados
-    variant('bandFly', 'cableFly', { load: 'none', stack: false, twinPos: null, bands: [[[-0.6, 1.36, -0.55], { at: 'axL', s: 0.06, u: 0.1 }, 'handL'], [[-0.6, 1.36, 0.55], { at: 'axR', s: 0.06, u: 0.1 }, 'handR']], boxes: [[-0.64, 1.6, -0.55, 0.07, 0.07, 0, 1], [-0.64, 1.6, 0.55, 0.07, 0.07, 0, 1]], /* postes donde se ata cada banda */ s: ['pecsU', 'deltsF'],
+    variant('bandFly', 'cableFly', { load: 'none', stack: false, twinPos: null, bands: [[[-0.6, 1.36, -0.8], { at: 'handL', s: 0.03 }], [[-0.6, 1.36, 0.8], { at: 'handR', s: 0.03 }]], boxes: [[-0.64, 1.6, -0.8, 0.07, 0.07, 0, 1], [-0.64, 1.6, 0.8, 0.07, 0.07, 0, 1]], /* postes donde se ata cada banda */ s: ['pecsU', 'deltsF'],
       A: Object.assign({}, ST, { legsL: null, legsR: null, arms: { relC: [0.0, -0.03], gw: 0.6, palm: [0.4, 0, -1], pole: [-0.4, -1, 0.3], straight: 0.85 } }),
       B: Object.assign({}, ST, { legsL: null, legsR: null, arms: { relC: [0.5, -0.05], gw: 0.07, palm: [0, 0, -1], pole: [-0.4, -1, 0.3], straight: 0.85 } }) });
     // Aperturas en banco declinado: manos sobre el pecho que abren en arco
@@ -64,8 +64,8 @@
     // ---- Hombro ----
     variant('plateOverhead', 'frontRaise', { load: 'plate', plateAtHands: 'grip', s: ['deltsS', 'traps'], A: { arms: { ua: 24, fa: 26, palm: 'neu' } }, B: { arms: { ua: 172, fa: 174, palm: 'neu' } } });
     variant('frontRaisePlate', 'frontRaise', { load: 'plate', plateAtHands: 'grip' }); arms('frontRaisePlate', function (a) { return { palm: 'neu', ua: Math.max(a.ua, 24), fa: Math.max(a.fa, 26) }; });
-    variant('frontRaiseBand', 'frontRaise', { load: 'none', bands: [['footL', 'handL'], ['footR', 'handR']] });
-    variant('lateralRaiseBand', 'lateralRaise', { load: 'none', stack: false, bands: [['footR', 'handL'], ['footL', 'handR']] });
+    variant('frontRaiseBand', 'frontRaise', { load: 'none', bands: [[{ at: 'footL', f: 0.1 }, 'handL'], [{ at: 'footR', f: 0.1 }, 'handR']] });
+    variant('lateralRaiseBand', 'lateralRaise', { load: 'none', stack: false, bands: [[{ at: 'footL', s: 0.05 }, 'handL'], [{ at: 'footR', s: 0.05 }, 'handR']] }); // cada banda en su pie: cruzadas atravesaban las pantorrillas
     variant('lateralRaiseSeated', 'lateralRaise', { scene: ['stool'], stack: false, A: { hip: [-0.04, 0.52], legs: { ik: [0.36, ANK], fw: 0.16 } }, B: { hip: [-0.04, 0.52], legs: { ik: [0.36, ANK], fw: 0.16 } } });
     // Elevaciones frontales en TRX: inclinado hacia atrás de cara al anclaje; al subir los brazos estirados el cuerpo se endereza
     variant('trxFrontRaise', 'frontRaise', { twP: 0, load: 'none', stack: false, trx: [1.25, 2.35, 0], s: ['deltsS', 'abs', 'traps'], cam: { az: 40 },

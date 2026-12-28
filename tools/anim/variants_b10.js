@@ -28,7 +28,7 @@
     // Gironda (al esternón): el cuerpo se inclina atrás y el esternón llega a la barra
     variant('pullupSternum', 'pullup', { B: { hip: [0.105, 2.04], torso: -27, head: 12, legs: { rel: [0.2, -0.8], fw: 0.06 } } }); // el esternón llega a la barra
     // Con banda: la banda cuelga de la barra y pasa bajo los pies
-    variant('pullupBand', 'pullup', { bands: [[[0.03, 2.2, -0.05], { at: 'chest', f: 0.1 }, { at: 'kneeL', f: 0.06 }], [[0.03, 2.2, 0.05], { at: 'chest', f: 0.1 }, { at: 'kneeR', f: 0.06 }]], /* la banda cuelga por delante del pecho hasta las rodillas */ A: { legs: { th: 40, sh: -30, fw: 0.06, foot: 20 } }, B: { legs: { th: 40, sh: -30, fw: 0.06, foot: 20 } } });
+    variant('pullupBand', 'pullup', { bands: [[[0.03, 2.2, -0.09], { at: 'chest', f: 0.16, s: -0.04 }, { at: 'kneeL', f: 0.06 }], [[0.03, 2.2, 0.09], { at: 'chest', f: 0.16, s: 0.04 }, { at: 'kneeR', f: 0.06 }]], /* la banda cuelga por delante del pecho hasta las rodillas */ A: { legs: { th: 40, sh: -30, fw: 0.06, foot: 20 } }, B: { legs: { th: 40, sh: -30, fw: 0.06, foot: 20 } } });
     // Con kipping: balanceo arco-hueco y golpe de cadera que lleva la barbilla sobre la barra
     (function () {
       var arms = cloneP(PA.arms), arch = { hip: [-0.16, 1.35], torso: 26, head: -14, legs: { rel: [-0.46, -0.72], fw: 0.06 }, arms: arms };
@@ -81,7 +81,7 @@
       variant('gorillaRow', 'row', { load: 'kb2', A: null, B: null, period: 3200, s: ['deltsR', 'biceps', 'glutes'],
         keys: [[0, Object.assign({ armsL: low, armsR: low }, b)], [0.25, Object.assign({ armsL: low, armsR: up }, b)], [0.5, Object.assign({ armsL: low, armsR: low }, b)], [0.75, Object.assign({ armsL: up, armsR: low }, b)], [1, Object.assign({ armsL: low, armsR: low }, b)]] });
     })();
-    variant('bandRow', 'row', { load: 'none', bands: [['footL', 'handL'], ['footR', 'handR']] });
+    variant('bandRow', 'row', { load: 'none', bands: [[{ at: 'footL', s: 0.06 }, 'handL'], [{ at: 'footR', s: 0.06 }, 'handR']] });
     variant('rowDb', 'row', { load: 'hands' }); eachArm('rowDb', function (a) { a.gw = 0.2; a.palm = 'neu'; return a; });
     // ---- Remo sentado ----
     var SRM = P.seatedRowMachine;

@@ -31,7 +31,7 @@
       B: { hip: [-0.3, 0.5], torso: 22, head: -10, legs: { ik: [0.02, ANK], fw: 0.16 }, arms: { relC: [0.45, 0.12], gw: 0.2, palm: 'neu', straight: 0.95 } } });
     // Con banda: la banda pisada y las manos a la altura de los hombros
     var SHO = { ua: 22, fa: 148, palm: 'neu' };
-    variant('bandSquat', 'squatBW', { bands: [['footL', 'handL'], ['footR', 'handR']], A: { arms: SHO }, B: { arms: SHO } });
+    variant('bandSquat', 'squatBW', { bands: [[{ at: 'footL', f: 0.14 }, 'handL'], [{ at: 'footR', f: 0.14 }, 'handR']], A: { arms: SHO }, B: { arms: SHO } });
     // Pistol asistida: agarrada a las asas del TRX
     variant('pistolAssisted', 'pistol', { trx: [1.05, 2.35, 0], A: { arms: { relC: [0.42, 0.06], gw: 0.18, palm: 'neu', straight: 0.9 } }, B: { arms: { relC: [0.44, 0.14], gw: 0.18, palm: 'neu', straight: 0.95 } } });
     // Sissy con peso: un disco abrazado contra el pecho
