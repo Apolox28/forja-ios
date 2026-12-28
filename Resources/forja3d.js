@@ -4787,8 +4787,9 @@
       if (trxM) {
         var anc2 = d.trx || d.trxFeet, A2 = V(anc2[0], anc2[1], anc2[2] || 0);
         ['L', 'R'].forEach(function (k, i) {
-          var end = d.trxFeet ? j.ank[k].clone().add(V(0.02, 0.03, 0)) : j.hand[k].clone(), dirT = A2.clone().sub(end).normalize();
-          var top = end.clone().add(dirT.clone().multiplyScalar(0.06));
+          var end = d.trxFeet ? j.ank[k].clone().add(j.footDir[k].clone().multiplyScalar(0.05)) : j.hand[k].clone(), dirT = A2.clone().sub(end).normalize();
+          var top = d.trxFeet ? end.clone() : end.clone().add(dirT.clone().multiplyScalar(0.06));
+          if (d.trxFeet) { if (!trxM[i].loop) { trxM[i].loop = new T.Mesh(new T.TorusGeometry(0.055, 0.008, 6, 20), trxM[i].st.material); scene.add(trxM[i].loop); } trxM[i].loop.position.copy(end); trxM[i].loop.quaternion.setFromUnitVectors(V(0, 0, 1), j.footDir[k].clone().normalize()); } // estribo: la correa abraza el empeine
           segment(trxM[i].st, top, A2); trxM[i].cl.position.copy(top.clone().lerp(A2, 0.55)); trxM[i].cl.quaternion.setFromUnitVectors(V(0, 1, 0), dirT);
           trxM[i].hd.position.copy(end); trxM[i].hd.visible = !d.trxFeet;
         });
