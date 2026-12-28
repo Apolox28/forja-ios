@@ -50,9 +50,9 @@
       A: { hip: STAND, torso: 6, legs: { ik: [0.04, ANK], fw: 0.15 }, arms: HSA }, B: { hip: [-0.2, 0.5], torso: 28, head: -10, legs: { ik: [0.04, ANK], fw: 0.15 }, arms: HSA } });
     // Rodillo de muñecas: brazos estirados al frente; las muñecas giran alternando y la cuerda se enrolla
     variant('wristRoller', 'curl', { load: 'none', stack: false, wristRoller: true, p: ['forearmFlex', 'forearmExt'], s: ['deltsF'], A: null, B: null, period: 1400, cam: { az: 60 },
-      keys: [[0, st({ armsR: { relC: [0.5, -0.05], gw: 0.2, palm: 'pro', straight: 0.95, wrist: 35 }, armsL: { relC: [0.5, -0.05], gw: 0.2, palm: 'pro', straight: 0.95, wrist: -30 } })],
-        [0.5, st({ armsR: { relC: [0.5, -0.05], gw: 0.2, palm: 'pro', straight: 0.95, wrist: -30 }, armsL: { relC: [0.5, -0.05], gw: 0.2, palm: 'pro', straight: 0.95, wrist: 35 } })],
-        [1, st({ armsR: { relC: [0.5, -0.05], gw: 0.2, palm: 'pro', straight: 0.95, wrist: 35 }, armsL: { relC: [0.5, -0.05], gw: 0.2, palm: 'pro', straight: 0.95, wrist: -30 } })]] });
+      keys: [[0, st({ armsR: { relC: [0.5, 0.005], gw: 0.2, palm: 'pro', straight: 0.95, wrist: 35 }, armsL: { relC: [0.5, -0.105], gw: 0.2, palm: 'pro', straight: 0.95, wrist: -30 } })],
+        [0.5, st({ armsR: { relC: [0.5, -0.105], gw: 0.2, palm: 'pro', straight: 0.95, wrist: -30 }, armsL: { relC: [0.5, 0.005], gw: 0.2, palm: 'pro', straight: 0.95, wrist: 35 } })],
+        [1, st({ armsR: { relC: [0.5, 0.005], gw: 0.2, palm: 'pro', straight: 0.95, wrist: 35 }, armsL: { relC: [0.5, -0.105], gw: 0.2, palm: 'pro', straight: 0.95, wrist: -30 } })]] });
     // ---- Tríceps por encima de la cabeza ----
     // Halo con kettlebell: la pesa, cogida por el asa boca abajo, rodea la cabeza
     (function () {

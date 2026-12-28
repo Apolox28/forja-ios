@@ -42,3 +42,7 @@
 - pushdownRope: modo ua con codo fijo (recorre 1 cm, antes 19); cuerda de 7 a 35 cm.
 - curlSpider: pin (codo recorre 1-3 cm, antes 19), arriba fa 182 (codo 58-171), cabeza arriba.
 - Pesa rusa a dos manos: con el codo doblado cuelga (y 5 cm por delante del cuerpo); con el brazo estirado o las manos sobre el hombro sigue al brazo (swing, halo). uprightRowKb: manos juntas en el asa y bola por delante.
+- Nueva prueba floattest.js (grupos de piezas que se tocan <=1 cm deben llegar a suelo, mano o cuerpo en todo el ciclo): 45 -> 0. Torre de polea y pila de máquina con guías de base a techo y tope bajo los discos; cremallera de ganchos en la Smith; bloque del cuerno en la prensa; patas de asientos al suelo; poste del respaldo; base del air bike bajo el ventilador; eje del pedalier; largueros de la escaladora por la línea de peldaños; marcas de la cinta sobre la banda; disco del rodillo de muñeca colgando de la cuerda.
+- curlSpider arriba fa 176 (romtest OK). Parches del Supervisor 1-motor-codo y 2-motor-pie aplicados. Horneado completo en 4 copias en paralelo (4,6 min).
+- Bicis (bike, roadCycling, airBike): bola del pie plana sobre el pedal; bielas a z 0,05 con eje corto y pedal hacia fuera.
+- wristRoller: altura de cada muñeca compensada; las dos manos a 1,3 cm del eje (antes 11).

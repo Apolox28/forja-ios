@@ -112,7 +112,7 @@
       B: { hip: [-0.04, 0.435], torso: -66, head: 10, legs: { ik: [0.86, 0.09], fw: 0.1, foot: -50, pole: [0, 1, 0] }, arms: { ik: [-0.36, 0.12], gw: 0.34, hand: 'flat', flatDir: [1, 0, 0], straight: 1, pole: [1, 0, 0.3] } } });
     // ---- De pie: estiramientos, yoga, boxeo, rodillas altas, patinaje ----
     var ST = { ik: [0, ANK], fw: 0.14 };
-    variant('stretching', 'squatBW', { p: ['hams', 'lowback'], s: ['lats', 'calves'], period: 5000, cam: { az: 60 },
+    variant('stretching', 'squatBW', { twP: -60, p: ['hams', 'lowback'], s: ['lats', 'calves'], period: 5000, cam: { az: 60 },
       A: { hip: STAND, torso: 0, head: 6, legs: ST, arms: { ua: 176, fa: 176, palm: [0, 0, -1] } },
       B: { hip: [-0.2, 0.9], torso: 92, head: -20, legs: ST, arms: { ua: 2, fa: 2, palm: [0, 0, -1] } } });
     // Yoga: guerrero II con respiración (rodilla delantera doblada, brazos en cruz)
