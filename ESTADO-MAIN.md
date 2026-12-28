@@ -82,3 +82,4 @@
 - pulldown: poste del rodillo bajo su centro y metido 2 cm (con el rodillo más alto flotaba en pulldownClose y OneArm).
 - landmineSquatPress: sentadilla más honda (cadera 0.76→0.68, rodilla 106°→95°).
 - Parches 43 (giro del brazo suavizado al hornear, tabla g en BAKED) y 44 (9 graves: cables por el cuerpo, cuerda del squatRow, sumoSquatKb, thruster con mancuernas, clamshell y sideLegRaise). Cambios de definición pasados a variants*.js; md5 igual al del Supervisor.
+- 2026-12-28: parches 43, 44 y 45 del Supervisor en afb89ca (md5 b557a045). Batería: 0 regresiones; giro33 y cablecuerpo OK, manocuerpo con los 4 leves esperados, tirones 6 en las arrancadas (aceptados), atravesado 10→7. Siguiente: leves de leves-r2.md.
