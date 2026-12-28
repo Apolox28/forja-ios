@@ -56,3 +56,4 @@
 - PENDIENTE calfDbSingle: el horneado lleva la mano al poste y los dedos lo atraviesan 3 cm; hace falta cerrar los dedos alrededor del poste (motor).
 - incline:machine: eqOv que pone la mano de arriba sobre el pecho (x de B): la barra Smith sube recta y las manos ya no se separan (antes 8,6 cm).
 - bench:machine: igual, barra vertical sobre el pecho (antes mano a 4,4 cm).
+- pullover: mancuerna vertical a lo largo de los antebrazos y manos juntas (11 cm) abrazando el disco (antes manos por fuera de los discos).
