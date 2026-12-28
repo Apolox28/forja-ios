@@ -145,7 +145,7 @@
         keys: [[0, sk(true)], [0.2, sk(true)], [0.35, M], [0.5, sk(false)], [0.7, sk(false)], [0.85, M], [1, sk(true)]] });
     })();
     // Arrastre de trineo: arnés con correas al trineo de detrás; marcha inclinada hacia delante
-    variant('sledDrag', 'walk', { load: 'none', p: ['quads', 'glutes'], s: ['calves', 'hams', 'abs'], bands: [['backL', [-1.5, 0.2, -0.18]], ['backR', [-1.5, 0.2, 0.18]]], boxes: [[-1.65, 0.22, 0, 0.45, 0.6]], period: 1300, cam: { az: 40, dist: 1.3 } });
+    variant('sledDrag', 'walk', { load: 'none', p: ['quads', 'glutes'], s: ['calves', 'hams', 'abs'], bands: [[[-1.5, 0.2, -0.18], 'backL', { at: 'backL', u: 0.12, f: 0.11 }, { at: 'chest', s: -0.08, u: 0.03 }], [[-1.5, 0.2, 0.18], 'backR', { at: 'backR', u: 0.12, f: 0.11 }, { at: 'chest', s: 0.08, u: 0.03 }], ['axL', { at: 'chest', u: -0.02 }, 'axR']] /* arnés: correas por encima de los hombros hasta el pecho y cincha bajo el pecho */, boxes: [[-1.65, 0.22, 0, 0.45, 0.6]], period: 1300, cam: { az: 40, dist: 1.3 } });
     // Vuelta al mundo con kettlebell: la pesa rodea la cintura pasando de una mano a otra delante y detrás
     (function () {
       var lg = { ik: [0, ANK], fw: 0.18 };
