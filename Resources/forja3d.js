@@ -2687,7 +2687,7 @@
   if (P.gluteKickback) P.gluteKickback.eqOv = Object.assign({}, P.gluteKickback.eqOv, { cable: Object.assign({}, (P.gluteKickback.eqOv || {}).cable, { fixedGrips: true }) });
   // VARIANTES>>
   function cam2(k, az2, el2) { if (P[k]) P[k].cam = Object.assign({}, P[k].cam, { az2: az2, el2: el2 }); }
-  cam2('legPress', -48, 26); cam2('calf', 72, 10); cam2('seatedCalf', 75, 14); cam2('chestPress', 100, 12); cam2('pulldown', 2, 12);
+  cam2('legPress', -48, 26); cam2('calf', 72, 10); cam2('seatedCalf', 75, 14); cam2('chestPress', 100, 12); cam2('pulldown', 2, 12); cam2('abductionMachine', 200, 14);
   // en estos el brazo casi recto sigue el plano real del codo: con el pliegue por defecto daba un tirón al empezar a doblar
   'decline,cableFly,cableFlyHigh,rowUnder,ohp,ohpSeated,ohpMachine,pushPress,reverseFlyCable,uprightRow,skullCrusher,powerClean,cleanPress,flyDecline,cableFlyOne,declineSmith,pullupSternum,negativePullup,uprightRowDb,curlPlate,curlKb,tatePress,hangClean,splitJerk,highPull,uprightRowKb,cleanPull,benchGuillotine,pressBehindNeck'.split(',').forEach(function (k) { if (P[k]) P[k].pit = true; });
   cam2('pushup', 90, 8); cam2('pikePushup', 150, 12); cam2('cableFly', 92, 8); cam2('plank', -32, 12); cam2('legRaise', -42, 20);
