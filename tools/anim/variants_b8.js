@@ -20,7 +20,7 @@
     variant('svendPress', 'frontRaise', { load: 'plate', plateAtHands: 'squeeze', p: ['pecs'], s: ['deltsF', 'triceps'],
       A: Object.assign({}, ST, { arms: { relC: [0.39, -0.13], gw: 0.022, palm: [0, 0, -1], pole: [-0.5, -1, 0.3] } }), B: Object.assign({}, ST, { arms: { relC: [0.62, -0.1], gw: 0.022, palm: [0, 0, -1], pole: [-0.5, -1, 0.3], straight: 1 } }) });
     // Press de pecho con banda: la banda rodea la espalda por detrás de los hombros
-    variant('bandChestPress', 'frontRaise', { load: 'none', bands: [['backL', 'handL'], ['backR', 'handR']], p: ['pecs'], s: ['deltsF', 'triceps'],
+    variant('bandChestPress', 'frontRaise', { load: 'none', bands: [['handL', 'axL', 'backL', 'backR', 'axR', 'handR']], p: ['pecs'], s: ['deltsF', 'triceps'],
       A: Object.assign({}, ST, { arms: { relC: [0.15, -0.13], gw: 0.21, palm: 'neu', pole: [-1, -0.4, 0.4] } }), B: Object.assign({}, ST, { arms: { relC: [0.52, -0.1], gw: 0.17, palm: 'neu', pole: [-1, -0.4, 0.4] } }) });
     // Press declinado en máquina: los agarres bajan en diagonal hacia la parte baja del pecho
     variant('chestPressDecline', 'chestPress', { s: ['triceps', 'deltsF'], A: { arms: { ik: [0.05, 0.8], gw: 0.27, pole: [-1, -0.5, 0.45], palm: [0, 0, -1] } }, B: { arms: { ik: [0.31, 0.76], gw: 0.24, pole: [-1, -0.5, 0.45], palm: [0, 0, -1] } } });
@@ -28,7 +28,7 @@
     variant('chestPressConverge', 'chestPress', { B: { arms: { ik: [0.32, 0.9], gw: 0.1, pole: [-1, -0.5, 0.45], palm: [0, 0, -1] } } });
     // ---- Aperturas ----
     // Con banda: anclada detrás a la altura de los hombros; abrir y cerrar con los codos apenas flexionados
-    variant('bandFly', 'cableFly', { load: 'none', stack: false, twinPos: null, bands: [[[-0.6, 1.36, -0.55], 'handL'], [[-0.6, 1.36, 0.55], 'handR']], boxes: [[-0.64, 1.6, -0.55, 0.07, 0.07, 0, 1], [-0.64, 1.6, 0.55, 0.07, 0.07, 0, 1]], /* postes donde se ata cada banda */ s: ['pecsU', 'deltsF'],
+    variant('bandFly', 'cableFly', { load: 'none', stack: false, twinPos: null, bands: [[[-0.6, 1.36, -0.55], { at: 'axL', s: 0.06, u: 0.1 }, 'handL'], [[-0.6, 1.36, 0.55], { at: 'axR', s: 0.06, u: 0.1 }, 'handR']], boxes: [[-0.64, 1.6, -0.55, 0.07, 0.07, 0, 1], [-0.64, 1.6, 0.55, 0.07, 0.07, 0, 1]], /* postes donde se ata cada banda */ s: ['pecsU', 'deltsF'],
       A: Object.assign({}, ST, { legsL: null, legsR: null, arms: { relC: [0.0, -0.03], gw: 0.6, palm: [0.4, 0, -1], pole: [-0.4, -1, 0.3], straight: 0.85 } }),
       B: Object.assign({}, ST, { legsL: null, legsR: null, arms: { relC: [0.5, -0.05], gw: 0.07, palm: [0, 0, -1], pole: [-0.4, -1, 0.3], straight: 0.85 } }) });
     // Aperturas en banco declinado: manos sobre el pecho que abren en arco
@@ -74,7 +74,7 @@
       A: Object.assign({}, ST, { armsR: { ik: [0.3, 1.36, -0.22], palm: [0, 0, -1], pole: [1, -0.2, 0.3] }, armsL: { ik: [0.24, 1.3, 0.06], palm: [0, 0, 1], pole: [0, -1, -0.3] }, arms: null }),
       B: Object.assign({}, ST, { armsR: { ik: [0.28, 1.36, -0.25], palm: [0, 0, -1], pole: [1, -0.2, 0.3] }, armsL: { ik: [0.24, 1.3, 0.06], palm: [0, 0, 1], pole: [0, -1, -0.3] }, arms: null }) });
     // Separación de banda: brazos estirados delante a la altura de los hombros; la banda se abre hasta tocar el pecho
-    variant('bandPullApart', 'frontRaise', { load: 'none', bands: [['handL', 'handR']], p: ['deltsR'], s: ['traps', 'deltsS'],
+    variant('bandPullApart', 'frontRaise', { load: 'none', bands: [['handL', { at: 'chest', f: 0.06 }, 'handR']], p: ['deltsR'], s: ['traps', 'deltsS'],
       A: Object.assign({}, ST, { arms: { relC: [0.52, -0.06], gw: 0.15, palm: 'pro', straight: 0.95 } }), B: Object.assign({}, ST, { arms: { relC: [0.12, -0.06], gw: 0.6, palm: 'pro', straight: 0.95 } }) });
     // Estiramiento de bíceps: brazos estirados por detrás, manos juntas y palmas hacia abajo; pecho abierto
     variant('bicepStretch', 'frontRaise', { load: 'none', stack: false, p: ['biceps'], s: ['deltsF', 'pecs'], cam: { az: 60 },

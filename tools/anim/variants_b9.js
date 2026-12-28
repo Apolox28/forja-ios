@@ -34,7 +34,7 @@
     // Curl en polea a una mano: polea baja delante, solo el brazo derecho
     variant('curlCableOne', 'curl', { side: 'R', load: 'cableR', towerPos: [0.85, 0.12], anchor: [0.78, 0.14, 0.14], A: st({ armsR: dn, armsL: HANGR, arms: null }), B: st({ armsR: up, armsL: HANGR, arms: null }) });
     // Curl martillo con banda: la banda pisada con los dos pies
-    variant('curlHammerBand', 'curlHammer', { load: 'none', stack: false, bands: [['footL', 'handL'], ['footR', 'handR']] });
+    variant('curlHammerBand', 'curlHammer', { load: 'none', stack: false, bands: [[{ at: 'footL', f: 0.1 }, 'handL'], [{ at: 'footR', f: 0.1 }, 'handR']] });
     // con polea: abajo las manos ~12 cm delante de los muslos (el cable/barra no cruza las piernas); el martillo con cuerda
     ['curl', 'curlHammer', 'curlReverse'].forEach(function (k) { P[k].eqOv = Object.assign({}, P[k].eqOv, { cable: function (d) { return Object.assign(k === 'curlHammer' ? { rope: true } : { handleW: 0.42 } /* barra recta que llega a las dos manos */, { A: Object.assign({}, d.A, { arms: Object.assign({}, d.A.arms, { ua: 14, fa: 17 }) }) }); } }); });
     P.curlHammerBand.A = Object.assign({}, P.curlHammerBand.A, { arms: Object.assign({}, P.curlHammerBand.A.arms, { ua: 14, fa: 17 }) }); // la banda va por delante del muslo

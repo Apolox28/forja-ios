@@ -25,7 +25,7 @@
         keys: [[0, stand], [0.08, stand], [0.25, downR], [0.33, downR], [0.5, stand], [0.58, stand], [0.75, downL], [0.83, downL], [1, stand]] });
     })();
     // Puente de glúteos con banda: mini banda por encima de las rodillas, se empujan hacia fuera
-    variant('gluteBridgeBand', 'gluteBridge', { bands: [['kneeL', 'kneeR']], p: ['glutes', 'gluteMed'], s: ['hams'] });
+    variant('gluteBridgeBand', 'gluteBridge', { bands: [[{ at: 'kneeL', s: 0.07 }, { at: 'kneeL', y: 0.07 }, { at: 'kneeR', y: 0.07 }, { at: 'kneeR', s: 0.07 }]], p: ['glutes', 'gluteMed'], s: ['hams'] });
     // Plancha con elevación de pierna: en plancha alta, sube una pierna estirada y luego la otra
     (function () {
       // plancha alta (sobre las manos, brazos verticales): cuerpo en línea talón-cadera-hombro bien separado del suelo; la pierna sube estirada desde la cadera

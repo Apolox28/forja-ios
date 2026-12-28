@@ -1,7 +1,7 @@
   // ================= Lote 15: ejercicios nuevos =================
   (function () {
     // Hip thrust con banda: espalda en el banco, mini banda sobre las rodillas que se empujan hacia fuera
-    variant('hipThrustBand', 'hipThrustBW', { bands: [['kneeL', 'kneeR']], p: ['glutes', 'gluteMed'], s: ['hams'] });
+    variant('hipThrustBand', 'hipThrustBW', { bands: [[{ at: 'kneeL', s: 0.07 }, { at: 'kneeL', y: 0.07 }, { at: 'kneeR', y: 0.07 }, { at: 'kneeR', s: 0.07 }]], p: ['glutes', 'gluteMed'], s: ['hams'] });
     // Peso muerto con pausa: la barra se detiene un segundo justo por debajo de la rodilla al subir
     (function () {
       var K = P.deadlift.keys, T = [0, 0.04, 0.12, 0.26, 0.31, 0.36, 0.41, 0.46, 0.52, 0.6, 0.65, 0.7, 0.75, 0.8, 0.86, 0.93, 1];

@@ -27,3 +27,4 @@
 - Pendiente: kickback con ua fijo choca la mancuerna con el muslo (revertido); malla de brazo por encima de la cabeza parece pesado de piel, sin arreglo de motor aún.
 - Codo que se extiende: flexión base y palmada (CT) hip 0.505 torso 74 (136->174), pike 135->169, benchDip 132->159, floorDip 137->171. reverseFlyMachine: la mano no llegaba al agarre (4,9 cm), arco acortado.
 - Asistidas (pullup, chinup, dip, dipTriceps): contrapeso ligado a la altura de rodillas, invertido (cuerpo abajo = pila arriba).
+- Bandas como polilínea con puntos {at,f,u,s,y} y axila (axL/axR): bandChestPress rodea espalda y axilas, pullupBand por delante hasta rodillas, hipThrustBand/gluteBridgeBand lazo en muslos, curlHammerBand anclada en la punta del pie, bandPullApart toca el pecho por delante, bandFly por fuera del hombro. (Ojo: String.prototype.at existe: comprobar typeof object.)
