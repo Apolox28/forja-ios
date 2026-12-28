@@ -46,3 +46,4 @@
 - curlSpider arriba fa 176 (romtest OK). Parches del Supervisor 1-motor-codo y 2-motor-pie aplicados. Horneado completo en 4 copias en paralelo (4,6 min).
 - Bicis (bike, roadCycling, airBike): bola del pie plana sobre el pedal; bielas a z 0,05 con eje corto y pedal hacia fuera.
 - wristRoller: altura de cada muñeca compensada; las dos manos a 1,3 cm del eje (antes 11).
+- bandPulldown y Kneel: banda atada al travesaño de un pullFrame (barY 2.3); el horneado ya no cuelga el cuerpo de esa barra.

@@ -152,7 +152,7 @@ load(() => {
     let Bo = null;
     const armsBar = d.A && d.A.arms && d.A.arms.bar;
     const handleLoad = ['pulldown', 'pushdown', 'seatedRow', 'facePull'].indexOf(d.load) >= 0;
-    const fixedBar = (d.scene || []).indexOf('pullFrame') >= 0;
+    const fixedBar = (d.scene || []).indexOf('pullFrame') >= 0 && !d.barY; // barY: la barra solo ancla una banda
     const doBar = key !== 'skullCrusher' && (!d.keys || d.bakeBar) && !armsBar && (fixedBar || handleLoad || (eq === 'barbell' && ['bar', 'handsFront', 'hands'].indexOf(d.load) >= 0));
     if (doBar) {
       const clrOf = pn => /Head/.test(pn) ? 0.035 : /Neck/.test(pn) ? 0.02 : (/Spine|Hips|UpLeg|Leg$/.test(pn) ? 0.016 : 0); // sin el hombro: su piel se mueve con el brazo y la barra del rack apoya en él // la barra puede apoyar (rack en los hombros, roce con los muslos), sin atravesar
