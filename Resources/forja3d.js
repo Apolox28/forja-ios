@@ -4798,7 +4798,7 @@
         var h = j.hand[k], rc = h.clone().add(V(0, 0.07, 0)); ringM[i].r.position.copy(rc); ringM[i].r.rotation.set(0, Math.PI / 2, 0);
         segment(ringM[i].st, rc.clone().add(V(0, 0.09, 0)), V(rc.x, d.rings, rc.z));
       });
-      if (rollM) { var hmr = j.hand.L.clone().add(j.hand.R).multiplyScalar(0.5); rollM.bar.position.copy(hmr); var drop = hmr.y - 0.3 - 0.25 * (0.5 + 0.5 * Math.sin(phase * Math.PI * 2)); segment(rollM.rope, hmr, V(hmr.x, drop, hmr.z)); rollM.plate.position.set(hmr.x, drop - 0.05, hmr.z); }
+      if (rollM) { var hmr = j.hand.L.clone().add(j.hand.R).multiplyScalar(0.5).add(j.handDir.L.clone().add(j.handDir.R).multiplyScalar(0.025)).add(j.palm.L.clone().add(j.palm.R).multiplyScalar(0.0125)); rollM.bar.position.copy(hmr); var drop = hmr.y - 0.3 - 0.25 * (0.5 + 0.5 * Math.sin(phase * Math.PI * 2)); segment(rollM.rope, hmr, V(hmr.x, drop, hmr.z)); rollM.plate.position.set(hmr.x, drop - 0.05, hmr.z); } // rodillo en el centro de la palma, no en la muñeca
       if (pecH) ['L', 'R'].forEach(function (k, i) { // asa vertical en la mano; el brazo de la máquina baja desde un eje encima del hombro
         var h = j.hand[k], piv = V(jR.sho[k].x, jR.sho[k].y + 0.42, jR.sho[k].z); pecH[i].grip.position.copy(h); var top = h.clone().add(V(0, 0.1, 0));
         segment(pecH[i].arm, piv, V(top.x, piv.y, top.z)); segment(pecH[i].drop, V(top.x, piv.y, top.z), top);
