@@ -47,3 +47,4 @@
 - Bicis (bike, roadCycling, airBike): bola del pie plana sobre el pedal; bielas a z 0,05 con eje corto y pedal hacia fuera.
 - wristRoller: altura de cada muñeca compensada; las dos manos a 1,3 cm del eje (antes 11).
 - bandPulldown y Kneel: banda atada al travesaño de un pullFrame (barY 2.3); el horneado ya no cuelga el cuerpo de esa barra.
+- beltSquat: aro ajustado a la sección real de la cintura (centro 3,2 cm por delante de la cadera, a 12 cm de altura, radios 13 x 17 cm): ni separado de la espalda ni hundido en los muslos (distancia a la piel medida 0,4-3,4 cm en el eje del tubo).

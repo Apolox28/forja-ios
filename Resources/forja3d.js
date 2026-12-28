@@ -4506,7 +4506,7 @@
     if (d.beltPlate) {
       belt = { plate: cylX(scene, 0.16, 0.035, M.plate, 0, 0, 0), ch: [0, 1].map(function () { return beam(scene, V(0, 0, 0), V(0, 1, 0), 0.008, M.metal); }) };
       belt.plate.geometry = new T.CylinderGeometry(0.16, 0.16, 0.035, 40);
-      belt.ring = new T.Mesh(new T.TorusGeometry(0.16, 0.035, 8, 40), new T.MeshStandardMaterial({ color: 0x24262c, roughness: 0.9 })); belt.ring.rotation.x = Math.PI / 2; belt.ring.scale.set(1.12, 0.9, 0.5); scene.add(belt.ring);
+      belt.ring = new T.Mesh(new T.TorusGeometry(0.16, 0.035, 8, 40), new T.MeshStandardMaterial({ color: 0x24262c, roughness: 0.9 })); belt.ring.rotation.x = Math.PI / 2; belt.ring.scale.set(0.825, 1.06, 0.5); scene.add(belt.ring); // cintura: más ancha de lado que de fondo, pegada a la espalda y por encima de los muslos
     }
     if (d.ankleBand) { var bm = new T.MeshStandardMaterial({ color: 0x3f8fd6, roughness: 0.6 }); aBand = [0, 1].map(function () { var b = new T.Mesh(new T.CylinderGeometry(0.009, 0.009, 1, 10), bm); scene.add(b); return b; }); }
     if (d.kneePlatform) { kPlat = { pad: box(scene, 0.34, 0.06, 0.42, M.pad, 0, 0, 0), lev: beam(scene, V(0, 0, 0), V(0, 1, 0), 0.05, M.frame) }; }
@@ -4842,8 +4842,8 @@
       if (belt) { // disco colgando del cinturón por delante de los muslos
         var bh = j.hip.clone().add(j.fwd.clone().multiplyScalar(0.11)).add(j.up.clone().multiplyScalar(-0.02));
         var pc = V(bh.x + 0.09, bh.y - 0.44, 0); belt.plate.position.copy(pc); belt.plate.rotation.set(0, 0, Math.PI / 2);
-        belt.ring.position.copy(j.hip.clone().add(j.up.clone().multiplyScalar(0.06))); belt.ring.quaternion.setFromUnitVectors(V(0, 1, 0), j.up.clone()); belt.ring.rotateX(Math.PI / 2);
-        var rc = j.hip.clone().add(j.up.clone().multiplyScalar(0.06)), sdz = j.sho.R.clone().sub(j.sho.L).setY(0).normalize();
+        var fwO = j.fwd.clone().sub(j.up.clone().multiplyScalar(j.fwd.dot(j.up))).normalize(); belt.ring.position.copy(j.hip.clone().add(j.up.clone().multiplyScalar(0.12)).add(fwO.clone().multiplyScalar(0.032))); // pegado a la espalda, sin hundirse en vientre ni muslos belt.ring.quaternion.setFromUnitVectors(V(0, 1, 0), j.up.clone()); belt.ring.rotateX(Math.PI / 2);
+        var rc = j.hip.clone().add(j.up.clone().multiplyScalar(0.12)).add(fwO.clone().multiplyScalar(0.032)), sdz = j.sho.R.clone().sub(j.sho.L).setY(0).normalize();
         [-1, 1].forEach(function (sg, i) { var at = rc.clone().add(j.fwd.clone().multiplyScalar(0.12)).add(sdz.clone().multiplyScalar(sg * 0.12)); segment(belt.ch[i], at, V(pc.x, pc.y + 0.15, sg * 0.02)); }); // la cadena sale del propio cinturón (antes quedaba a 6 cm)
       }
       if (aBand) [0.035, -0.035].forEach(function (dx, i) { segment(aBand[i], j.ank.L.clone().add(V(dx, 0.04, 0.035)), j.ank.R.clone().add(V(dx, 0.04, -0.035))); });
