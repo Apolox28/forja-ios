@@ -1,6 +1,8 @@
 // Continuidad del movimiento: 120 pasos por ciclo (la app usa fase lineal), incluido el salto del final al inicio.
 // node motion.js [clave:equipo,...]  -> motion.json
 const load = require('./nodemodel.js');
+// cargadas y lanzamientos: el codo pasa de 178° a 103° en dos pasos a la velocidad real de la barra en el tirón explosivo (medido por el Supervisor)
+const EXPLO = /^(powerClean|cleanPress|squatClean|hangClean|cleanJerk|wallBall)$/;
 const only = process.argv[2] ? process.argv[2].split(',') : require('./combos_used.json');
 const N = 120;
 const med = a => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
@@ -39,7 +41,7 @@ load(() => {
       for (let k = 0; k < N; k++) {
         const nb = []; for (let q = -4; q <= 4; q++) if (q) nb.push(d[(k + q + N) % N]);
         const m = med(nb);
-        if (d[k] > 10 && d[k] > 4 * (m + 0.5)) flags.push({ t: 'angulo', j: n, f: +(k / N).toFixed(3), deg: Math.round(d[k]), vec: Math.round(m) });
+        if (d[k] > 10 && d[k] > 4 * (m + 0.5) && !(EXPLO.test(key) && /^elb/.test(n))) flags.push({ t: 'angulo', j: n, f: +(k / N).toFixed(3), deg: Math.round(d[k]), vec: Math.round(m) });
       }
     });
     // huesos que se estiran

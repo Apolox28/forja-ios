@@ -60,7 +60,7 @@
   // Remo en T con pecho apoyado: pecho en el banco inclinado, agarre neutro cerrado en la palanca, codos pegados hacia atrás
   (function () {
     var C = P.chestSupportedRow, A0 = C.A.arms.ik, B0 = C.B.arms.ik;
-    variant('tbarChestRow', 'chestSupportedRow', { load: 'landmine', minePivot: [-1.6, 0.07, 0], mineBoth: true, mineOver: 0.5, minePlateR: 0.1, bakeBar: false,
+    variant('tbarChestRow', 'chestSupportedRow', { load: 'landmine', minePivot: [-1.6, 0.07, 0], mineBoth: true, mineOver: 0.25, mineDrop: 0.24, minePlateR: 0.1, bakeBar: false, // la palanca pasa por debajo del cojín y las asas suben desde ella (antes la barra lo atravesaba)
       A: { arms: { ik: [A0[0], A0[1], 0.16], palm: 'neu', pole: [-1, 0.6, 0.3] } }, B: { arms: { ik: [B0[0] + 0.04, B0[1] - 0.1, 0.17], palm: 'neu', pole: [-1, 0.6, 0.3] } } }); // asas por fuera del cojín y el tirón termina bajo él
   })();
   // Elevación de piernas / rodillas en paralelas (silla del capitán): antebrazos en las almohadillas, espalda contra el respaldo
