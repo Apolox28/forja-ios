@@ -4,7 +4,7 @@ const path = require('path'), root = path.join(__dirname, '..', '..');
 global.THREE = require(path.join(root, 'Resources', 'three.min.js')); globalThis.window = globalThis; global.requestAnimationFrame = () => {};
 require(path.join(root, 'Resources', 'forja3d.js')); const F = globalThis.FORJA3D;
 const list = process.argv[2] ? process.argv[2].split(',') : require('./combos_used.json');
-const ISO = /plank|hold|hang|handstand|frontLever|backLever|planche|downDog|stretch|wallSit|lSit|vSit|bridgeHold|isom|deadHang|yoga|meditat|breath|pilates|neckFlexionWeighted/i; // sostenidos a propósito
+const ISO = /plank|hold|hang|handstand|frontLever|backLever|planche|downDog|stretch|wallSit|lSit|vSit|bridgeHold|isom|deadHang|yoga|meditat|breath|pilates|neckFlexionWeighted|wristRoller/i; // sostenidos a propósito
 const MIN = 12; // cm: por debajo, casi estático
 const MINK = [[/shrug|Shrug/, 7], [/calf|Calf/, 4], [/wrist|Wrist/, 6], [/neck|Neck/, 6], [/scap/, 4], [/tibialis/, 0] /* gira solo el pie: el tobillo no se mueve */]; // movimientos cortos de por sí
 const bad = [];
