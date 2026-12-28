@@ -1,1 +1,1 @@
-[{"it":"skullCrusher:barbell","flags":[],"seam":0},{"it":"skullCrusher:dumbbell","flags":[{"t":"salto","j":"LeftForeArm","f":0.133,"cm":7,"vec":0},{"t":"salto","j":"LeftForeArm","f":0.692,"cm":8,"vec":0},{"t":"salto","j":"RightForeArm","f":0.133,"cm":7,"vec":0},{"t":"salto","j":"RightForeArm","f":0.692,"cm":8,"vec":0},{"t":"angulo","j":"elbL","f":0.133,"deg":19,"vec":4},{"t":"angulo","j":"elbR","f":0.133,"deg":22,"vec":3}],"seam":0}]
+[{"it":"dbRow:dumbbell","flags":[],"seam":0},{"it":"dbRowKb:kettlebell","flags":[],"seam":0},{"it":"krocRow:dumbbell","flags":[],"seam":0}]

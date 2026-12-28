@@ -38,3 +38,4 @@
 - Codo que se extiende: ohExt:barbell en modo ua (43-167), pressBehindNeck arriba 1.96 (33-168), bandPulldown(+Kneel) arriba relC 0.52 (57-167).
 - toesToBar: cadera arriba en B (1.41): la mano baja como mucho 3,6 cm de la barra (antes 14).
 - skullCrusher (barra y mancuerna): abajo codo 70 (antes 90).
+- dbRow (+Kb, kroc): mano arriba a la cadera (0.25,0.78): codo 4 cm sobre el hombro (antes 18).
