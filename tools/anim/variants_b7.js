@@ -17,7 +17,7 @@
   // Flexiones lastradas: disco sobre la parte alta de la espalda
   variant('pushupWeighted', 'pushup', { backPlate: [0.3, 0.014] });
   // Hip thrust con mancuerna: la mancuerna atravesada sobre el pliegue de la cadera, sujeta por los extremos
-  variant('hipThrustDb', 'hipThrust', { load: 'hip', A: { arms: { ik: [-0.062, 0.43], gw: 0.13, palm: 'pro', pole: [-0.3, 1, 0.5] } }, B: { arms: { ik: [-0.078, 0.743], gw: 0.13, palm: 'pro', pole: [-0.3, 1, 0.5] } } });
+  variant('hipThrustDb', 'hipThrust', { load: 'hip', A: { arms: { bar: 'hip', gw: 0.13 } }, B: { arms: { bar: 'hip', gw: 0.13 } } /* manos sobre el pliegue de la cadera en todo el recorrido */ });
   // Hip thrust en máquina: almohadilla sobre la cadera unida a palancas que giran detrás del respaldo
   variant('hipThrustMachine', 'hipThrust', { load: 'none', stack: false, hipPad: [0.62, 0.3], A: { arms: { ik: [-0.02, 0.48], gw: 0.54, palm: 'pro', pole: [-0.3, 1, 0.5] } }, B: { arms: { ik: [-0.08, 0.76], gw: 0.54, palm: 'pro', pole: [-0.3, 1, 0.5] } } });
   // Patada de glúteo en máquina: pecho apoyado, manos en las asas y la almohadilla detrás de la pierna que empuja
