@@ -70,3 +70,4 @@
 - kbHalo: laterales x 0.24 y 1.79 z 0.17, detrás x -0.2 y 1.79 z 0.1 (antes 1.93/1.97, más cerca de la cabeza): la bola rodea la cabeza a su altura y pasa tras la nuca; los antebrazos pasan por delante y por detrás de la cabeza sin tocarla.
 - Máquinas con pila compacta (81 combos :machine): cable de la pila a la polea alta (se estira con la pila), por el frente de la torre al suelo y por el suelo hasta la base de la máquina, con 3 poleas y soportes. Nada flota, cables y rangos OK. stacktest abduction:machine ya fallaba antes.
 - hipThrustDb: arms bar:hip con gw 0.13 (el motor ya acepta gw y pole con bar): mancuerna en el pliegue de la cadera en f0.25-0.5 (0-1 cm, antes 2.5 cm hacia el abdomen).
+- hipThrustMachine: almohadilla 8 cm tronco arriba desde la cadera (antes 12) y 22 delante (antes 20): más cerca del pliegue sin aplastar los muslos abajo (palanca roza la tibia 0,8 cm en f0).

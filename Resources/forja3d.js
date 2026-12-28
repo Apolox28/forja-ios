@@ -4865,7 +4865,7 @@
       });
       if (hPad) { // almohadilla sobre la pelvis (cara anterior) y palancas hacia el eje detrás del banco
         if (!hPad.base) { var Mh2 = mats(), hpx = d.hipPad[0], hpy = d.hipPad[1]; hPad.base = [beam(scene, V(hpx, hpy, -0.36), V(hpx, hpy, 0.36), 0.05, Mh2.metal)]; [-1, 1].forEach(function (sg) { hPad.base.push(beam(scene, V(hpx, hpy, sg * 0.42), V(hpx, 0, sg * 0.42), 0.06, Mh2.frame)); var pl = cyl(scene, 0.17, 0.04, Mh2.plate, 32); pl.rotation.x = Math.PI / 2; pl.position.set(hpx, hpy, sg * 0.4); }); } // eje de la palanca sobre dos postes al suelo y discos en el eje (antes los brazos acababan en el aire)
-        var hp0 = j.hip.clone().add(j.fwd.clone().multiplyScalar(0.2)).add(j.up.clone().multiplyScalar(0.12)); hPad.pad.position.copy(hp0); // sobre la pelvis, por encima del pliegue de la cadera
+        var hp0 = j.hip.clone().add(j.fwd.clone().multiplyScalar(0.22)).add(j.up.clone().multiplyScalar(0.08)); hPad.pad.position.copy(hp0); // sobre la pelvis, por encima del pliegue de la cadera
         [-1, 1].forEach(function (sg, i) { segment(hPad.lev[i], V(hp0.x, hp0.y, sg * 0.33), V(d.hipPad[0], d.hipPad[1], sg * 0.33)); var hh = j.hand[sg < 0 ? 'L' : 'R']; segment(hPad.grip[i], hh, V(hh.x, hh.y, sg * 0.35)); /* asa corta de la mano a la palanca */ });
       }
       if (fDb) { // mancuerna sujeta entre los pies, a lo largo de las tibias
