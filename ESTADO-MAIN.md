@@ -85,3 +85,4 @@
 - 2026-12-28: parches 43, 44 y 45 del Supervisor en afb89ca (md5 b557a045). Batería: 0 regresiones; giro33 y cablecuerpo OK, manocuerpo con los 4 leves esperados, tirones 6 en las arrancadas (aceptados), atravesado 10→7. Siguiente: leves de leves-r2.md.
 - 28-12 leves: frontSquat:kettlebell sube la pesa 8 cm (relC 0.31,0.05; pruebas y render OK). tBarRow se queda con disco de 11,5 cm (desde 13 cm choca con el pecho). frontSquatBar ya da 0 cm. manocuerpo (pushupOneArm, walkingLungeBag, hipThrustSingle): manos apoyadas en glúteo/cadera/muslo a 1-2 cm de la piel, contacto real, aceptados.
 - 28-12 leves: deltStretch se queda (estiramiento estático; al ampliar, la mano que sujeta entra 2,8-3,0 cm en el antebrazo).
+- 28-12 leves: thrusterKb pinta cuádriceps, glúteos y abdomen a los dos lados (both).
