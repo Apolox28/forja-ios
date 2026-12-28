@@ -34,3 +34,4 @@
 - nordic: taco de tobillos sobre dos postes y base al suelo.
 - beltSquat: cadenas salen del cinturón.
 - wristRoller: rodillo en el centro de la palma (mano + 2,5 cm hacia los dedos + 1,25 cm de palma).
+- bike/roadCycling: tobillo 8 cm detrás y 6,5 cm encima del pedal (la planta sobre el pedal, no el empeine bajo él).
