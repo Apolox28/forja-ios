@@ -29,3 +29,4 @@
 - Asistidas (pullup, chinup, dip, dipTriceps): contrapeso ligado a la altura de rodillas, invertido (cuerpo abajo = pila arriba).
 - Bandas como polilínea con puntos {at,f,u,s,y} y axila (axL/axR): bandChestPress rodea espalda y axilas, pullupBand por delante hasta rodillas, hipThrustBand/gluteBridgeBand lazo en muslos, curlHammerBand anclada en la punta del pie, bandPullApart toca el pecho por delante, bandFly por fuera del hombro. (Ojo: String.prototype.at existe: comprobar typeof object.)
 - bulgarian/bulgarianBar: pie delantero al alcance (ik 0.32, cadera arriba 0.88): tobillo máx 9,4 cm.
+- machineCrunch: eje de palancas a la altura de la cadera con postes al suelo. elliptical: eje de palancas unido al poste y biela de cada palanca al pedal.
