@@ -87,3 +87,4 @@
 - 28-12 leves: deltStretch se queda (estiramiento estático; al ampliar, la mano que sujeta entra 2,8-3,0 cm en el antebrazo).
 - 28-12 leves: thrusterKb pinta cuádriceps, glúteos y abdomen a los dos lados (both).
 - 28-12 leves: seatedRowMachine arranca con el codo a 149° (antes 104°).
+- 28-12 leves vistos sin cambio: gluteKickbackMachine (puños cerrados en los postes), seatedCalf (puños sobre el acolchado), kbClean (bola sobre el antebrazo delante del hombro, rack real).
