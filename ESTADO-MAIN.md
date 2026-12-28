@@ -76,3 +76,4 @@
 - floattest: nueva comprobación CABLES SUELTOS (cada extremo de un cable debe tocar otra pieza o el cuerpo, a 2 cm). Da 82: el cable sale 2,1 cm por encima de la placa alta en la pila compacta (0.659 frente a 0.638) y 2,5 cm en las torres (stackTop 0.734 frente a 0.709).
 - 28-12: empujado a0e2ba9 (parches 33-41, máquinas compactas, leves de hip thrust y floattest con cables sueltos). Batería de 20f4734 con 0 regresiones; el halo de a0e2ba9 pasa sus pruebas sueltas. Pendiente: parche 42 del Supervisor (giro brusco del brazo en 7 ejercicios) y leves.
 - pulldown: rodillo de muslos 1,5 cm más alto y 1,5 cm hacia la rodilla: apoyado sobre el muslo sin hundirse (zoom f0.5).
+- legCurl/legExt/legCurlSeated: travesaño por el suelo del poste de la palanca a la base del banco (no en los de pie: chocaba con el pie).

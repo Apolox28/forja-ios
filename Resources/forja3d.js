@@ -4987,6 +4987,7 @@
         if (!eqp.leverHub) { var Mh = mats(); eqp.leverHub = cylZ(G, 0.04, 0.1, Mh.metal, 0, 0, 0); eqp.leverPost = box(G, 0.05, 1, 0.05, Mh.frame, 0, 0, 0); }
         eqp.leverHub.position.set(pv.x, pv.y, zL + 0.03);
         segment(eqp.leverPost, V(pv.x, pv.y, zL + 0.07), V(pv.x, 0, zL + 0.07));
+        if (!eqp.leverTie && d.roller !== 'back' && !d.leverHip) { eqp.leverTie = beam(G, V(pv.x, 0.02, zL + 0.07), V(pv.x, 0.02, 0), 0.04, mats().frame); } // travesaño por el suelo del poste a la base del banco
       }
       if (eqp.handles) {
         [j.hand.L, j.hand.R].forEach(function (h, i) {
