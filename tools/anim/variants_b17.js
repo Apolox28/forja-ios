@@ -13,7 +13,7 @@
 
     // Elevación lateral inclinada: agarrado a un poste con la mano izquierda, el cuerpo recto se inclina hacia la derecha y el brazo derecho sube de lado
     var lnLegs = { legs: FEET }, post = { ik: [0.04, 1.18, 0.5], palm: 'neu', pole: [0, -1, -0.3] };
-    variant('lateralLeanAway', 'lateralRaise', { side: 'R', load: 'handR', both: [], boxes: [[0.04, 1.7, -0.535, 0.032, 0.032]], cam: { az: 20, dist: 1.45 },
+    variant('lateralLeanAway', 'lateralRaise', { side: 'R', load: 'handR', both: [], boxes: [[0.04, 1.7, -0.535, 0.032, 0.032, 0, 1], [0.04, 0.02, -0.6, 0.3, 0.24, 0, 1]], cam: { az: 20, dist: 1.45 },
       A: Object.assign({ hip: [0, 0.96, 0.08], torso: 0, lean: 20, arms: null, armsL: post, armsR: { ik: [-0.02, 0.79, 0.47], pole: [-1, 0, 0.3], palm: [0, 0, -1] } /* el brazo cuelga a plomo del hombro */ }, lnLegs),
       B: Object.assign({ hip: [0, 0.96, 0.08], torso: 0, lean: 20, arms: null, armsL: post, armsR: { ik: [0.02, 1.34, 0.885], pole: [-1, 0.2, 0], palm: [0, -1, -0.15] } }, lnLegs) });
 
