@@ -41,3 +41,4 @@
 - dbRow (+Kb, kroc): mano arriba a la cadera (0.25,0.78): codo 4 cm sobre el hombro (antes 18).
 - pushdownRope: modo ua con codo fijo (recorre 1 cm, antes 19); cuerda de 7 a 35 cm.
 - curlSpider: pin (codo recorre 1-3 cm, antes 19), arriba fa 182 (codo 58-171), cabeza arriba.
+- Pesa rusa a dos manos: con el codo doblado cuelga (y 5 cm por delante del cuerpo); con el brazo estirado o las manos sobre el hombro sigue al brazo (swing, halo). uprightRowKb: manos juntas en el asa y bola por delante.

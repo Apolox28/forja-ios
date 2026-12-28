@@ -1386,7 +1386,7 @@
       variant('ballSlam', 'squatBW', { load: 'medball', p: ['lats', 'abs'], s: ['deltsF', 'glutes', 'triceps'], A: null, B: null, period: 2400, thumb: 0.15, cam: { az: 60 },
         keys: [[0, UP], [0.14, UP], [0.2, F1], [0.28, MID], [0.38, BOT], [0.52, BOT], [0.7, RISE], [0.86, HI], [1, UP]] });
     })();
-    variant('uprightRowKb', 'uprightRow', { load: 'kb', stack: false });
+    variant('uprightRowKb', 'uprightRow', { load: 'kb', stack: false, A: { arms: { rel: [0.14, HANG, -0.12], pole: [-0.2, 0.6, 1.4], palm: 'pro' } }, B: { arms: { rel: [0.24, -0.09, -0.12], pole: [-0.5, 0.75, 1.5], palm: 'pro' } } }); // las dos manos juntas en el asa; arriba la bola por delante del pecho
     // ---- Sentadilla + press ----
     (function () {
       var lg = { ik: [0.02, ANK], fw: 0.16 }, free = { rel: [0.05, HANG + 0.02, 0.12], palm: 'neu' };
