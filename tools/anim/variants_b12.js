@@ -158,14 +158,14 @@
     })();
     // Tumbado de lado (sobre el lado derecho): almeja y elevación lateral de pierna con la pierna de arriba (izquierda)
     (function () {
-      var R0 = [90, 0, 0.17, 0, -90], hd = { rel: [0.14, 0.28, -0.22], palm: 'neu', pole: [0, -1, 0.3] }, top = { rel: [0.24, -0.36, 0.08], palm: 'pro' };
+      var R0 = [90, 0, 0.17, 0, -90], hd = { rel: [0.08, 0.27, -0.07], palm: 'neu', pole: [1, 0, 0] } /* la mano sujeta la cabeza por debajo (quedaba 7 cm dentro) */, top = { rel: [0.24, -0.36, 0.08], palm: 'pro' };
       function sl(o) { return Object.assign({ hip: [0, 0.97], torso: 0, head: 0, lean: -14, roll: R0, armsR: hd, armsL: top }, o); }
       var kb = { ik: [0.02, 0.35, 0.07], fw: 0.07, pole: [1, 0, 0], foot: 10 };
-      variant('clamshell', 'plank', { side: 'L', p: ['gluteMed'], s: ['glutes'], scene: ['mat'], cam: { az: 12, el: 28, y: 0.3 },
+      variant('clamshell', 'plank', { side: 'L', p: ['gluteMed'], s: ['glutes'], scene: ['mat'], matX: -0.92, cam: { az: 12, el: 28, y: 0.3 },
         A: sl({ legsR: kb, legsL: kb }), B: sl({ legsR: kb, legsL: { ik: [0.02, 0.35, 0.07], fw: 0.07, pole: [1, 0, 1.3], foot: 10 } }) });
       var st = { ik: [0, ANK, 0.07], fw: 0.07, foot: 0 };
-      variant('sideLegRaise', 'plank', { side: 'L', p: ['gluteMed'], s: ['glutes', 'obliques'], scene: ['mat'], cam: { az: 12, el: 28, y: 0.3 },
-        A: sl({ legsR: st, legsL: st }), B: sl({ legsR: st, legsL: { ik: [0, 0.36, 0.6], fw: 0.07, foot: 0 } }) });
+      variant('sideLegRaise', 'plank', { side: 'L', p: ['gluteMed'], s: ['glutes', 'obliques'], scene: ['mat'], matX: -0.85, cam: { az: 12, el: 28, y: 0.3 },
+        A: sl({ legsR: st, legsL: st }), M: sl({ legsR: st, legsL: { ik: [0, 0.12, 0.36], fw: 0.07, foot: 0 } }), B: sl({ legsR: st, legsL: { ik: [0, 0.22, 0.6], fw: 0.07, foot: 0 } }) });
     })();
     // Poleas siempre al frente o a la izquierda de la persona: los ejercicios con la torre a la derecha se reflejan
     (function () {
@@ -191,7 +191,7 @@
     // técnica lo exige (elevación frontal: el cable pasa entre las piernas), y el remo a una mano con la torre al frente
     P.shrug.towerPos = [0.85, 0]; P.shrug.anchor = [0.78, 0.14, 0];
     P.uprightRow.towerPos = [0.85, 0]; P.uprightRow.anchor = [0.78, 0.14, 0];
-    if (P.lateral) { P.lateral.towerPos = [-0.9, 0]; P.lateral.anchor = [-0.82, 0.14, 0]; P.lateral.handleW = 0.42; /* barra que llega a las dos manos */ }
+    if (P.lateral) { P.lateral.towerPos = [1.15, 0]; P.lateral.anchor = [1.07, 0.14, 0]; P.lateral.eqOv = Object.assign({}, P.lateral.eqOv, { cable: Object.assign({}, (P.lateral.eqOv || {}).cable, { cam: { az: 28, az2: 145 } }) }); P.lateral.handleW = 0.42; /* barra que llega a las dos manos */ }
     P.seatedRowOneArm.towerPos = [1.02, 0.12];
     // Press de pecho en polea: de pie entre las dos torres, cables desde atrás a la altura del pecho; empuja al frente
     variant('cablePress', 'cableFly', { p: ['pecs'], s: ['deltsF', 'triceps', 'pecsU'], pulleyY: 1.3,

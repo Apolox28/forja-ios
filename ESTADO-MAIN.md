@@ -81,3 +81,4 @@
 - skating: desplazamiento lateral de la cadera de ±0,20 a ±0,34 m y 2 cm más baja.
 - pulldown: poste del rodillo bajo su centro y metido 2 cm (con el rodillo más alto flotaba en pulldownClose y OneArm).
 - landmineSquatPress: sentadilla más honda (cadera 0.76→0.68, rodilla 106°→95°).
+- Parches 43 (giro del brazo suavizado al hornear, tabla g en BAKED) y 44 (9 graves: cables por el cuerpo, cuerda del squatRow, sumoSquatKb, thruster con mancuernas, clamshell y sideLegRaise). Cambios de definición pasados a variants*.js; md5 igual al del Supervisor.

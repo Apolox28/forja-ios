@@ -196,7 +196,21 @@ load(() => {
       if (mb >= 2) { Bo = Bb; log.push(`  ${it}: cuerpo se aparta de la barra fija hasta ${(mb / 10).toFixed(1)} cm`); }
       st._setHOff(H ? H.map(r => r.map(x => Math.round(x))) : null); st._setBOff(null);
     }
-    if (pads.length || H || Bo) BAKED[it] = Object.assign({}, pads.length ? { pads } : {}, H ? { h: H.map(r => r.map(x => Math.round(x))) } : {}, Bo ? { b: Bo.map(r => r.map(x => Math.round(x))) } : {});
+    // softArm: ángulo del pliegue del codo respecto al de por defecto, suavizado en el tiempo; manda donde el codo está doblado y se reparte donde está recto
+    let G = null;
+    if (d.softArm) {
+      st._setHOff(H ? H.map(r => r.map(x => Math.round(x))) : null); st._setBOff(Bo); // misma postura que verá la app
+      const M = Math.max(30, Math.min(180, Math.round((d.period || 3000) / 33))), W = [0, 1].map(() => []), Y = [0, 1].map(() => []);
+      for (let i = 0; i < M; i++) { st.update(i / M); ['L', 'R'].forEach((k, c) => { const [a, l] = st.state.j.foldAng[k], p = i ? Y[c][i - 1] : a; Y[c].push(a + 360 * Math.round((p - a) / 360)); W[c].push(Math.pow(Math.max(0, Math.min(1, (l - 0.1) / 0.3)), 2) + 0.001); }); }
+      G = Array.from({ length: M + 1 }, () => [0, 0]);
+      [0, 1].forEach(c => {
+        const turn = 360 * Math.round((Y[c][M - 1] - Y[c][0]) / 360), y = Y[c], w = W[c], LAM = 3, x = y.slice(); // turn: vuelta completa en el ciclo
+        if (Math.abs(turn) > 180) log.push(`  ${it}: el brazo da una vuelta entera (${turn.toFixed(0)}°)`);
+        for (let k = 0; k < 6000; k++) for (let i = 0; i < M; i++) { const a = i ? x[i - 1] : x[M - 1] - turn, b = i < M - 1 ? x[i + 1] : x[0] + turn; x[i] = (w[i] * y[i] + LAM * (a + b)) / (w[i] + 2 * LAM); }
+        for (let i = 0; i <= M; i++) G[i][c] = Math.round(i < M ? x[i] : x[0] + turn);
+      });
+    }
+    if (pads.length || H || Bo || G) BAKED[it] = Object.assign({}, pads.length ? { pads } : {}, H ? { h: H.map(r => r.map(x => Math.round(x))) } : {}, Bo ? { b: Bo.map(r => r.map(x => Math.round(x))) } : {}, G ? { g: G } : {});
   });
   let s = fs.readFileSync(F, 'utf8');
   s = s.replace(/var BAKED = [^\n]*; \/\/ se rellena/, 'var BAKED = ' + JSON.stringify(BAKED) + '; // se rellena');
