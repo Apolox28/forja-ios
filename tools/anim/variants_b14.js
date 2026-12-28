@@ -4,9 +4,10 @@
     variant('benchGuillotine', 'bench', { p: ['pecsU', 'pecs'], s: ['deltsF', 'triceps'],
       A: { arms: { ik: [-0.33, 0.98], gw: 0.36, palm: 'pro', pole: [0, -1, 0.9] } }, B: { arms: { ik: [-0.33, 0.74], gw: 0.36, palm: 'pro', pole: [0, -1, 0.9] } } });
     // Rotación externa en polea: el codo pegado al costado y a 90º; el antebrazo gira hacia fuera contra la polea de la izquierda
-    variant('extRotCable', 'lateralRaise', { side: 'R', load: 'cableR', stack: true, towerPos: [0.05, -0.95], anchor: [0.05, 1.0, -0.88], p: ['deltsR'], s: ['deltsS', 'traps'], cam: { az: 40 },
-      A: { arms: null, armsR: { rel: [0.27, -0.28, -0.02], palm: 'neu', pole: [-0.3, -1, 0.1] }, armsL: { rel: [0.02, HANG, 0.05], palm: 'neu' } },
-      B: { arms: null, armsR: { rel: [0.1, -0.28, 0.24], palm: 'neu', pole: [-0.3, -1, 0.1] }, armsL: { rel: [0.02, HANG, 0.05], palm: 'neu' } } });
+    variant('extRotCable', 'lateralRaise', { side: 'R', load: 'cableR', stack: true, towerPos: [0.4, -0.95], anchor: [0.4, 1.15, -0.88], p: ['deltsR'], s: ['deltsS', 'traps'], cam: { az: 40 },
+      A: { arms: null, armsR: { rel: [0.26, -0.22, -0.24], palm: 'neu', pole: [-0.3, -1, 0.1] }, armsL: { rel: [0.02, HANG, 0.05], palm: 'neu' } },
+      M: { arms: null, armsR: { rel: [0.36, -0.22, 0.02], palm: 'neu', pole: [-0.3, -1, 0.1] }, armsL: { rel: [0.02, HANG, 0.05], palm: 'neu' } },
+      B: { arms: null, armsR: { rel: [0.24, -0.22, 0.27], palm: 'neu', pole: [-0.3, -1, 0.1] }, armsL: { rel: [0.02, HANG, 0.05], palm: 'neu' } } });
     // Press Z: sentado en el suelo con las piernas estiradas al frente; press de la barra sin apoyo de espalda
     var ZL = { th: 90, sh: 90, fw: 0.15, footRel: 10 };
     variant('ohpZ', 'ohp', { stack: false, scene: ['mat'], s: ['deltsS', 'triceps', 'abs'], cam: { az: 40, y: 0.5 },
@@ -25,7 +26,7 @@
         keys: [[0, stand], [0.08, stand], [0.25, downR], [0.33, downR], [0.5, stand], [0.58, stand], [0.75, downL], [0.83, downL], [1, stand]] });
     })();
     // Puente de glúteos con banda: mini banda por encima de las rodillas, se empujan hacia fuera
-    variant('gluteBridgeBand', 'gluteBridge', { bands: [[{ at: 'kneeL', s: 0.07 }, { at: 'kneeL', y: 0.07 }, { at: 'kneeR', y: 0.07 }, { at: 'kneeR', s: 0.07 }]], p: ['glutes', 'gluteMed'], s: ['hams'] });
+    variant('gluteBridgeBand', 'gluteBridge', { bands: thighLoop(), p: ['glutes', 'gluteMed'], s: ['hams'] });
     // Plancha con elevación de pierna: en plancha alta, sube una pierna estirada y luego la otra
     (function () {
       // plancha alta (sobre las manos, brazos verticales): cuerpo en línea talón-cadera-hombro bien separado del suelo; la pierna sube estirada desde la cadera
@@ -46,7 +47,7 @@
       var lg = { ik: [0.0, ANK], fw: 0.22 };
       function th(tw, rc) { return { hip: [-0.05, 0.9], torso: 8, twist: tw, legs: lg, arms: { relC: rc, gw: 0.12, palm: 'neu', pole: [0, -1, 0.4] } }; }
       var W = th(40, [0.34, -0.2]), M = th(0, [0.4, -0.12]), Th = th(-38, [0.525, -0.02]);
-      variant('mbRotThrow', 'swing', { load: 'medball', ballAlongArms: true, sideThrow: [0.47, 0.66, 1.1], p: ['obliques'], s: ['abs', 'deltsF', 'glutes'], A: null, B: null, period: 2200, cam: { az: 70 },
+      variant('mbRotThrow', 'swing', { load: 'medball', ballAlongArms: true, sideThrow: [0.47, 0.66, 0.85], boxes: [[1.17, 1.9, 0.98, 0.06, 1.2, 1.9, 1, -40]], /* pared frente al lanzamiento */ p: ['obliques'], s: ['abs', 'deltsF', 'glutes'], A: null, B: null, period: 2200, cam: { az: 140 },
         keys: [[0, W], [0.18, W], [0.36, M], [0.48, Th], [0.6, Th], [0.82, M], [1, W]] });
     })();
   })();

@@ -49,7 +49,7 @@
       function ps(hz, l, r) { return { hip: H(hz), torso: 12, head: -6, legsL: { ik: [0.02, l[0], l[1]], fw: 0.1 }, legsR: { ik: [0.02, r[0], r[1]], fw: 0.1 }, arms: ar }; }
       var S0 = ps(0, [ANK, 0.13], [ANK, 0.13]), RL = ps(0.04, [ANK, 0.15], [0.15, 0.2]), S1 = ps(0.085, [ANK, 0.215], [ANK, 0.215]);
       var LL = ps(0.13, [0.15, 0.11], [ANK, 0.17]), S2 = ps(0.17, [ANK, 0.04], [ANK, 0.13]);
-      variant('bandLateralWalk', 'squatBW', { bands: [['kneeL', 'kneeR']], p: ['gluteMed'], s: ['glutes', 'quads'], A: null, B: null, period: 3600, cam: { az: 80 },
+      variant('bandLateralWalk', 'squatBW', { bands: thighLoop(), p: ['gluteMed'], s: ['glutes', 'quads'], A: null, B: null, period: 3600, cam: { az: 80 },
         keys: [[0, S0], [0.1, RL], [0.2, S1], [0.3, LL], [0.4, S2], [0.5, S2], [0.6, LL], [0.7, S1], [0.8, RL], [0.9, S0], [1, S0]] });
     })();
     // Snowboard: postura ancha y flexionada sobre la tabla; el peso pasa de canto de puntas a canto de talones
@@ -67,7 +67,7 @@
     variant('lungeBW', 'lunge', { load: 'none' });
     variant('lungeOverhead', 'lunge', { load: 'hands', s: ['glutes', 'deltsF', 'abs'] }); kmap('lungeOverhead', function () { return { rel: [-0.01, 0.56, 0.1], straight: 1, palm: 'neu' }; });
     variant('walkingLungeBW', 'lungeAlt', { load: 'none' });
-    variant('walkingLungeBag', 'lungeAlt', { load: 'medball' }); kmap('walkingLungeBag', function () { return { relC: [0.3, -0.06], gw: 0.165, palm: 'neu', pole: [0, -1, 0.3] }; });
+    variant('walkingLungeBag', 'lungeAlt', { load: 'medball', bag: true }); kmap('walkingLungeBag', function () { return { relC: [0.31, -0.28], gw: 0.17, palm: 'sup', pole: [-0.4, -1, 0.3] }; });
     variant('lateralLungeBW', 'lateralLunge', { load: 'none' });
     variant('stepUpBW', 'stepUp', { load: 'none' });
     // Zancada cruzada (reverencia): la pierna de atrás cruza por detrás de la delantera
@@ -105,9 +105,9 @@
     (function () {
       var lg = { ik: [0.0, ANK], fw: 0.17 };
       function sb(hip, tor, hd, h) { return { hip: hip, torso: tor, head: hd, legs: lg, arms: { ik: h, gw: 0.13, palm: 'neu', pole: [0, -1, 0.4] } }; }
-      var UP = sb(STAND, -4, 6, [0.12, 1.86]), HI = sb([-0.02, 0.95], 4, 4, [0.4, 1.62]), MID = sb([-0.04, 0.95], 16, 0, [0.42, 1.25]), BOT = sb([-0.24, 0.52], 55, -16, [0.36, 0.42]), F1 = sb([-0.02, 0.96], 2, 2, [0.32, 1.8]), RISE = sb([-0.14, 0.8], 26, -6, [0.3, 0.9]);
+      var UP = sb(STAND, -4, 6, [0.12, 1.86]), HI = sb([-0.02, 0.95], 4, 4, [0.4, 1.62]), MID = sb([-0.04, 0.95], 16, 0, [0.52, 1.25]), BOT = sb([-0.28, 0.52], 63, -20, [0.4, 0.235]), FOL = sb([-0.2, 0.74], 44, -8, [0.4, 0.66]), F1 = sb([-0.02, 0.96], 2, 2, [0.4, 1.76]), RISE = sb([-0.14, 0.8], 26, -6, [0.3, 0.9]);
       variant('ballSlam', 'squatBW', { load: 'medball', p: ['lats', 'abs'], s: ['deltsF', 'glutes', 'triceps'], A: null, B: null, period: 2400, thumb: 0.15, cam: { az: 60 },
-        keys: [[0, UP], [0.14, UP], [0.2, F1], [0.28, MID], [0.38, BOT], [0.52, BOT], [0.7, RISE], [0.86, HI], [1, UP]] });
+        slam: [0.27, 0.34, 0.5], keys: [[0, UP], [0.14, UP], [0.2, F1], [0.27, MID], [0.36, FOL], [0.5, BOT], [0.56, BOT], [0.72, RISE], [0.87, HI], [1, UP]] });
     })();
     variant('uprightRowKb', 'uprightRow', { load: 'kb', stack: false, A: { arms: { rel: [0.14, HANG, -0.12], pole: [-0.2, 0.6, 1.4], palm: 'pro' } }, B: { arms: { rel: [0.24, -0.09, -0.12], pole: [-0.5, 0.75, 1.5], palm: 'pro' } } }); // las dos manos juntas en el asa; arriba la bola por delante del pecho
     // ---- Sentadilla + press ----

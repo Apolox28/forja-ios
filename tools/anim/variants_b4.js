@@ -75,9 +75,9 @@
     var lg = { ik: [0.02, ANK], fw: 0.16, toe: 15 };
     var R = { hip: STAND, torso: 2, legs: lg, arms: { relC: [0.31, -0.06], gw: 0.13, palm: 'neu', pole: [1, -1, 0.5] } };
     var Q = { hip: [-0.18, 0.52], torso: 24, head: -8, legs: lg, arms: { relC: [0.32, -0.04], gw: 0.13, palm: 'neu', pole: [1, -1, 0.5] } };
-    var T3 = { hip: STAND, torso: -2, legs: lg, arms: { relC: [0.3, 0.42], gw: 0.13, palm: 'neu', pole: [1, -1, 0.5] } };
+    var T3 = { hip: STAND, torso: -2, legs: lg, arms: { relC: [0.24, 0.525], gw: 0.13, palm: 'neu', pole: [1, -1, 0.5] } };
     var Cc = { hip: STAND, torso: 0, legs: lg, arms: { relC: [0.32, 0.25], gw: 0.13, palm: 'neu', pole: [1, -1, 0.5] } };
-    variant('wallBall', 'frontSquat', { load: 'medball', flight: [0.46, 0.8, 1.0], A: null, B: null, p: ['quads', 'glutes', 'deltsF'], s: ['triceps', 'abs'], thumb: 0.3,
+    variant('wallBall', 'frontSquat', { load: 'medball', flight: [0.46, 0.8, 0.75, 0.45], boxes: [[0.97, 3, 0, 0.06, 1.1, 3, 1], [0.935, 2.85, 0, 0.02, 0.4, 0.4, 2]], /* pared y diana */ A: null, B: null, p: ['quads', 'glutes', 'deltsF'], s: ['triceps', 'abs'], thumb: 0.3,
       keys: [[0, R], [0.18, Q], [0.26, Q], [0.4, R], [0.46, T3], [0.8, T3], [0.86, Cc], [1, R]] });
   })();
 
@@ -85,7 +85,7 @@
   // Búlgara: pie trasero apoyado en un banco; trabaja sobre todo la pierna delantera (derecha)
   (function () {
     var rear = { ik: [-0.6, 0.51], fw: 0.07, foot: 150, pole: [0, -1, 0] }, front = { ik: [0.32, ANK], fw: 0.1 }; // pie delantero al alcance: antes la pierna no llegaba arriba y el pie flotaba
-    var top = { hip: [-0.07, 0.88], torso: 4, legsL: rear, legsR: front }, bot = { hip: [-0.12, 0.6], torso: 10, legsL: rear, legsR: front };
+    var top = { hip: [-0.07, 0.88], torso: 4, legsL: rear, legsR: front }, bot = { hip: [-0.14, 0.6], torso: 12, legsL: rear, legsR: front };
     variant('bulgarian', 'lunge', { keys: null, load: 'hands', boxes: [[-0.77, 0.45, -0.1, 0.32, 0.5]], p: ['quads', 'glutes'], s: ['adductors', 'soleus'],
       A: Object.assign({ arms: HANGD }, top), B: Object.assign({ arms: HANGD }, bot) });
     variant('bulgarianBar', 'bulgarian', { load: 'back', A: { arms: { bar: 'back' } }, B: { arms: { bar: 'back' } } });
@@ -155,6 +155,13 @@
     B: { hip: [-0.08, 0.56], torso: -10, head: 0, legs: { th: 90, sh: -4, footRel: 10 }, arms: { ik: [0.02, 0.5], gw: 0.27, palm: 'neu' } } });
 
   // ---------------- Glúteo ----------------
+  // cuerpo recto inclinado, girando sobre la punta de los pies (bx)
+  function trxPlank(t, bx) { var q = t * Math.PI / 180, c = Math.cos(q), s = Math.sin(q); return { hip: [bx - 0.13 * c + 0.0883 * s + 0.878 * s, 0.13 * s + 0.0883 * c + 0.878 * c], torso: t, head: -8, legsL: null, legsR: null, legs: { ball: [bx, 0], foot: t, fw: 0.12 } }; }
+  // minibanda: lazo cerrado que rodea los dos muslos por encima de la rodilla (tres vueltas juntas = cinta ancha)
+  function thighLoop() {
+    return [0.075, 0.09, 0.105].map(function (u) {
+      var p = []; for (var i = 0; i <= 14; i++) p.push({ th: i < 7 ? 'L' : 'R', u: u, a: (i < 7 ? i : i - 7) * 30 }); p[14] = p[0]; return p; });
+  }
   function bridge(hip, sho) { var up = V(sho[0] - hip[0], sho[1] - hip[1], 0).normalize(); return { hip: hip, torso: Math.atan2(up.x, up.y) * 180 / Math.PI }; }
   (function () {
     var SH0 = [-0.43, 0.12], lo = bridge([-0.03, 0.14], SH0), hi = bridge([0.05, 0.37], SH0);
@@ -164,9 +171,9 @@
     var fr = { ik: [0.2, ANK, 0.035], fw: 0.03, pole: [0, 1, 1], toe: 45 }, hf = bridge([0.03, 0.29], SH0);
     variant('frogPump', 'hipThrust', { scene: ['mat'], load: 'none', s: ['adductors', 'hams'], A: { hip: lo.hip, torso: lo.torso, legs: fr, arms: flat }, B: { hip: hf.hip, torso: hf.torso, legs: fr, arms: flat } });
     // Puente con fitball: talones sobre el balón; la cadera sube y las rodillas traen el balón hacia el glúteo
-    var a1 = [0.84, 0.66], a2 = [0.4, 0.52], b1 = bridge([0.04, 0.38], SH0), b2 = bridge([0.06, 0.48], SH0);
+    var a1 = [0.72, 0.66], a2 = [0.52, 0.56], b1 = bridge([-0.07, 0.29], [-0.43, 0.12]), b2 = bridge([-0.16, 0.44], [-0.43, 0.155]); // hombro, cadera y rodilla en línea en todo el recorrido
     variant('ballLegCurl', 'hipThrust', { scene: ['mat'], load: 'stabBall', p: ['hams'], s: ['glutes', 'calves'], cam: { az: 30, y: 0.4 },
-      A: { hip: b1.hip, torso: b1.torso, legs: { ik: a1, fw: 0.1, foot: -58, pole: [0.3, 1, 0.1] }, arms: flat }, B: { hip: b2.hip, torso: b2.torso, legs: { ik: a2, fw: 0.1, foot: -55, pole: [0.3, 1, 0.1] }, arms: flat } });
+      A: { hip: b1.hip, torso: b1.torso, head: 24, legs: { ik: a1, fw: 0.1, foot: -58, pole: [0.3, 1, 0.1] }, arms: flat }, B: { hip: b2.hip, torso: b2.torso, head: 46, legs: { ik: a2, fw: 0.1, foot: -55, pole: [0.3, 1, 0.1] }, arms: flat } });
   })();
   // Hip thrust a una pierna: apoyada la derecha; la izquierda flexionada en el aire
   // pierna libre con la rodilla a 90º y fija respecto a la pelvis: el muslo gira lo mismo que el tronco (47º)

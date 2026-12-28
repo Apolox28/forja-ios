@@ -59,3 +59,4 @@
 - pullover: mancuerna vertical a lo largo de los antebrazos y manos juntas (11 cm) abrazando el disco (antes manos por fuera de los discos).
 - sledDrag: arnés (correas del trineo por encima de los hombros hasta el pecho y cincha bajo el pecho) en vez de cuerdas acabando en el aire.
 - zercher: manos delante del pecho (relC 0.26,0.04, pole abajo-delante): húmero 12-38 (antes 66-107) y barra en el pliegue del codo; roza el antebrazo 1,4 cm (la barra apretada en el pliegue).
+- Parches 3-trx, 4-piernas, 5-brazos, 6-barra, 7-cosas y 9-lazo del Supervisor aplicados y horneados. Fallan: wallBall (balón atraviesa la cabeza 4,4 cm), ballSlam (antebrazo-muslo 3,4 cm) y ohExt/ohExtSeated con mancuerna (mano a 5,9 cm). Devuelto al Supervisor.

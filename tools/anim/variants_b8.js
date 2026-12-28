@@ -35,10 +35,12 @@
     variant('flyDecline', 'decline', { load: 'hands', p: ['pecs'], s: ['deltsF'], M: Object.assign({}, P.decline.A, { arms: { relC: [0.4, -0.05], gw: 0.47, palm: [0, 0.6, -0.8], pole: [0.2, -0.3, 1] } }),
       A: { arms: { relC: [0.56, -0.05], gw: 0.1, palm: [0, 0, -1], pole: [0.2, -0.3, 1] } }, B: { arms: { relC: [0.1, -0.05], gw: 0.67, palm: [0, 1, -0.3], pole: [0.2, -0.3, 1] } } });
     // En TRX: inclinado hacia delante con el cuerpo recto; los brazos se abren y el cuerpo baja, se cierran y sube
-    var TRXA = [1.15, 2.35, 0];
+    // cuerpo recto de los talones a los hombros, girando sobre la punta del pie; anclaje detrás y arriba: las correas tiran hacia atrás
+    var TRXA = [-0.6, 2.6, 0];
     variant('trxFly', 'cableFly', { load: 'none', stack: false, twinPos: null, trx: TRXA, p: ['pecs'], s: ['deltsF', 'abs'], cam: { az: 40 },
-      A: { hip: [-0.12, 0.93], torso: 22, head: -6, legsL: null, legsR: null, legs: { ik: [-0.3, ANK], fw: 0.12, foot: 15 }, arms: { relC: [0.5, -0.02], gw: 0.08, palm: [0, 0, -1], pole: [-0.4, -1, 0.3], straight: 0.85 } },
-      B: { hip: [-0.05, 0.86], torso: 32, head: -6, legsL: null, legsR: null, legs: { ik: [-0.3, ANK], fw: 0.12, foot: 25 }, arms: { relC: [0.12, -0.03], gw: 0.56, palm: [0, 0.4, -1], pole: [-0.4, -1, 0.3], straight: 0.85 } } });
+      A: Object.assign(trxPlank(36, -0.35), { arms: { relC: [0.52, -0.02], gw: 0.24, palm: [0, 0, -1], pole: [-0.2, -0.3, 1] } }),
+      M: Object.assign(trxPlank(42, -0.35), { arms: { relC: [0.42, -0.02], gw: 0.57, palm: [0, 0.2, -1], pole: [-0.2, -0.3, 1] } }),
+      B: Object.assign(trxPlank(50, -0.35), { arms: { relC: [0.13, -0.02], gw: 0.72, palm: [0, 0.4, -1], pole: [-0.2, -0.3, 1] } }) });
     // Sentado en polea: sentado entre las dos poleas a media altura
     variant('cableFlySeated', 'cableFly', { scene: ['stool'], pulleyY: 1.05, s: ['pecsU', 'deltsF'],
       A: { hip: [-0.04, 0.52], torso: 2, legsL: null, legsR: null, legs: { ik: [0.36, ANK], fw: 0.16 }, arms: { ik: [0.06, 0.98, 0.7], pole: [-1, 0.35, 0.55], palm: [0.4, -0.1, -1] } },
@@ -78,7 +80,7 @@
       A: Object.assign({}, ST, { arms: { relC: [0.52, -0.06], gw: 0.15, palm: 'pro', straight: 0.95 } }), B: Object.assign({}, ST, { arms: { relC: [0.12, -0.06], gw: 0.6, palm: 'pro', straight: 0.95 } }) });
     // Estiramiento de bíceps: brazos estirados por detrás, manos juntas y palmas hacia abajo; pecho abierto
     variant('bicepStretch', 'frontRaise', { load: 'none', stack: false, p: ['biceps'], s: ['deltsF', 'pecs'], cam: { az: 60 },
-      A: Object.assign({}, ST, { arms: { ik: [-0.22, 0.82], gw: 0.06, palm: [0, -1, 0], pole: [-0.3, 0, 1], straight: 0.95 } }), B: Object.assign({}, ST, { torso: 4, arms: { ik: [-0.28, 0.9], gw: 0.05, palm: [0, -1, 0], pole: [-0.3, 0, 1], straight: 0.95 } }) });
+      A: Object.assign({}, ST, { arms: { ik: [-0.3, 0.88], gw: 0.015, palm: 'neu', pole: [-0.3, 0, 1], straight: 0.95 } }), B: Object.assign({}, ST, { torso: 6, arms: { ik: [-0.42, 1.03], gw: 0.015, palm: 'neu', pole: [-0.3, 0, 1], straight: 0.95 } }) });
     // Flexión lateral sin peso: manos en la cadera; el tronco se inclina hacia la derecha y vuelve
     variant('sideBend', 'sideBendDb', { load: 'none',
       A: { lean: -6, armsL: null, armsR: null, arms: { ik: [0.04, 1.03], gw: 0.22, palm: 'neu', pole: [-0.2, 0, 1] } }, B: { lean: 30, armsL: null, armsR: null, arms: { ik: [0.04, 1.03], gw: 0.22, palm: 'neu', pole: [-0.2, 0, 1] } } });

@@ -118,9 +118,10 @@
     A: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { ik: [0.23, 0.65, 0.2], pole: [0, -1, 0.3], palm: 'neu' } },
     B: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { ik: [0.23, 0.91, 0.45], pole: [-0.2, 0, 1], palm: 'neu' } } });
   // Elevación lateral en polea: un brazo; la polea baja queda del lado contrario y el cable cruza por delante
-  variant('lateralRaiseCable', 'lateralRaise', { side: 'R', load: 'cableR', towerPos: [0.3, -0.85], anchor: [0.3, 0.16, -0.78],
-    A: { hip: STAND, torso: 0, legs: FEET, armsR: { ua: 8, fa: 14, plane: 'f', palm: 'neu' }, armsL: { rel: [0.05, -0.3, -0.02], palm: 'neu' }, arms: null },
-    B: { hip: STAND, torso: 0, legs: FEET, armsR: { ua: 84, fa: 92, plane: 'f', palm: [0, -1, 0] }, armsL: { rel: [0.05, -0.3, -0.02], palm: 'neu' }, arms: null } });
+  variant('lateralRaiseCable', 'lateralRaise', { side: 'R', load: 'cableR', towerPos: [0.45, -0.85], anchor: [0.45, 0.16, -0.78], // el cable pasa por delante de los muslos
+    M: { hip: STAND, torso: 0, legs: FEET, armsR: { rel: [0.15, -0.34, 0.45], palm: [0, -0.5, -1] }, armsL: { rel: [0.05, -0.3, -0.02], palm: 'neu' }, arms: null },
+    A: { hip: STAND, torso: 0, legs: FEET, armsR: { rel: [0.17, -0.545, 0.02], palm: 'neu' }, armsL: { rel: [0.05, -0.3, -0.02], palm: 'neu' }, arms: null },
+    B: { hip: STAND, torso: 0, legs: FEET, armsR: { rel: [0.1, -0.02, 0.57], palm: [0, -1, 0] }, armsL: { rel: [0.05, -0.3, -0.02], palm: 'neu' }, arms: null } });
   // Leñador en polea: de arriba a abajo en diagonal con giro del tronco; oblicuos
   (function () {
     // Giro con cable de arriba hacia abajo (StrengthLog/Motra): polea alta a la derecha, pies algo más abiertos que la cadera,
