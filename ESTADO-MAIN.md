@@ -49,3 +49,4 @@
 - bandPulldown y Kneel: banda atada al travesaño de un pullFrame (barY 2.3); el horneado ya no cuelga el cuerpo de esa barra.
 - beltSquat: aro ajustado a la sección real de la cintura (centro 3,2 cm por delante de la cadera, a 12 cm de altura, radios 13 x 17 cm): ni separado de la espalda ni hundido en los muslos (distancia a la piel medida 0,4-3,4 cm en el eje del tubo).
 - wristCurl y wristCurlRev: modo ua con pin, tronco 45 y antebrazo sobre el muslo: el codo queda fijo (90-93 y 78-84; antes 130-179), solo se mueve la muñeca.
+- pressUnder: sale con la barra sobre los trapecios (codo 52) y se mete debajo con los brazos bloqueados (antes codo 167-169 todo el ciclo).
