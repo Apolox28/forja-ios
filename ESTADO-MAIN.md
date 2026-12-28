@@ -53,3 +53,5 @@
 - PENDIENTE tatePress: con la mancuerna en el pecho el húmero queda horizontal por geometría (mano 0,30 sobre el hombro); hay que subir el punto bajo o pasar a ua/fa con ejes de tumbado (probé pole y ua sin efecto).
 - landminePress: abajo mano delante del pecho (relC 0.3,-0.08) y codo bajo el hombro: 21 cm debajo y 3 cm fuera (antes 13 y 12, abierto al lado).
 - gorillaRow: mano arriba (0,0.5): codo 4 cm sobre el hombro (antes 9), codo 70-155.
+- PENDIENTE calfDbSingle: el horneado lleva la mano al poste y los dedos lo atraviesan 3 cm; hace falta cerrar los dedos alrededor del poste (motor).
+- incline:machine: eqOv que pone la mano de arriba sobre el pecho (x de B): la barra Smith sube recta y las manos ya no se separan (antes 8,6 cm).
