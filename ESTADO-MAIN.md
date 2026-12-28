@@ -26,3 +26,4 @@
 - Aperturas con codo fijo (arco con punto medio): reverseFlyMachine 172-179, flyIncline 156-176, cableFlySeated 133-177.
 - Pendiente: kickback con ua fijo choca la mancuerna con el muslo (revertido); malla de brazo por encima de la cabeza parece pesado de piel, sin arreglo de motor aún.
 - Codo que se extiende: flexión base y palmada (CT) hip 0.505 torso 74 (136->174), pike 135->169, benchDip 132->159, floorDip 137->171. reverseFlyMachine: la mano no llegaba al agarre (4,9 cm), arco acortado.
+- Asistidas (pullup, chinup, dip, dipTriceps): contrapeso ligado a la altura de rodillas, invertido (cuerpo abajo = pila arriba).
