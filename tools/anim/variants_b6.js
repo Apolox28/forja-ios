@@ -103,7 +103,7 @@
     variant('burpee', 'pushup', { p: ['quads', 'pecs', 'glutes'], s: ['triceps', 'deltsF', 'abs', 'calves', 'hams'], A: null, B: null, liftAt: null, period: 3200, thumb: 0.36, cam: { az: 35, y: 1.0, dist: 1.2 },
       keys: [[0, B0], [0.07, B0], [0.115, Bd], [0.15, B1], [0.19, BK], [0.23, BJ], [0.285, B2], [0.36, B3], [0.45, B2], [0.5, BJ], [0.54, BK], [0.575, B1], [0.6, Br], [0.61, Bu], [0.64, Bm], [0.675, B6], [0.715, B6], [0.765, Ba], [0.83, B0], [1, B0]] });
     // Flexión con palmada: bajada controlada, empuje explosivo que despega las manos, palmada delante del pecho y recepción
-    var CT = { hip: [-0.08, 0.45], torso: 75, legs: LP, arms: floor(0.33) }, CB = { hip: [-0.03, 0.315], torso: 85, legs: LP, arms: floor(0.33) };
+    var CT = { hip: [-0.09, 0.48], torso: 72, legs: LP, arms: floor(0.33) }, CB = { hip: [-0.03, 0.315], torso: 85, legs: LP, arms: floor(0.33) };
     var CA = { hip: [-0.06, 0.56], torso: 69, legs: LP, arms: hd(0.24, 0.42, 0.03, [1, 0.4, 0], [0, 0, -1]) };
     variant('pushupClap', 'pushup', { p: ['pecs', 'triceps'], s: ['deltsF', 'abs'], A: null, B: null, liftAt: null, period: 2400, thumb: 0.55,
       keys: [[0, CT], [0.1, CT], [0.36, CB], [0.44, CB], [0.54, CT], [0.62, CA], [0.7, CT], [0.8, CB], [0.88, CT], [0.94, CT], [1, CT]] });
