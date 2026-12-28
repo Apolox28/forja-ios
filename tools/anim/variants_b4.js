@@ -56,7 +56,7 @@
   })();
   // Zercher: la barra apoyada en el pliegue de los codos, manos juntas delante del pecho
   variant('zercher', 'squat', { load: 'zercher', scene: [], smith: false, p: ['quads', 'glutes'], s: ['abs', 'traps', 'biceps'],
-    A: { arms: { relC: [0.2, -0.1], gw: 0.06, palm: 'sup', pole: [1, -1, 0.4] } }, B: { arms: { relC: [0.2, -0.1], gw: 0.06, palm: 'sup', pole: [1, -1, 0.4] } } });
+    A: { arms: { relC: [0.26, 0.04], gw: 0.06, palm: 'sup', pole: [0.6,-1,0] } }, B: { arms: { relC: [0.26, 0.04], gw: 0.06, palm: 'sup', pole: [0.6,-1,0] } } });
   // Sentadilla frontal: barra apoyada delante de los hombros con los codos altos; tronco más vertical
   var RACK = { relC: [0.3, 0.16], gw: 0.2, palm: 'pro', wrist: -55, pole: [1, -0.5, 0.1] }; // rack frontal: barra sobre la clavícula, codos al frente y algo abajo (con la barra baja el codo solo podía ir arriba o afuera: remo al mentón)
   variant('frontSquatBar', 'frontSquat', { load: 'bar', s: ['glutes', 'adductors', 'abs'],

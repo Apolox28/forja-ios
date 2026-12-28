@@ -1241,7 +1241,7 @@
   })();
   // Zercher: la barra apoyada en el pliegue de los codos, manos juntas delante del pecho
   variant('zercher', 'squat', { load: 'zercher', scene: [], smith: false, p: ['quads', 'glutes'], s: ['abs', 'traps', 'biceps'],
-    A: { arms: { relC: [0.2, -0.1], gw: 0.06, palm: 'sup', pole: [1, -1, 0.4] } }, B: { arms: { relC: [0.2, -0.1], gw: 0.06, palm: 'sup', pole: [1, -1, 0.4] } } });
+    A: { arms: { relC: [0.26, 0.04], gw: 0.06, palm: 'sup', pole: [0.6,-1,0] } }, B: { arms: { relC: [0.26, 0.04], gw: 0.06, palm: 'sup', pole: [0.6,-1,0] } } });
   // Sentadilla frontal: barra apoyada delante de los hombros con los codos altos; tronco más vertical
   var RACK = { relC: [0.2, 0.18], gw: 0.2, palm: 'pro', wrist: -65, wristIk: 1, pole: [1, -0.2, 0.1] }; // rack frontal: barra sobre la clavícula, codos al frente y algo abajo (con la barra baja el codo solo podía ir arriba o afuera: remo al mentón)
   variant('frontSquatBar', 'frontSquat', { load: 'bar', s: ['glutes', 'adductors', 'abs'],
@@ -4771,7 +4771,7 @@
         var ax = handFrame(j, k).k.clone().multiplyScalar(0.075), e1 = j.hand[k].clone().add(ax), e2 = j.hand[k].clone().sub(ax);
         segment(levers[i].arm, levers[i].piv, e1.distanceTo(levers[i].piv) < e2.distanceTo(levers[i].piv) ? e1 : e2);
       });
-      if (d.load === 'zercher' && bar) { bar.position.copy(j.el.L.clone().add(j.el.R).multiplyScalar(0.5).add(j.up.clone().multiplyScalar(0.03))); bar.quaternion.set(0, 0, 0, 1); }
+      if (d.load === 'zercher' && bar) { bar.position.copy(j.el.L.clone().add(j.el.R).multiplyScalar(0.5).add(j.up.clone().multiplyScalar(0.04)).add(j.fwd.clone().multiplyScalar(0.025))); /* en el pliegue, por delante del codo */ bar.quaternion.set(0, 0, 0, 1); }
       if (mball) {
         var fl = d.flight, hb = hm.clone().add((d.ballAlongArms ? hm.clone().sub(j.shoC).normalize() : j.fwdT.clone()).multiplyScalar(0.06)); // con el tronco girado, el balón sigue la dirección de los brazos
         if (fl && phase > fl[0] && phase < fl[1]) { var tq = (phase - fl[0]) / (fl[1] - fl[0]); hb = hb.clone().add(V(0.05 * Math.sin(Math.PI * tq), fl[2] * Math.sin(Math.PI * tq), 0)); }

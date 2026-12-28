@@ -58,3 +58,4 @@
 - bench:machine: igual, barra vertical sobre el pecho (antes mano a 4,4 cm).
 - pullover: mancuerna vertical a lo largo de los antebrazos y manos juntas (11 cm) abrazando el disco (antes manos por fuera de los discos).
 - sledDrag: arnés (correas del trineo por encima de los hombros hasta el pecho y cincha bajo el pecho) en vez de cuerdas acabando en el aire.
+- zercher: manos delante del pecho (relC 0.26,0.04, pole abajo-delante): húmero 12-38 (antes 66-107) y barra en el pliegue del codo; roza el antebrazo 1,4 cm (la barra apretada en el pliegue).
