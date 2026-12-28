@@ -617,7 +617,7 @@
   def('frontSquat', { p: ['quads'], s: ['glutes', 'adductors', 'abs'], load: 'goblet', cam: { az: 35 },
     A: { hip: STAND, torso: 3, legs: { ik: [0.02, ANK], fw: 0.16 }, arms: { relC: [0.25, -0.03], gw: 0.045, pole: [0, -1, 0.5], palm: [0, 0.6, -1] } },
     B: { hip: [-0.18, 0.5], torso: 20, head: -12, legs: { ik: [0.02, ANK], fw: 0.16 }, arms: { relC: [0.25, -0.03], gw: 0.045, pole: [0, -1, 0.5], palm: [0, 0.6, -1] } } });
-  P.frontSquat.eqOv = { kettlebell: function (d) { function v(p) { return Object.assign({}, p, { arms: Object.assign({}, p.arms, { relC: [0.295, -0.03] }) }); } return { A: v(d.A), B: v(d.B) }; } }; // pesa rusa: el asa va dentro del puño y la bola libra el pecho
+  P.frontSquat.eqOv = { kettlebell: function (d) { function v(p) { return Object.assign({}, p, { arms: Object.assign({}, p.arms, { relC: [0.31, 0.05] }) }); } return { A: v(d.A), B: v(d.B) }; } }; // pesa rusa: el asa va dentro del puño y la bola libra el pecho
   // Bisagras: posturas calculadas por altura de barra (barra vertical pegada a las piernas)
   function hingeKeys(list, bx) {
     var poses = list.map(function (q) {
