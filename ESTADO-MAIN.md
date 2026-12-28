@@ -55,3 +55,4 @@
 - gorillaRow: mano arriba (0,0.5): codo 4 cm sobre el hombro (antes 9), codo 70-155.
 - PENDIENTE calfDbSingle: el horneado lleva la mano al poste y los dedos lo atraviesan 3 cm; hace falta cerrar los dedos alrededor del poste (motor).
 - incline:machine: eqOv que pone la mano de arriba sobre el pecho (x de B): la barra Smith sube recta y las manos ya no se separan (antes 8,6 cm).
+- bench:machine: igual, barra vertical sobre el pecho (antes mano a 4,4 cm).
