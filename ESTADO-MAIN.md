@@ -67,3 +67,4 @@
 - uprightRowDb: B rel [0.24,-0.15,0.04], pole [-0.2,0.4,1.6]: codo 5 cm sobre el hombro (antes 12), elevación 100° (antes 112), codo 57° (antes 52°); sin membrana en v2.
 - kbHalo: puntos laterales y de detrás bajados (1.93/1.97 -> 1.82/1.84) y más abiertos (z 0.15/0.12); sin choques. PENDIENTE: la bola sigue por encima de la cabeza en f0.25-0.75 porque va boca arriba sobre las manos; falta orientar la pesa para que cuelgue a la altura de la oreja.
 - captainKneeRaise: muslo a 94 (antes 104) y tibia 24: sin la forma de dedos bajo el glúteo (zoom f0.5 v1 limpio); rodillas a la altura de la cadera.
+- kbHalo: laterales x 0.24 y 1.79 z 0.17, detrás x -0.2 y 1.79 z 0.1 (antes 1.93/1.97, más cerca de la cabeza): la bola rodea la cabeza a su altura y pasa tras la nuca; los antebrazos pasan por delante y por detrás de la cabeza sin tocarla.
