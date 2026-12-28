@@ -4844,7 +4844,7 @@
         var pc = V(bh.x + 0.09, bh.y - 0.44, 0); belt.plate.position.copy(pc); belt.plate.rotation.set(0, 0, Math.PI / 2);
         var fwO = j.fwd.clone().sub(j.up.clone().multiplyScalar(j.fwd.dot(j.up))).normalize(); belt.ring.position.copy(j.hip.clone().add(j.up.clone().multiplyScalar(0.12)).add(fwO.clone().multiplyScalar(0.032))); // pegado a la espalda, sin hundirse en vientre ni muslos belt.ring.quaternion.setFromUnitVectors(V(0, 1, 0), j.up.clone()); belt.ring.rotateX(Math.PI / 2);
         var rc = j.hip.clone().add(j.up.clone().multiplyScalar(0.12)).add(fwO.clone().multiplyScalar(0.032)), sdz = j.sho.R.clone().sub(j.sho.L).setY(0).normalize();
-        [-1, 1].forEach(function (sg, i) { var at = rc.clone().add(j.fwd.clone().multiplyScalar(0.12)).add(sdz.clone().multiplyScalar(sg * 0.12)); segment(belt.ch[i], at, V(pc.x, pc.y + 0.15, sg * 0.02)); }); // la cadena sale del propio cinturón (antes quedaba a 6 cm)
+        [-1, 1].forEach(function (sg, i) { var at = rc.clone().add(fwO.clone().multiplyScalar(0.093)).add(sdz.clone().multiplyScalar(sg * 0.12)); // sobre la elipse del aro segment(belt.ch[i], at, V(pc.x, pc.y + 0.15, sg * 0.02)); }); // la cadena sale del propio cinturón (antes quedaba a 6 cm)
       }
       if (aBand) [0.035, -0.035].forEach(function (dx, i) { segment(aBand[i], j.ank.L.clone().add(V(dx, 0.04, 0.035)), j.ank.R.clone().add(V(dx, 0.04, -0.035))); });
       if (kPlat) { var km = j.knee.L.clone().add(j.knee.R).multiplyScalar(0.5); kPlat.pad.position.set(km.x - 0.06, km.y - 0.085, 0); segment(kPlat.lev, V(km.x - 0.2, km.y - 0.1, 0), V(d.kneePlatform[0], d.kneePlatform[1], 0)); }
