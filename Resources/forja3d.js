@@ -556,8 +556,15 @@
     for (var i = 0; i < 12; i++) box(stack, 0.28, 0.042, 0.2, M.stack, 0, 0.1 + i * 0.047, 0);
     box(stack, 0.04, 0.03, 0.04, M.accent, 0.16, 0.1 + 11 * 0.047, 0.05);
     cyl(g, 0.008, 1.37, M.metal).position.set(-0.07, 0.745, 0); cyl(g, 0.008, 1.37, M.metal).position.set(0.07, 0.745, 0); box(g, 0.28, 0.02, 0.2, M.frame, 0, 0.069, 0); // guías de base a techo; tope bajo los discos
+    // cable: de la pila a la polea alta, por el frente de la torre hasta el suelo y por el suelo hasta la base de la máquina
+    [[1.375, 0], [1.375, 0.25], [0.035, 0.25]].forEach(function (p) { var w = cyl(g, 0.035, 0.025, M.metal); w.rotation.z = Math.PI / 2; w.position.set(0, p[0], p[1]); });
+    box(g, 0.05, 0.05, 0.06, M.frame, 0, 1.43, 0.23); box(g, 0.05, 0.03, 0.06, M.frame, 0, 0.015, 0.23);
+    beam(g, V(0, 1.41, 0), V(0, 1.41, 0.25), 0.009, M.cable || M.metal); beam(g, V(0, 1.375, 0.285), V(0, 0.035, 0.285), 0.009, M.cable || M.metal);
+    g.updateMatrix(); var tl = V(0, 0.005, 0).applyMatrix4(new T.Matrix4().copy(g.matrix).invert());
+    beam(g, V(0, 0.005, 0.25), V(tl.x, 0.005, tl.z), 0.009, M.cable || M.metal);
+    var up = cyl(g, 0.0045, 1, M.cable || M.metal, 8);
     parent.add(g);
-    return { group: g, stack: stack, compact: true };
+    return { group: g, stack: stack, compact: true, up: up };
   }
   // Máquina Smith: guías verticales, barra con carros deslizantes, ganchos y topes de seguridad
   function smithMachine(parent, x) {
@@ -5019,6 +5026,7 @@
       if (tw && tw.compact) {
         if (kPlat && state.kR === undefined) { var kys = []; for (var kq = 0; kq < 24; kq++) kys.push(solve(poseAt(d, kq / 24).f).hip.y); state.kR = [Math.min.apply(null, kys), Math.max.apply(null, kys)]; }
         tw.stack.position.y = (kPlat ? clamp((state.kR[1] - j.hip.y) / (state.kR[1] - state.kR[0] || 1), 0, 1) : lift) * 0.3; // asistida: el contrapeso sube cuando el cuerpo baja
+        if (tw.up) { var sy0 = 0.659 + tw.stack.position.y; tw.up.position.set(0, (sy0 + 1.34) / 2, 0); tw.up.scale.y = 1.34 - sy0; }
       }
       if (tw && !tw.compact) {
         var lift2 = (d.keys || d.cyclic) ? 0 : lift;

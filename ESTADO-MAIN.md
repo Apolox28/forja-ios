@@ -68,3 +68,4 @@
 - kbHalo: puntos laterales y de detrás bajados (1.93/1.97 -> 1.82/1.84) y más abiertos (z 0.15/0.12); sin choques. PENDIENTE: la bola sigue por encima de la cabeza en f0.25-0.75 porque va boca arriba sobre las manos; falta orientar la pesa para que cuelgue a la altura de la oreja.
 - captainKneeRaise: muslo a 94 (antes 104) y tibia 24: sin la forma de dedos bajo el glúteo (zoom f0.5 v1 limpio); rodillas a la altura de la cadera.
 - kbHalo: laterales x 0.24 y 1.79 z 0.17, detrás x -0.2 y 1.79 z 0.1 (antes 1.93/1.97, más cerca de la cabeza): la bola rodea la cabeza a su altura y pasa tras la nuca; los antebrazos pasan por delante y por detrás de la cabeza sin tocarla.
+- Máquinas con pila compacta (81 combos :machine): cable de la pila a la polea alta (se estira con la pila), por el frente de la torre al suelo y por el suelo hasta la base de la máquina, con 3 poleas y soportes. Nada flota, cables y rangos OK. stacktest abduction:machine ya fallaba antes.
