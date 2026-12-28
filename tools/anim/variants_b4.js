@@ -142,7 +142,7 @@
   (function () {
     function nd(a, arms) { var kx = 0, ky = 0.1; return { hip: [kx + TH * Math.sin(rad(a)), ky + TH * Math.cos(rad(a))], torso: a, head: -a * 0.2, legs: { th: -a, sh: -90, fw: 0.11, foot: 90 }, arms: arms }; }
     var ch = { relC: [0.22, -0.06], gw: 0.12, palm: 'neu', pole: [0, -1, 0.5] }, rc = { relC: [0.42, 0.22], gw: 0.2, palm: 'pro', pole: [0, -1, 0.5] };
-    variant('nordic', 'legCurl', { load: 'none', stack: false, scene: ['mat'], machinePos: null, boxes: [[-0.45, 0.255, 0, 0.1, 0.5, 0.07, 1]], A: null, B: null, cam: { az: 30, y: 0.4 },
+    variant('nordic', 'legCurl', { load: 'none', stack: false, scene: ['mat'], machinePos: null, boxes: [[-0.45, 0.255, 0, 0.1, 0.5, 0.07, 1], [-0.45, 0.185, -0.22, 0.05, 0.05, 0.185, 1], [-0.45, 0.185, 0.22, 0.05, 0.05, 0.185, 1], [-0.3, 0.02, 0, 0.6, 0.56, 0.02, 1]] /* taco sobre dos postes y base en el suelo */, A: null, B: null, cam: { az: 30, y: 0.4 },
       keys: [[0, nd(4, ch)], [0.1, nd(4, ch)], [0.55, nd(58, ch)], [0.64, nd(68, rc)], [0.74, nd(46, rc)], [0.9, nd(8, ch)], [1, nd(4, ch)]] });
   })();
   // Curl femoral de pie: una pierna (derecha), el talón sube hacia el glúteo contra el rodillo

@@ -31,3 +31,4 @@
 - bulgarian/bulgarianBar: pie delantero al alcance (ik 0.32, cadera arriba 0.88): tobillo máx 9,4 cm.
 - machineCrunch: eje de palancas a la altura de la cadera con postes al suelo. elliptical: eje de palancas unido al poste y biela de cada palanca al pedal.
 - trxJackknife: la correa llega al empeine con estribo (toro) alrededor del pie.
+- nordic: taco de tobillos sobre dos postes y base al suelo.
