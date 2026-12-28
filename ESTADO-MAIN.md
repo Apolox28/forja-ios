@@ -32,3 +32,4 @@
 - machineCrunch: eje de palancas a la altura de la cadera con postes al suelo. elliptical: eje de palancas unido al poste y biela de cada palanca al pedal.
 - trxJackknife: la correa llega al empeine con estribo (toro) alrededor del pie.
 - nordic: taco de tobillos sobre dos postes y base al suelo.
+- beltSquat: cadenas salen del cinturón.
