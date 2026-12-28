@@ -73,3 +73,4 @@
 - hipThrustMachine: almohadilla 8 cm tronco arriba desde la cadera (antes 12) y 22 delante (antes 20): más cerca del pliegue sin aplastar los muslos abajo (palanca roza la tibia 0,8 cm en f0).
 - Leves revisados sin cambio (ya bien medidos): hyperext (plataforma de pies existe), seatedCalf (tobillo 8,5 cm tras el borde del bloque, talón baja), TRX pies (planos como row:barbell), legPressSingle (plataforma centrada en el pie derecho por código).
 - Parches 35-brazo, 36-halo, 37-poleas y 38-remoT aplicados; horneado completo en paralelo. motion.js exime el codo en cargadas y wallBall (tirón explosivo real, medido por el Supervisor).
+- floattest: nueva comprobación CABLES SUELTOS (cada extremo de un cable debe tocar otra pieza o el cuerpo, a 2 cm). Da 82: el cable sale 2,1 cm por encima de la placa alta en la pila compacta (0.659 frente a 0.638) y 2,5 cm en las torres (stackTop 0.734 frente a 0.709).
