@@ -1453,8 +1453,8 @@
       variant('scissorKick', 'legRaise', { p: ['hipFlex', 'abs'], s: ['quads', 'adductors'], A: null, B: null, period: 1400, keys: [[0, fl(98, 138)], [0.5, fl(138, 98)], [1, fl(98, 138)]] });
     })();
     // Toques de pies: piernas verticales; los hombros se despegan y las manos suben a las puntas
-    variant('toeTouch', 'legRaise', { p: ['abs'], s: ['hipFlex'], A: { torso: -90, head: 0, legs: { th: 176, sh: 177, footRel: 25 }, arms: { relC: [0.41, 0.39], gw: 0.17, palm: 'neu', pole: [0, -1, 0] } },
-      B: { torso: -56, head: 20, legs: { th: 176, sh: 177, footRel: 25 }, arms: { relC: [0.4, 0.42], gw: 0.17, palm: 'neu', pole: [0, -1, 0] } } }); // encogimiento: suben hombros y manos hacia los pies, la zona lumbar sigue abajo
+    variant('toeTouch', 'legRaise', { p: ['abs'], s: ['hipFlex'], A: { torso: -90, head: 0, legs: { th: 176, sh: 177, footRel: 25 }, arms: { relC: [0.56, 0.12], gw: 0.17, palm: 'neu', pole: [0, -1, 0] } },
+      B: { torso: -40, head: 14, legs: { th: 184, sh: 184, footRel: 25 }, arms: { relC: [0.41, 0.41], gw: 0.17, palm: 'neu', pole: [0, -1, 0] } } }); // encogimiento: suben hombros y manos hacia los pies, la zona lumbar sigue abajo
     // Balanceo hueco: posición de hollow que se mece de los hombros a la zona lumbar
     variant('hollowRock', 'hollowHold', { period: 1600,
       A: { hip: [0, 0.15], torso: -70, head: 8, legs: { th: 104, sh: 105, footRel: 25 }, arms: { ua: 236, fa: 238, palm: [0, 1, 0] } },
@@ -1662,7 +1662,7 @@
     variant('pallofBand', 'pallof', { load: 'none', stack: false, towerPos: null, anchor: null, bands: [['handL', [0.05, 1.2, -1.0]], ['handR', [0.05, 1.2, -1.0]]],
       A: { arms: { relC: [0.245, -0.12], gw: 0.03, palm: 'neu', pole: [-1, -0.6, 0.3] } }, B: { arms: { relC: [0.53, -0.1], gw: 0.03, palm: 'neu', pole: [-1, -0.6, 0.3] } } });
     // Leñador con banda: banda anclada en alto del lado donde empieza el tajo (como la polea), baja cruzando el cuerpo sin doblarse de más
-    variant('woodchopBand', 'woodchop', { load: 'none', stack: false, towerPos: null, anchor: null, boxes: [[0.75, 2.1, 0.9, 0.05, 0.05, 0, 1], [0.75, 0.02, 0.9, 0.36, 0.36, 0, 1]], cam: Object.assign({}, P.woodchop.cam, { az2: -35, el2: 12 }), bands: [['handL', [0.75, 2.0, 0.9]], ['handR', [0.75, 2.0, 0.9]]] });
+    variant('woodchopBand', 'woodchop', { load: 'none', stack: false, towerPos: null, anchor: null, boxes: [[0.75, 2.1, -0.9, 0.05, 0.05, 0, 1], [0.75, 0.02, -0.9, 0.36, 0.36, 0, 1]], cam: Object.assign({}, P.woodchop.cam, { az2: 5, el2: 12 }), bands: [['handL', [0.75, 2.0, -0.9]], ['handR', [0.75, 2.0, -0.9]]] });
     P.woodchopBand.keys = P.woodchopBand.keys.map(function (kv) { var p = cloneP(kv[1]); if (p.torso > 30) { p.torso = 28; p.hip = [p.hip[0] + 0.03, p.hip[1] + 0.03]; } return [kv[0], p]; });
     // Con kettlebell: la pesa colgando del asa en la mano (remo y peso muerto a una pierna) o con las dos manos juntas en el asa (rumano)
     variant('dbRowKb', 'dbRow', { load: 'kb', kbHand: ['R', 'hang', 'down'] }); eachArm('dbRowKb', function (a, f, n) { if (n === 'armsR' && a.ik) a.ik = [a.ik[0], a.ik[1], 0.33]; return a; }); // la bola, más ancha que la mancuerna, pasa por fuera del muslo
@@ -1863,9 +1863,21 @@
     P.squatClean.keys = Q.slice(0, 5).concat([[0.258, mixVal(Q[4][1], Q[7][1], 0.05)], [0.28, mixVal(Q[4][1], Q[7][1], 0.22)], [0.306, mixVal(Q[4][1], Q[7][1], 0.55)], [0.34, Q[7][1]], [0.37, Q[8][1]]], Q.slice(9, 13), [[0.725, Q[13][1]], [0.765, mixVal(Q[13][1], Q[14][1], 0.7)], [0.81, Q[14][1]]], Q.slice(15));
   })();
   // arrancadas: agarre fijo en la barra (al bajar las manos resbalaban de 80 a 110-130 cm)
-  ['snatch', 'powerSnatch', 'hangSnatch'].forEach(function (k) {
-    P[k].keys = P[k].keys.map(function (q) { return [q[0], Object.assign({}, q[1], { arms: Object.assign({}, q[1].arms, { straight: 0 }) })]; });
+  ['snatch', 'powerSnatch', 'hangSnatch', 'pressUnder'].forEach(function (k) {
+    function near(p) { // agarre a la distancia real del brazo: más lejos, la mano no llega y el horneado empuja la barra
+      var a = Object.assign({}, p.arms, { straight: 0 }), s = solve(Object.assign({}, p, { arms: { ua: 0, fa: 0 } })).sho.R, dx = a.ik[0] - s.x, dy = a.ik[1] - s.y;
+      var e = Math.sqrt(Math.pow(REACH * 0.985, 2) - Math.pow(a.gw - s.z, 2)) / Math.hypot(dx, dy);
+      if (e < 1) { a.ik = [s.x + dx * e, s.y + dy * e]; near.cut = 1 - e; } else near.cut = 0;
+      return Object.assign({}, p, { arms: a });
+    }
+    var K0 = P[k].keys.map(function (q) { return [q[0], near(q[1])]; }), K1 = [];
+    K0.forEach(function (q, i) { // y entre dos posturas, si la barra baja antes que los hombros, posturas intermedias
+      K1.push(q); var n = K0[i + 1]; if (!n) return;
+      [0.25, 0.5, 0.75].forEach(function (t) { var m = near(mixVal(q[1], n[1], t)); if (near.cut > 0.01) K1.push([q[0] + (n[0] - q[0]) * t, m]); });
+    });
+    P[k].keys = K1;
   });
+  P.benchSqueeze.B.arms.ik = [-0.2, 0.8]; // abajo las mancuernas se separaban 8 cm: van apretadas todo el recorrido
   P.sumoSquatKb.A.arms = Object.assign({}, P.sumoSquatKb.A.arms, { relC: [0.19, -0.48] }); P.sumoSquatKb.B.arms = Object.assign({}, P.sumoSquatKb.B.arms, { relC: [0.24, -0.46] }); // abajo la pesa baja por delante de la pelvis (el antebrazo cruzaba el muslo)
   if (P.concentrationCurl) P.concentrationCurl.eqOv = Object.assign({}, P.concentrationCurl.eqOv, { cable: Object.assign({}, (P.concentrationCurl.eqOv || {}).cable, { load: 'cableR' }) });
   // patada de glúteo en polea: las manos se apoyaban en el panel de la torre, que ya no existe; asas fijas donde cierran
