@@ -52,3 +52,4 @@
 - pressUnder: sale con la barra sobre los trapecios (codo 52) y se mete debajo con los brazos bloqueados (antes codo 167-169 todo el ciclo).
 - PENDIENTE tatePress: con la mancuerna en el pecho el húmero queda horizontal por geometría (mano 0,30 sobre el hombro); hay que subir el punto bajo o pasar a ua/fa con ejes de tumbado (probé pole y ua sin efecto).
 - landminePress: abajo mano delante del pecho (relC 0.3,-0.08) y codo bajo el hombro: 21 cm debajo y 3 cm fuera (antes 13 y 12, abierto al lado).
+- gorillaRow: mano arriba (0,0.5): codo 4 cm sobre el hombro (antes 9), codo 70-155.
