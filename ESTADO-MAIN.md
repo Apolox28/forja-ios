@@ -50,3 +50,5 @@
 - beltSquat: aro ajustado a la sección real de la cintura (centro 3,2 cm por delante de la cadera, a 12 cm de altura, radios 13 x 17 cm): ni separado de la espalda ni hundido en los muslos (distancia a la piel medida 0,4-3,4 cm en el eje del tubo).
 - wristCurl y wristCurlRev: modo ua con pin, tronco 45 y antebrazo sobre el muslo: el codo queda fijo (90-93 y 78-84; antes 130-179), solo se mueve la muñeca.
 - pressUnder: sale con la barra sobre los trapecios (codo 52) y se mete debajo con los brazos bloqueados (antes codo 167-169 todo el ciclo).
+- PENDIENTE tatePress: con la mancuerna en el pecho el húmero queda horizontal por geometría (mano 0,30 sobre el hombro); hay que subir el punto bajo o pasar a ua/fa con ejes de tumbado (probé pole y ua sin efecto).
+- landminePress: abajo mano delante del pecho (relC 0.3,-0.08) y codo bajo el hombro: 21 cm debajo y 3 cm fuera (antes 13 y 12, abierto al lado).
