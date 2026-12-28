@@ -44,7 +44,7 @@
   // y los antebrazos verticales contra las almohadillas; cierra los codos delante del pecho (aducción horizontal)
   variant('pecDeck', 'cableFly', { load: 'none', stack: true, scene: ['seatBack'], machinePos: [-0.75, -0.55, 0], twinPos: null, pecPads: true, cam: { az: 50, y: 0.95 },
     A: { hip: [-0.08, 0.52], torso: -4, legs: { ik: [0.4, ANK], fw: 0.16 }, legsL: null, legsR: null, arms: { relC: [-0.02, 0.29], gw: 0.4, pole: [-0.15, -0.35, 1], palm: [0, 0, -1] } },
-    B: { hip: [-0.08, 0.52], torso: -4, legs: { ik: [0.4, ANK], fw: 0.16 }, legsL: null, legsR: null, arms: { relC: [0.22, 0.27], gw: 0.115, pole: [1, -0.35, 0.1], palm: [0, 0, -1] } } });
+    B: { hip: [-0.08, 0.52], torso: -4, legs: { ik: [0.4, ANK], fw: 0.16 }, legsL: null, legsR: null, arms: { relC: [0.22, 0.27], gw: 0.17, pole: [1, -0.35, 0.1], palm: [0, 0, -1] } } });
   // Press inclinado en máquina: los agarres suben y hacia delante (pectoral superior)
   variant('chestPressIncline', 'chestPress', { p: ['pecsU'], s: ['pecs', 'deltsF', 'triceps'],
     A: { arms: { ik: [0.03, 0.96], gw: 0.27, pole: [-1, -0.5, 0.45], palm: [0, 0, -1] } },
@@ -100,7 +100,7 @@
     A: { hip: [-0.2, 0.86], torso: 72, head: -24, legs: { ik: [0.0, ANK], fw: 0.15 }, arms: { ua: 6, fa: 14, plane: 'f', palm: 'neu' } },
     B: { hip: [-0.2, 0.86], torso: 72, head: -24, legs: { ik: [0.0, ANK], fw: 0.15 }, arms: { ua: 78, fa: 92, plane: 'f', palm: [0, -1, 0] } } });
   // Pájaros en máquina (pec deck inverso): pecho contra el cojín; los agarres van atrás hasta detrás de la espalda
-  variant('reverseFlyMachine', 'lateralRaise', { p: ['deltsR'], s: ['deltsS', 'traps'], load: 'grips', stack: true, scene: ['chestPad'], machinePos: [0.7, -0.55, 0], cam: { az: -40, y: 1.0 },
+  variant('reverseFlyMachine', 'lateralRaise', { p: ['deltsR'], s: ['deltsS', 'traps'], load: 'grips', stack: true, scene: ['chestPad'], machinePos: [1.2, -0.45, 0], cam: { az: -40, y: 1.0 },
     A: { hip: [-0.05, 0.52], torso: 8, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.56, 0.1], gw: 0.26, pole: [0, 0.5, 1], palm: 'neu' } },
     M: { hip: [-0.05, 0.52], torso: 8, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.42, 0.1], gw: 0.6, pole: [0, 0.5, 1], palm: 'neu' } }, // punto medio del arco: el codo no se dobla a media apertura
     B: { hip: [-0.05, 0.52], torso: 8, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.02, 0.1], gw: 0.75, pole: [0, 0.5, 1], palm: 'neu' } } });
@@ -113,7 +113,7 @@
     A: { hip: STAND, torso: 8, legs: FEET, arms: { ua: 12, fa: 16, uaIn: -4, faIn: -4, palm: 'neu' } },
     B: { hip: STAND, torso: 8, legs: FEET, arms: { ua: 150, fa: 154, uaIn: -22, faIn: -22, palm: 'neu' } } });
   // Elevaciones laterales en máquina: sentado, codos flexionados contra las almohadillas, suben hasta la horizontal
-  variant('lateralRaiseMachine', 'lateralRaise', { load: 'grips', leverPivot: [0.36, 0.93, 0.17], stack: true, scene: ['stool'], machinePos: [0.95, 0, 0], cam: { az: 50, y: 0.9, az2: -160 },
+  variant('lateralRaiseMachine', 'lateralRaise', { load: 'grips', leverPivot: [0.36, 0.93, 0.17], stack: true, scene: ['stool'], machinePos: [0.95, -0.6, 0], cam: { az: 50, y: 0.9, az2: -160 },
     // codos a los lados doblados a 90° (antebrazo hacia delante); suben hasta la altura del hombro girando sobre el eje de la máquina
     A: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { ik: [0.23, 0.65, 0.2], pole: [0, -1, 0.3], palm: 'neu' } },
     B: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { ik: [0.23, 0.91, 0.45], pole: [-0.2, 0, 1], palm: 'neu' } } });

@@ -20,8 +20,8 @@
       A: { hip: [-0.06, 0.52], torso: -6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [-0.05, 0.5], gw: 0.22, palm: 'pro', pole: [-0.5, 1, 0.3], straight: 0.8 } },
       B: { hip: [-0.06, 0.52], torso: -6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.17, -0.46], gw: 0.22, palm: 'pro', pole: [-0.5, -1, 0.3], straight: 0.8 } } }); // los brazos bajan hasta los muslos
     // Remo alto isolateral en máquina: agarres arriba y delante; tira hacia abajo y atrás hasta el pecho
-    variant('highRowMachine', 'pulldown', { load: 'grips', scene: ['seatBack'], machinePos: [0.8, -0.6, 0], s: ['traps', 'biceps', 'deltsR'], cam: { az: 40 },
-      A: { hip: [-0.06, 0.52], torso: 7, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.42, 0.34], gw: 0.25, palm: 'neu', pole: [-1, -0.5, 0.4] } },
+    variant('highRowMachine', 'pulldown', { load: 'grips', scene: ['chestPad'], padFwd: 0.205, machinePos: [0.8, -0.6, 0], s: ['traps', 'biceps', 'deltsR'], cam: { az: 40 },
+      A: { hip: [-0.06, 0.52], torso: 6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.42, 0.34], gw: 0.25, palm: 'neu', pole: [-1, -0.5, 0.4] } },
       B: { hip: [-0.06, 0.52], torso: 6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.17, 0.0], gw: 0.25, palm: 'neu', pole: [-1, -0.5, 0.4] } } });
     // ---- Dominadas ----
     var PA = P.pullup.A, PB = P.pullup.B;
@@ -94,7 +94,7 @@
       B: { hip: STAND, torso: 0, legs: { ik: [0, ANK], fw: 0.15 }, armsR: { ik: [0.0, 1.36, 0.62], palm: [0, 0, -1], straight: 0.9 }, armsL: { rel: [0.03, HANG, 0.06], palm: 'neu' }, arms: null } });
     // ---- Lumbar ----
     // Extensión lumbar en máquina: sentado con el respaldo en la espalda alta; el tronco se extiende hacia atrás
-    variant('backExtMachine', 'hyperext', { scene: ['stool'], backPad: true, stack: true, machinePos: [-0.75, -0.55, 0], cam: { az: 60 },
+    variant('backExtMachine', 'hyperext', { scene: ['stool'], backPad: true, backHinge: [-0.08, 0.54, 0.26], stack: true, machinePos: [-0.75, -0.75, 0], cam: { az: 60, az2: 140, el2: 14 },
       A: { hip: [-0.06, 0.52], torso: 30, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.15, -0.07], gw: -0.07, pole: [0, -1, 0.5], palm: 'neu' } },
       B: { hip: [-0.06, 0.52], torso: -12, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.15, -0.07], gw: -0.07, pole: [0, -1, 0.5], palm: 'neu' } } });
   // brazos cruzados: un antebrazo delante del otro y separados del pecho (antes se atravesaban entre sí y con el tronco)

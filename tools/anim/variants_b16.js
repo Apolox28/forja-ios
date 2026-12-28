@@ -18,6 +18,6 @@
   })();
   // Correcciones de cámara (supervisor, biblioteca antigua): ángulos sin aparato delante, medidos con occl.js
   [['chestPressDecline', { az2: 90 }], ['chestPressConverge', { az2: 90 }], ['pulloverMachine', { az2: 150 }], ['backExtMachine', { az2: 150 }],
-   ['shrug', { az2: -90 }], ['hspu', { az2: 90 }], ['handstand', { az2: 90 }], ['highRowMachine', { az2: 90 }], ['torsoRotationMachine', { az2: 180, el2: 40 }],
+   ['shrug', { az2: -90 }], ['hspu', { az2: 90 }], ['handstand', { az2: 90 }], ['highRowMachine', { az2: -125 }], ['torsoRotationMachine', { az2: 180, el2: 40 }],
    ['preacherCurl', { az2: 90 }], ['calfDbSingle', { az2: 125 }], ['skiErg', { az: -30 }], ['dragonFlag', { dist: 1.25, y: 0.8 }], ['toeTouch', { dist: 1.3, y: 0.6 }], ['concentrationCurl', { az2: 0 }], ['deadliftPause', { dist: 1.1 }]
   ].forEach(function (c) { P[c[0]].cam = Object.assign({}, P[c[0]].cam, c[1]); });

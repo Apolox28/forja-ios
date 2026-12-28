@@ -105,7 +105,7 @@
     A: { hip: [0.01, 0.655], torso: -6, legs: { ik: [0.76, ANK], fw: 0.12 }, arms: { ik: [-0.09, 0.47], gw: 0.17, hand: 'flat', flatDir: [1, 0, 0], pole: [-1, 0.2, -0.05] } },
     B: { hip: [0.0, 0.5], torso: 4, legs: { ik: [0.76, ANK], fw: 0.12 }, arms: { ik: [-0.09, 0.47], gw: 0.17, hand: 'flat', flatDir: [1, 0, 0], pole: [-1, 0.2, -0.05] } } });
   // Fondos en máquina: sentado, empuja los agarres hacia abajo junto a la cadera
-  variant('dipMachine', 'dip', { p: ['triceps'], s: ['pecs', 'deltsF'], load: 'grips', stack: true, scene: ['stool'], cam: { az: 40, y: 0.8 },
+  variant('dipMachine', 'dip', { liftAt: 1, p: ['triceps'], s: ['pecs', 'deltsF'], load: 'grips', stack: true, scene: ['stool'], cam: { az: 40, y: 0.8 },
     A: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { rel: [0.03, -0.33, 0.09], palm: 'neu', pole: [-1, 0.2, 0.3] } },
     B: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { rel: [0.02, -0.52, 0.07], palm: 'neu', pole: [-1, 0.2, 0.3] } } });
   // segunda perspectiva de las variantes de brazo: de frente al músculo que trabaja
@@ -160,7 +160,7 @@
   // y los antebrazos verticales contra las almohadillas; cierra los codos delante del pecho (aducción horizontal)
   variant('pecDeck', 'cableFly', { load: 'none', stack: true, scene: ['seatBack'], machinePos: [-0.75, -0.55, 0], twinPos: null, pecPads: true, cam: { az: 50, y: 0.95 },
     A: { hip: [-0.08, 0.52], torso: -4, legs: { ik: [0.4, ANK], fw: 0.16 }, legsL: null, legsR: null, arms: { relC: [-0.02, 0.29], gw: 0.4, pole: [-0.15, -0.35, 1], palm: [0, 0, -1] } },
-    B: { hip: [-0.08, 0.52], torso: -4, legs: { ik: [0.4, ANK], fw: 0.16 }, legsL: null, legsR: null, arms: { relC: [0.22, 0.27], gw: 0.115, pole: [1, -0.35, 0.1], palm: [0, 0, -1] } } });
+    B: { hip: [-0.08, 0.52], torso: -4, legs: { ik: [0.4, ANK], fw: 0.16 }, legsL: null, legsR: null, arms: { relC: [0.22, 0.27], gw: 0.17, pole: [1, -0.35, 0.1], palm: [0, 0, -1] } } });
   // Press inclinado en máquina: los agarres suben y hacia delante (pectoral superior)
   variant('chestPressIncline', 'chestPress', { p: ['pecsU'], s: ['pecs', 'deltsF', 'triceps'],
     A: { arms: { ik: [0.03, 0.96], gw: 0.27, pole: [-1, -0.5, 0.45], palm: [0, 0, -1] } },
@@ -217,7 +217,7 @@
     A: { hip: [-0.2, 0.86], torso: 72, head: -24, legs: { ik: [0.0, ANK], fw: 0.15 }, arms: { ua: 6, fa: 14, plane: 'f', palm: 'neu' } },
     B: { hip: [-0.2, 0.86], torso: 72, head: -24, legs: { ik: [0.0, ANK], fw: 0.15 }, arms: { ua: 78, fa: 92, plane: 'f', palm: [0, -1, 0] } } });
   // Pájaros en máquina (pec deck inverso): pecho contra el cojín; los agarres van atrás hasta detrás de la espalda
-  variant('reverseFlyMachine', 'lateralRaise', { p: ['deltsR'], s: ['deltsS', 'traps'], load: 'grips', stack: true, scene: ['chestPad'], machinePos: [0.7, -0.55, 0], cam: { az: -40, y: 1.0 },
+  variant('reverseFlyMachine', 'lateralRaise', { p: ['deltsR'], s: ['deltsS', 'traps'], load: 'grips', stack: true, scene: ['chestPad'], machinePos: [1.2, -0.45, 0], cam: { az: -40, y: 1.0 },
     A: { hip: [-0.05, 0.52], torso: 8, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.56, 0.1], gw: 0.26, pole: [0, 0.5, 1], palm: 'neu' } },
     M: { hip: [-0.05, 0.52], torso: 8, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.42, 0.1], gw: 0.6, pole: [0, 0.5, 1], palm: 'neu' } }, // punto medio del arco: el codo no se dobla a media apertura
     B: { hip: [-0.05, 0.52], torso: 8, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.02, 0.1], gw: 0.75, pole: [0, 0.5, 1], palm: 'neu' } } });
@@ -230,7 +230,7 @@
     A: { hip: STAND, torso: 8, legs: FEET, arms: { ua: 12, fa: 16, uaIn: -4, faIn: -4, palm: 'neu' } },
     B: { hip: STAND, torso: 8, legs: FEET, arms: { ua: 150, fa: 154, uaIn: -22, faIn: -22, palm: 'neu' } } });
   // Elevaciones laterales en máquina: sentado, codos flexionados contra las almohadillas, suben hasta la horizontal
-  variant('lateralRaiseMachine', 'lateralRaise', { load: 'grips', leverPivot: [0.36, 0.93, 0.17], stack: true, scene: ['stool'], machinePos: [0.95, 0, 0], cam: { az: 50, y: 0.9, az2: -160 },
+  variant('lateralRaiseMachine', 'lateralRaise', { load: 'grips', leverPivot: [0.36, 0.93, 0.17], stack: true, scene: ['stool'], machinePos: [0.95, -0.6, 0], cam: { az: 50, y: 0.9, az2: -160 },
     // codos a los lados doblados a 90° (antebrazo hacia delante); suben hasta la altura del hombro girando sobre el eje de la máquina
     A: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { ik: [0.23, 0.65, 0.2], pole: [0, -1, 0.3], palm: 'neu' } },
     B: { hip: [-0.05, 0.52], torso: 6, legs: { ik: [0.36, ANK], fw: 0.15 }, arms: { ik: [0.23, 0.91, 0.45], pole: [-0.2, 0, 1], palm: 'neu' } } });
@@ -418,7 +418,7 @@
     }
     var h1 = hk(-38, 0.4, [0.25, -0.04, 0.07]), h2 = hk(-26, 0.42, [0.2, -0.04, 0.07]);
     variant('hackSquat', 'squat', { load: 'none', stack: false, scene: [], smith: false, backPad: true, yoke: { grips: true }, hackSled: { at: [0.2, 0.06], tilt: 20 }, machinePos: null, boxes: null, p: ['quads', 'glutes'], s: ['adductors', 'soleus'], A: h1.A, B: h1.B, cam: { az: 38, dist: 1.15, y: 0.85 } });
-    variant('pendulumSquat', 'hackSquat', { cam: { az: 40 }, yoke: { pivot: 'auto', grips: true }, stack: true, hackSled: false, boxes: [[0.24, 0.1, 0, 0.5, 0.62, 0.08, 1]], machinePos: [-0.75, -0.6, 0], A: h2.A, B: h2.B });
+    variant('pendulumSquat', 'hackSquat', { liftAt: 0, cam: { az: 40 }, yoke: { pivot: 'auto', grips: true }, stack: true, hackSled: false, boxes: [[0.24, 0.1, 0, 0.5, 0.62, 0.08, 1]], machinePos: [-0.75, -0.6, 0], A: h2.A, B: h2.B });
   })();
   // Salto al cajón: contramovimiento, salto, aterrizaje amortiguado sobre la caja y bajada
   (function () {
@@ -1022,7 +1022,7 @@
       cam2('woodchopLowHigh', 40, 12);
     })();
     // Rotación de tronco en máquina: sentado con las piernas fijas; gira el tronco a un lado sujetando las asas
-    variant('torsoRotationMachine', 'lateralRaise', { load: 'grips', leverFrame: 'overhead', stack: true, scene: ['stool'], machinePos: [-0.75, -0.55, 0], p: ['obliques'], s: ['abs'], cam: { az: 60, y: 0.9 },
+    variant('torsoRotationMachine', 'lateralRaise', { load: 'grips', leverFrame: 'overhead', stack: true, scene: ['stool'], machinePos: [-0.75, -0.55, 0], p: ['obliques'], s: ['abs'], cam: { az: 25, y: 0.9 },
       A: { hip: [-0.06, 0.52], torso: -2, twist: -26, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.44, -0.12], gw: 0.2, palm: 'neu', pole: [-1, -0.4, 0.4] } },
       B: { hip: [-0.06, 0.52], torso: -2, twist: 26, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.44, -0.12], gw: 0.2, palm: 'neu', pole: [-1, -0.4, 0.4] } } });
     // ---- Por encima de la cabeza ----
@@ -1188,8 +1188,8 @@
       A: { hip: [-0.06, 0.52], torso: -6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [-0.05, 0.5], gw: 0.22, palm: 'pro', pole: [-0.5, 1, 0.3], straight: 0.8 } },
       B: { hip: [-0.06, 0.52], torso: -6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.17, -0.46], gw: 0.22, palm: 'pro', pole: [-0.5, -1, 0.3], straight: 0.8 } } }); // los brazos bajan hasta los muslos
     // Remo alto isolateral en máquina: agarres arriba y delante; tira hacia abajo y atrás hasta el pecho
-    variant('highRowMachine', 'pulldown', { load: 'grips', scene: ['seatBack'], machinePos: [0.8, -0.6, 0], s: ['traps', 'biceps', 'deltsR'], cam: { az: 40 },
-      A: { hip: [-0.06, 0.52], torso: 7, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.42, 0.34], gw: 0.25, palm: 'neu', pole: [-1, -0.5, 0.4] } },
+    variant('highRowMachine', 'pulldown', { load: 'grips', scene: ['chestPad'], padFwd: 0.205, machinePos: [0.8, -0.6, 0], s: ['traps', 'biceps', 'deltsR'], cam: { az: 40 },
+      A: { hip: [-0.06, 0.52], torso: 6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.42, 0.34], gw: 0.25, palm: 'neu', pole: [-1, -0.5, 0.4] } },
       B: { hip: [-0.06, 0.52], torso: 6, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.17, 0.0], gw: 0.25, palm: 'neu', pole: [-1, -0.5, 0.4] } } });
     // ---- Dominadas ----
     var PA = P.pullup.A, PB = P.pullup.B;
@@ -1262,7 +1262,7 @@
       B: { hip: STAND, torso: 0, legs: { ik: [0, ANK], fw: 0.15 }, armsR: { ik: [0.0, 1.36, 0.62], palm: [0, 0, -1], straight: 0.9 }, armsL: { rel: [0.03, HANG, 0.06], palm: 'neu' }, arms: null } });
     // ---- Lumbar ----
     // Extensión lumbar en máquina: sentado con el respaldo en la espalda alta; el tronco se extiende hacia atrás
-    variant('backExtMachine', 'hyperext', { scene: ['stool'], backPad: true, stack: true, machinePos: [-0.75, -0.55, 0], cam: { az: 60 },
+    variant('backExtMachine', 'hyperext', { scene: ['stool'], backPad: true, backHinge: [-0.08, 0.54, 0.26], stack: true, machinePos: [-0.75, -0.75, 0], cam: { az: 60, az2: 140, el2: 14 },
       A: { hip: [-0.06, 0.52], torso: 30, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.15, -0.07], gw: -0.07, pole: [0, -1, 0.5], palm: 'neu' } },
       B: { hip: [-0.06, 0.52], torso: -12, legs: { ik: [0.38, ANK], fw: 0.16 }, arms: { relC: [0.15, -0.07], gw: -0.07, pole: [0, -1, 0.5], palm: 'neu' } } });
   // brazos cruzados: un antebrazo delante del otro y separados del pecho (antes se atravesaban entre sí y con el tronco)
@@ -1631,7 +1631,7 @@
     // Escalada: las dos vistas desde la espalda del escalador (de frente lo tapa la pared)
     P.climbing.cam = Object.assign({}, P.climbing.cam, { az: -60 }); cam2('climbing', -120, 12);
     // Hip thrust en Smith: la barra guiada por la Smith sobre la cadera (sin torre de discos)
-    variant('hipThrustSmith', 'hipThrust', { smith: true, stack: false });
+    variant('hipThrustSmith', 'hipThrust', { smith: true, stack: false, cam: Object.assign({}, P.hipThrust.cam, { az: 40 }) });
   })();
 
   // lote variants_b13.js
@@ -1765,7 +1765,7 @@
   })();
   // Correcciones de cámara (supervisor, biblioteca antigua): ángulos sin aparato delante, medidos con occl.js
   [['chestPressDecline', { az2: 90 }], ['chestPressConverge', { az2: 90 }], ['pulloverMachine', { az2: 150 }], ['backExtMachine', { az2: 150 }],
-   ['shrug', { az2: -90 }], ['hspu', { az2: 90 }], ['handstand', { az2: 90 }], ['highRowMachine', { az2: 90 }], ['torsoRotationMachine', { az2: 180, el2: 40 }],
+   ['shrug', { az2: -90 }], ['hspu', { az2: 90 }], ['handstand', { az2: 90 }], ['highRowMachine', { az2: -125 }], ['torsoRotationMachine', { az2: 180, el2: 40 }],
    ['preacherCurl', { az2: 90 }], ['calfDbSingle', { az2: 125 }], ['skiErg', { az: -30 }], ['dragonFlag', { dist: 1.25, y: 0.8 }], ['toeTouch', { dist: 1.3, y: 0.6 }], ['concentrationCurl', { az2: 0 }], ['deadliftPause', { dist: 1.1 }]
   ].forEach(function (c) { P[c[0]].cam = Object.assign({}, P[c[0]].cam, c[1]); });
 
