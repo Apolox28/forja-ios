@@ -4314,7 +4314,7 @@
     }
     if (sc.indexOf('pulldown') >= 0) {
       var kp = jR.knee.R.clone().add(V(-0.005, 0.13, 0)); kp.z = 0; // rodillo sobre el muslo, sin hundirse en la piel
-      solid(box(G, 0.12, 0.1, 0.46, M.pad, kp.x, kp.y, 0)); box(G, 0.05, kp.y - 0.05, 0.05, M.frame, kp.x + 0.06, (kp.y - 0.05) / 2, 0);
+      solid(box(G, 0.12, 0.1, 0.46, M.pad, kp.x, kp.y, 0)); box(G, 0.05, kp.y - 0.03, 0.05, M.frame, kp.x + 0.03, (kp.y - 0.03) / 2, 0);
       if (d.load === 'pulldown') { // brazo y polea alta solo con cable: el jalón en máquina va con palancas
       beam(G, V(0.62, 2.45, 0), V(0.2, 2.45, 0), 0.06, M.frame);
       var tp = new T.Mesh(new T.TorusGeometry(0.045, 0.012, 10, 24), M.metal); tp.position.set(0.2, 2.42, 0); tp.rotation.y = Math.PI / 2; G.add(tp); }

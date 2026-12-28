@@ -79,3 +79,4 @@
 - legCurl/legExt/legCurlSeated: travesaño por el suelo del poste de la palanca a la base del banco (no en los de pie: chocaba con el pie).
 - abductionMachine: segunda vista a 200° (desde atrás y de lado), se ve el glúteo medio.
 - skating: desplazamiento lateral de la cadera de ±0,20 a ±0,34 m y 2 cm más baja.
+- pulldown: poste del rodillo bajo su centro y metido 2 cm (con el rodillo más alto flotaba en pulldownClose y OneArm).
